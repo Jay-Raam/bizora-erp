@@ -145,13 +145,6 @@ Not covered yet: editing an issued purchase order or bill has no tests of its ow
 - [docs/SECURITY.md](docs/SECURITY.md): for whoever tests the security
 - [.env.example](.env.example): settings for a real server
 
-The code still calls the project by its first name, **keel**.
-
-## Status
-
-A working application with a live demo. It has not had a penetration test, and the tax and payroll rules have to be
-checked by an accountant before real use.
-
 ## License
 
 All rights reserved. You may read the code. You may not use, copy or sell it without written permission.
