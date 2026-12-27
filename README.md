@@ -147,5 +147,8 @@ Not covered yet: editing an issued purchase order or bill has no tests of its ow
 
 ## License
 
-All rights reserved. You may read the code. You may not use, copy or sell it without written permission.
-See [LICENSE](LICENSE). The fonts keep their own license in `src/server/pdf/fonts`.
+[PolyForm Noncommercial 1.0.0](LICENSE). **Noncommercial purposes only.** You may read, use, copy, change and share
+the code for noncommercial purposes, keeping the license and the copyright line. Using it for business or to earn
+money is not allowed without written permission.
+
+The fonts in `src/server/pdf/fonts` and the libraries named in `package.json` keep their own licenses.
