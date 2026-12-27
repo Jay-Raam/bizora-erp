@@ -41,7 +41,7 @@ jobs:
           [[ $passed -gt 0 ]] || { echo "The checks have not passed for this commit"; exit 1; }
           server=$(gh run list --workflow server.yml --branch main --limit 1 --json conclusion --jq '.[0].conclusion')
           [[ $server == success ]] || { echo "The last test of the server setup did not pass"; exit 1; }
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No shared cache here, so nothing from another workflow can get into the package.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
