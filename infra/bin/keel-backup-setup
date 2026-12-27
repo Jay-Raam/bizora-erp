@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Adds a place for backups outside this server, at any S3 storage. Run as root, once for each place.
+set -euo pipefail
+settings=/etc/pgbackrest/pgbackrest.conf
+[[ $EUID -eq 0 ]] || { echo "sudo keel-backup-setup" >&2; exit 1; }
+last=$(sed -n 's/^repo\([0-9]\)-path=.*/\1/p' "$settings" | tail -n 1)
+number=$((last + 1))
+[[ $number -le 4 ]] || { echo "There are four places already" >&2; exit 1; }
+
+read -r -p "Endpoint, without https:// : " endpoint
+read -r -p "Region, such as ap-mumbai-1: " region
+read -r -p "Name of the bucket: " bucket
+read -r -p "Access key: " access
+read -r -s -p "Secret key (nothing shows while you paste): " secret
+echo
+[[ $endpoint =~ ^[a-z0-9.-]+$ && $region =~ ^[a-z0-9-]+$ && $bucket =~ ^[A-Za-z0-9._-]+$ && -n $access && -n $secret ]] ||
+  { echo "Something is empty or has a typing mistake" >&2; exit 1; }
+
+cp --preserve=all "$settings" "$settings.before"
+cipher=$(sed -n 's/^repo1-cipher-pass=//p' "$settings")
+place=$(
+  cat <<CONF
+repo$number-type=s3
+repo$number-path=/keel
+repo$number-s3-endpoint=$endpoint
+repo$number-s3-region=$region
+repo$number-s3-bucket=$bucket
+repo$number-s3-key=$access
+repo$number-s3-key-secret=$secret
+repo$number-s3-uri-style=path
+repo$number-cipher-type=aes-256-cbc
+repo$number-cipher-pass=$cipher
+repo$number-retention-full=4
+repo$number-bundle=y
+
+CONF
+)
+# Before "start-fast", which comes after the places. Read through the input, so that no other
+# program sees the keys.
+awk -v at="start-fast=y" 'NR == FNR { place = place $0 "\n"; next } $0 == at { print place } { print }' \
+  <(printf '%s\n' "$place") "$settings.before" > "$settings"
+
+if runuser -u postgres -- pgbackrest --stanza=keel stanza-create && runuser -u postgres -- pgbackrest --stanza=keel check; then
+  rm "$settings.before"
+  systemctl start --no-block keel-backup@full.service
+  echo "Place $number works. The first full backup goes there now."
+else
+  mv "$settings.before" "$settings"
+  echo "This place does not work, so nothing was changed" >&2
+  exit 1
+fi

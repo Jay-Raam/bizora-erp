@@ -1,0 +1,212 @@
+query Items(
+  $at: PlaceInput!
+  $on: Day!
+  $ids: [ID!]
+  $closed: Boolean
+  $low: Boolean
+  $first: Int
+  $after: String
+  $search: String
+  $sort: ItemSort
+) {
+  items(
+    at: $at
+    on: $on
+    ids: $ids
+    closed: $closed
+    low: $low
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      code
+      name
+      kind
+      unit
+      hsn
+      saleRate
+      purchaseRate
+      tracksStock
+      reorderLevel
+      gstRate
+      stock
+      value
+    }
+  }
+}
+query Item($at: PlaceInput!, $id: ID!) {
+  item(at: $at, id: $id) {
+    id
+    code
+    name
+    kind
+    unit
+    hsn
+    saleRate
+    purchaseRate
+    tracksStock
+    reorderLevel
+    closed
+    gstRates {
+      startsOn
+      rate
+    }
+    branches {
+      branchId
+      branch
+      quantity
+      value
+    }
+  }
+}
+mutation SaveItem($at: PlaceInput!, $id: ID, $values: ItemInput!) {
+  saveItem(at: $at, id: $id, values: $values)
+}
+mutation SetItemClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setItemClosed(at: $at, id: $id, closed: $closed)
+}
+query StockMovements($at: PlaceInput!, $itemId: ID!, $after: ID) {
+  stockMovements(at: $at, itemId: $itemId, after: $after) {
+    nextCursor
+    rows {
+      id
+      date
+      branch
+      quantity
+      quantityAfter
+      sourceType
+      sourceId
+      label
+    }
+  }
+}
+query Adjustments(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: AdjustmentSort
+) {
+  adjustments(at: $at, first: $first, after: $after, search: $search, sort: $sort) {
+    total
+    nextCursor
+    rows {
+      id
+      number
+      date
+      reason
+      amount
+      status
+      branch
+      createdBy
+    }
+  }
+}
+query Adjustment($at: PlaceInput!, $id: ID!) {
+  adjustment(at: $at, id: $id) {
+    id
+    number
+    date
+    reason
+    amount
+    status
+    branch
+    account
+    createdBy
+    lines {
+      item
+      unit
+      quantity
+      unitCost
+    }
+  }
+}
+mutation AdjustStock($at: PlaceInput!, $values: AdjustmentInput!) {
+  adjustStock(at: $at, values: $values) {
+    id
+    status
+  }
+}
+mutation WithdrawAdjustment($at: PlaceInput!, $id: ID!) {
+  withdrawAdjustment(at: $at, id: $id)
+}
+query TransferBranches($at: PlaceInput!) {
+  transferBranches(at: $at) {
+    id
+    name
+    gstin
+    open
+  }
+}
+query Transfers(
+  $at: PlaceInput!
+  $status: TransferStatus
+  $first: Int
+  $after: String
+  $search: String
+  $sort: TransferSort
+) {
+  transfers(
+    at: $at
+    status: $status
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      number
+      isTaxInvoice
+      date
+      from
+      to
+      value
+      tax
+      status
+    }
+  }
+}
+query Transfer($at: PlaceInput!, $id: ID!) {
+  transfer(at: $at, id: $id) {
+    id
+    number
+    isTaxInvoice
+    date
+    receivedOn
+    from
+    to
+    notes
+    value
+    tax
+    status
+    createdBy
+    canReceive
+    canCancel
+    lines {
+      item
+      unit
+      hsn
+      quantity
+      value
+      gstRate
+      tax
+    }
+  }
+}
+mutation SendTransfer($at: PlaceInput!, $values: TransferInput!) {
+  sendTransfer(at: $at, values: $values)
+}
+mutation ReceiveTransfer($at: PlaceInput!, $id: ID!, $date: Day!) {
+  receiveTransfer(at: $at, id: $id, date: $date)
+}
+mutation CancelTransfer($at: PlaceInput!, $id: ID!, $date: Day!) {
+  cancelTransfer(at: $at, id: $id, date: $date)
+}

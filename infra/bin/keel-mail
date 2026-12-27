@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Sends what comes in as an email to ALERT_EMAIL: some-program | keel-mail "Subject"
+# systemd gives the settings of the mail server.
+set -euo pipefail
+subject=${1:?}
+[[ -n ${ALERT_EMAIL:-} ]] || { echo "ALERT_EMAIL is empty, so nobody gets: $subject" >&2; exit 0; }
+from=$(sed -E 's/.*<([^>]+)>.*/\1/' <<< "$MAIL_FROM")
+mail=$(mktemp)
+trap 'rm -f "$mail"' EXIT
+{
+  printf 'From: %s\r\nTo: %s\r\nSubject: %s: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' \
+    "$MAIL_FROM" "$ALERT_EMAIL" "$(hostname)" "$subject"
+  sed 's/$/\r/'
+} > "$mail"
+# Through the input, so that the password is not in the list of running programs.
+curl --config - --silent --show-error <<CURL
+url = "$SMTP_URL"
+ssl-reqd
+mail-from = "$from"
+mail-rcpt = "$ALERT_EMAIL"
+upload-file = "$mail"
+CURL

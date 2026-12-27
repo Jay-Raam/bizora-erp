@@ -1,0 +1,360 @@
+"use client"
+
+import { PlusIcon, Trash2Icon } from "lucide-react"
+import {
+  Controller,
+  useFieldArray,
+  useFormContext,
+  useFormState,
+  useWatch,
+  type FieldError as FieldErrorType,
+} from "react-hook-form"
+import { SelectField } from "@/components/common/select-field"
+import { Button } from "@/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group"
+import { ItemSelect, type ItemRow } from "@/features/stock/item-select"
+import { useWorkspace } from "@/features/workspace/workspace-context"
+import { AccountChoicesDocument } from "@/graphql/generated/graphql"
+import { useApi } from "@/lib/use-api"
+import { formatRate, gstRatesOn, lineAmounts } from "@/shared/gst"
+import {
+  formatMoney,
+  formatQuantity,
+  parseQuantity,
+  parseRupees,
+  toRupeesText,
+} from "@/shared/money"
+import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
+import type { DocumentFormInput } from "@/shared/trade/document.schema"
+import { parsePercent } from "@/shared/typed-numbers"
+import { Locked, type EditLevel } from "./locked"
+import { useItemFacts } from "./use-item-facts"
+
+type Line = DocumentFormInput["lines"][number]
+
+export const EMPTY_ITEM: Line = {
+  type: "item",
+  item: null,
+  accountId: "",
+  description: "",
+  hsn: "",
+  quantity: "1",
+  rate: "",
+  discount: "",
+  gstRate: "1800",
+}
+
+export function DocumentLines({
+  kind,
+  level,
+}: {
+  kind: DocumentKind
+  level?: EditLevel
+}) {
+  const { control } = useFormContext<DocumentFormInput>()
+  const lines = useFieldArray({ control, name: "lines" })
+  const { errors } = useFormState({ control, name: "lines" })
+  const items = useItemFacts()
+  const isSale = DOCUMENT_KINDS[kind].side === "sales"
+  // Lines can be added or removed only when the items themselves may change.
+  const fixed = level !== undefined && level !== "all"
+
+  return (
+    <section>
+      <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
+      <div className="@container flex flex-col divide-y border-y">
+        {lines.fields.map((line, index) => (
+          <Locked key={line.id} when={level === "paper" || level === "notes"}>
+            <LineFields
+              kind={kind}
+              index={index}
+              items={items}
+              fixed={fixed}
+              onRemove={
+                lines.fields.length > 1 && !fixed ? () => lines.remove(index) : undefined
+              }
+            />
+          </Locked>
+        ))}
+      </div>
+      <FieldError className="mt-2" errors={[errors.lines?.root]} />
+      <div className="mt-3 flex flex-wrap gap-2" hidden={fixed}>
+        <Button type="button" variant="outline" onClick={() => lines.append(EMPTY_ITEM)}>
+          <PlusIcon /> Add item
+        </Button>
+        {kind !== "goodsReceipt" && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => lines.append({ ...EMPTY_ITEM, type: "other" })}
+          >
+            <PlusIcon /> {isSale ? "Add another charge" : "Add another cost"}
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function LineFields({
+  kind,
+  index,
+  items,
+  fixed,
+  onRemove,
+}: {
+  kind: DocumentKind
+  index: number
+  items: Map<string, ItemRow>
+  /** The item and the quantity stay. */
+  fixed: boolean
+  onRemove?: () => void
+}) {
+  const { control } = useFormContext<DocumentFormInput>()
+  const line = useWatch({ control, name: `lines.${index}` })
+  const item = line.item ? items.get(line.item.id) : undefined
+  const amount = lineAmounts(
+    {
+      quantity: parseQuantity(line.quantity) ?? 0,
+      rate: parseRupees(line.rate) ?? 0,
+      discount: parsePercent(line.discount) ?? 0,
+      gstRate: 0,
+    },
+    false
+  ).taxable
+
+  return (
+    <div className="grid grid-cols-6 gap-x-3 gap-y-3 py-4 @lg:grid-cols-[1fr_1fr_6rem_1fr_2rem] @3xl:grid-cols-[minmax(0,1fr)_7.5rem_8.5rem_6rem_7.5rem_2rem]">
+      <div className="col-span-6 @lg:col-span-5 @3xl:col-span-1">
+        {line.type === "item" ? (
+          <Locked when={fixed}>
+            <ItemField kind={kind} index={index} item={item} />
+          </Locked>
+        ) : (
+          <OtherFields kind={kind} index={index} />
+        )}
+      </div>
+      <Locked when={fixed}>
+        <NumberField
+          index={index}
+          name="quantity"
+          label="Quantity"
+          after={line.type === "item" ? item?.unit : undefined}
+          className="col-span-3 @lg:col-span-1"
+        />
+      </Locked>
+      <NumberField
+        index={index}
+        name="rate"
+        label="Rate"
+        before="₹"
+        className="col-span-3 @lg:col-span-1"
+      />
+      <NumberField
+        index={index}
+        name="discount"
+        label="Discount"
+        after="%"
+        className="col-span-2 @lg:col-span-1"
+      />
+      <div className="col-span-3 flex flex-col gap-2 text-right @lg:col-span-1">
+        <span className="text-sm leading-snug font-medium">Amount</span>
+        <output className="text-sm leading-8 font-semibold">{formatMoney(amount)}</output>
+      </div>
+      <div className="col-span-1 flex items-start justify-end pt-6.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Remove line ${index + 1}`}
+          disabled={!onRemove}
+          onClick={onRemove}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function useLineErrors(index: number) {
+  const { control } = useFormContext<DocumentFormInput>()
+  return useFormState({ control }).errors.lines?.[index]
+}
+
+function ItemField({
+  kind,
+  index,
+  item,
+}: {
+  kind: DocumentKind
+  index: number
+  item: ItemRow | undefined
+}) {
+  const { control, setValue } = useFormContext<DocumentFormInput>()
+  const { branches } = useWorkspace()
+  const error = useLineErrors(index)?.item as FieldErrorType | undefined
+  const [branchId, quantity] = useWatch({
+    control,
+    name: ["branchId", `lines.${index}.quantity`],
+  })
+  const isSale = DOCUMENT_KINDS[kind].side === "sales"
+  const short = isSale && item?.tracksStock && (parseQuantity(quantity) ?? 0) > item.stock
+
+  return (
+    <Controller
+      control={control}
+      name={`lines.${index}.item`}
+      render={({ field }) => (
+        <Field data-invalid={!!error}>
+          <FieldLabel htmlFor={`item-${index}`}>Item</FieldLabel>
+          <ItemSelect
+            id={`item-${index}`}
+            onlyStock={kind === "goodsReceipt"}
+            branchSlug={branches.find((branch) => branch.id === branchId)?.slug ?? null}
+            value={field.value}
+            onChange={(picked) => {
+              field.onChange(picked && { id: picked.id, name: picked.name })
+              const rate = isSale ? picked?.saleRate : picked?.purchaseRate
+              if (rate) setValue(`lines.${index}.rate`, toRupeesText(rate))
+            }}
+            invalid={!!error}
+          />
+          <FieldError errors={[error]} />
+          {item && !short && (
+            <p className="text-xs text-muted-foreground">
+              {item.kind === "service" ? "SAC" : "HSN"} {item.hsn}, GST{" "}
+              {formatRate(item.gstRate)}
+            </p>
+          )}
+          {item && short && (
+            <p className="text-xs font-medium text-due">
+              Only {formatQuantity(item.stock)} {item.unit} in stock
+            </p>
+          )}
+        </Field>
+      )}
+    />
+  )
+}
+
+/** Something that is not in the item list: delivery on a sale, rent or repairs on a bill. */
+function OtherFields({ kind, index }: { kind: DocumentKind; index: number }) {
+  const { control, register } = useFormContext<DocumentFormInput>()
+  const { settings } = useWorkspace()
+  const errors = useLineErrors(index)
+  const date = useWatch({ control, name: "date" })
+  const branchId = useWatch({ control, name: "branchId" })
+  const { branches } = useWorkspace()
+  const isSale = DOCUMENT_KINDS[kind].side === "sales"
+  const accounts = useApi(
+    AccountChoicesDocument,
+    {
+      at: {
+        ...settings.at,
+        branch: branches.find((entry) => entry.id === branchId)?.slug ?? null,
+      },
+      purpose: "costs",
+    },
+    { enabled: !isSale }
+  )
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field data-invalid={!!errors?.description} className="sm:col-span-2">
+        <FieldLabel htmlFor={`description-${index}`}>
+          {isSale ? "Charge" : "Cost"}
+        </FieldLabel>
+        <Input
+          id={`description-${index}`}
+          placeholder={isSale ? "Delivery" : "Shop rent"}
+          aria-invalid={!!errors?.description}
+          {...register(`lines.${index}.description`)}
+        />
+        <FieldError errors={[errors?.description]} />
+      </Field>
+      {isSale ? (
+        <Field data-invalid={!!errors?.hsn}>
+          <FieldLabel htmlFor={`hsn-${index}`}>HSN or SAC</FieldLabel>
+          <Input
+            id={`hsn-${index}`}
+            inputMode="numeric"
+            {...register(`lines.${index}.hsn`)}
+          />
+          <FieldError errors={[errors?.hsn]} />
+        </Field>
+      ) : (
+        <SelectField
+          control={control}
+          name={`lines.${index}.accountId`}
+          label="Account"
+          placeholder="Cost of goods sold"
+          options={(accounts.data?.accountChoices ?? []).map((account) => ({
+            value: account.id,
+            label: account.name,
+          }))}
+        />
+      )}
+      <SelectField
+        control={control}
+        name={`lines.${index}.gstRate`}
+        label="GST"
+        options={gstRatesOn(date).map((rate) => ({
+          value: String(rate),
+          label: formatRate(rate),
+        }))}
+      />
+    </div>
+  )
+}
+
+function NumberField({
+  index,
+  name,
+  label,
+  before,
+  after,
+  className,
+}: {
+  index: number
+  name: "quantity" | "rate" | "discount"
+  label: string
+  before?: string
+  after?: string
+  className: string
+}) {
+  const { register } = useFormContext<DocumentFormInput>()
+  const error = useLineErrors(index)?.[name]
+  const id = `${name}-${index}`
+  return (
+    <Field data-invalid={!!error} className={className}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <InputGroup>
+        {before && (
+          <InputGroupAddon>
+            <InputGroupText>{before}</InputGroupText>
+          </InputGroupAddon>
+        )}
+        <InputGroupInput
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-invalid={!!error}
+          {...register(`lines.${index}.${name}`)}
+        />
+        {after && (
+          <InputGroupAddon align="inline-end">
+            <InputGroupText>{after}</InputGroupText>
+          </InputGroupAddon>
+        )}
+      </InputGroup>
+      <FieldError errors={[error]} />
+    </Field>
+  )
+}

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Waits until one copy of the app answers: keel-healthy 3001 60
+set -euo pipefail
+for ((second = 0; second < ${2:-1}; second++)); do
+  curl --silent --fail --max-time 3 --output /dev/null "http://127.0.0.1:$1/api/health" && exit 0
+  sleep 1
+done
+echo "port $1 does not answer" >&2
+exit 1

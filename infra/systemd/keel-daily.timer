@@ -1,0 +1,9 @@
+[Unit]
+Description=Keel check of all books every night
+
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Sends an email about a service that failed: keel-alert keel-jobs.service
+# At most one each hour for each service.
+set -euo pipefail
+unit=${1:?}
+stamp=/run/keel-alert-${unit//[^A-Za-z0-9@.-]/_}
+[[ -z $(find "$stamp" -mmin -60 2>/dev/null) ]] || exit 0
+touch "$stamp"
+journalctl --unit="$unit" --lines=30 --no-pager --output=cat | /opt/keel/bin/keel-mail "$unit failed"

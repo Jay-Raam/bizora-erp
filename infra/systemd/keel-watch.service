@@ -1,0 +1,7 @@
+[Unit]
+Description=Keel looks after itself
+OnFailure=keel-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/keel/bin/keel-watch

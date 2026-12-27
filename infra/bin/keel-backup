@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# keel-backup full, or keel-backup diff. Writes to every place in /etc/pgbackrest/pgbackrest.conf.
+set -euo pipefail
+[[ ${1:-} == full || ${1:-} == diff ]] || { echo "keel-backup full|diff" >&2; exit 1; }
+sed -n 's/^repo\([0-9]\)-path=.*/\1/p' /etc/pgbackrest/pgbackrest.conf | while read -r repo; do
+  pgbackrest --stanza=keel --repo="$repo" --type="$1" backup < /dev/null
+  pgbackrest --stanza=keel --repo="$repo" verify < /dev/null
+done

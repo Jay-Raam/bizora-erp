@@ -1,0 +1,53 @@
+query Me {
+  me {
+    name
+    email
+    mfaOn
+    recoveryCodesLeft
+  }
+}
+query MySecurity {
+  me {
+    email
+    mfaOn
+    recoveryCodesLeft
+  }
+  mySessions {
+    id
+    device
+    ip
+    lastSeenAt
+    current
+  }
+  mySecurityEvents {
+    id
+    kind
+    at
+    device
+    ip
+  }
+}
+mutation EndMySession($id: ID!) {
+  endMySession(id: $id)
+}
+mutation EndMyOtherSessions {
+  endMyOtherSessions
+}
+mutation ChangePassword($next: String!) {
+  changePassword(next: $next)
+}
+mutation StartMfaSetup {
+  startMfaSetup {
+    secret
+    uri
+  }
+}
+mutation FinishMfaSetup($code: String!) {
+  finishMfaSetup(code: $code)
+}
+mutation TurnOffMfa {
+  turnOffMfa
+}
+mutation RenewRecoveryCodes {
+  renewRecoveryCodes
+}

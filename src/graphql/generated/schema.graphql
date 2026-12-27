@@ -1,0 +1,3246 @@
+type Account {
+  cashFlow: CashFlow!
+  closed: Boolean!
+  code: String!
+  description: String!
+  holdsMoney: Boolean!
+  id: ID!
+  name: String!
+
+  """Debits minus credits."""
+  net: Paise!
+  type: AccountType!
+  usedByApp: Boolean!
+}
+
+type AccountChoice {
+  id: ID!
+  name: String!
+}
+
+enum AccountPurpose {
+  costs
+  money
+  stock
+}
+
+enum AccountType {
+  asset
+  equity
+  expense
+  income
+  liability
+}
+
+type Adjustment {
+  account: String!
+  amount: Paise!
+  branch: String!
+  createdBy: String!
+  date: Day!
+  id: ID!
+  lines: [AdjustmentLine!]!
+  number: String
+  reason: String!
+  status: AdjustmentStatus!
+}
+
+input AdjustmentInput {
+  accountId: ID!
+  branchId: ID!
+  date: Day!
+  lines: [AdjustmentLineInput!]!
+  reason: String!
+}
+
+type AdjustmentLine {
+  item: String!
+  quantity: Quantity!
+  unit: String!
+  unitCost: Paise!
+}
+
+input AdjustmentLineInput {
+  itemId: ID!
+  quantity: Quantity!
+  unitCost: Paise!
+}
+
+type AdjustmentPage {
+  nextCursor: String
+  rows: [AdjustmentRow!]!
+  total: Int!
+}
+
+type AdjustmentResult {
+  id: ID!
+  status: AdjustmentStatus!
+}
+
+type AdjustmentRow {
+  amount: Paise!
+  branch: String!
+  createdBy: String!
+  date: Day!
+  id: ID!
+  number: String
+  reason: String!
+  status: AdjustmentStatus!
+}
+
+input AdjustmentSort {
+  descending: Boolean!
+  field: AdjustmentSortField!
+}
+
+enum AdjustmentSortField {
+  amount
+  date
+}
+
+enum AdjustmentStatus {
+  approval
+  posted
+  stopped
+}
+
+type ApiKey {
+  createdAt: DateTime!
+  id: ID!
+  lastUsedAt: DateTime
+  madeBy: String
+  name: String!
+  starts: String!
+}
+
+type Approval {
+  amount: Paise
+  attachment: String
+  branch: String
+  details: [ApprovalDetail!]!
+  dueAt: DateTime
+  id: ID!
+  isMine: Boolean!
+  kind: String!
+
+  """
+  Where the record is, inside the workspace. Empty when the person may not open it.
+  """
+  path: String!
+  requestedAt: DateTime!
+  requestedBy: String!
+  ruleName: String!
+  status: ApprovalStatus!
+  steps: [ApprovalStep!]!
+  summary: String!
+  title: String!
+  waitsForMe: Boolean!
+}
+
+type ApprovalDetail {
+  before: String
+  label: String!
+  value: String!
+}
+
+type ApprovalPage {
+  nextCursor: String
+  rows: [ApprovalRow!]!
+  total: Int!
+}
+
+type ApprovalPerson {
+  at: DateTime
+  comment: String!
+
+  """Set when a stand-in decided."""
+  decidedBy: String
+  decision: String
+  escalated: Boolean!
+  name: String!
+}
+
+type ApprovalRow {
+  amount: Paise
+
+  """Empty for the whole organisation."""
+  branch: String
+  dueAt: DateTime
+  id: ID!
+  kind: String!
+  requestedAt: DateTime!
+  requestedBy: String!
+  status: ApprovalStatus!
+  title: String!
+}
+
+type ApprovalRule {
+  active: Boolean!
+  conditions: RuleDocument!
+  id: ID!
+  kind: String!
+  name: String!
+  steps: RuleDocument!
+}
+
+input ApprovalSort {
+  descending: Boolean!
+  field: ApprovalSortField!
+}
+
+enum ApprovalSortField {
+  asked
+  title
+}
+
+enum ApprovalStatus {
+  approved
+  expired
+  rejected
+  waiting
+  withdrawn
+}
+
+type ApprovalStep {
+  label: String!
+  people: [ApprovalPerson!]!
+  state: String!
+}
+
+type AttendanceDay {
+  cameAt: DateTime
+  date: Day!
+  kind: DayKind!
+  lateMinutes: Int!
+  leftAt: DateTime
+  overtimeMinutes: Int!
+  workedMinutes: Int!
+}
+
+type AttendanceMonth {
+  closed: Boolean!
+  days: [AttendanceDay!]!
+  totals: AttendanceTotals!
+}
+
+type AttendanceRow {
+  code: String!
+  days: [AttendanceDay!]!
+  id: ID!
+  name: String!
+  totals: AttendanceTotals!
+}
+
+type AttendanceSheet {
+  closed: Boolean!
+  nextCursor: String
+  rows: [AttendanceRow!]!
+  total: Int!
+}
+
+"""Present, leave and absent are half days."""
+type AttendanceTotals {
+  absent: Int!
+  lateDays: Int!
+  leave: Int!
+  missing: Int!
+  overtimeMinutes: Int!
+  present: Int!
+}
+
+type BankAccount {
+  code: String!
+  id: ID!
+  lastDay: Day
+  name: String!
+  openLines: Int!
+}
+
+input BankEntryInput {
+  accountId: ID!
+  branchId: ID!
+  date: Day!
+  memo: String!
+}
+
+type BankLine {
+  amount: Paise!
+  date: Day!
+  description: String!
+  id: ID!
+  reference: String!
+  waitingJournalId: ID
+}
+
+input BankLineInput {
+  amount: Paise!
+  balance: Paise!
+  date: Day!
+  description: String!
+  reference: String!
+}
+
+type BankLinePage {
+  nextCursor: String
+  rows: [BankLine!]!
+  total: Int!
+}
+
+input BankLineSort {
+  descending: Boolean!
+  field: BankLineSortField!
+}
+
+enum BankLineSortField {
+  amount
+  date
+}
+
+type BankMatch {
+  completeOn: Day!
+  entries: [BookEntry!]!
+  id: ID!
+  lines: [BankLine!]!
+  matchedAt: DateTime!
+  matchedBy: String!
+}
+
+input BankMatchInput {
+  entries: [BookEntryInput!]!
+  lineIds: [ID!]!
+}
+
+type BankMatchPage {
+  nextCursor: String
+  rows: [BankMatch!]!
+  total: Int!
+}
+
+input BankMatchSort {
+  descending: Boolean!
+  field: BankMatchSortField!
+}
+
+enum BankMatchSortField {
+  date
+}
+
+type BankOverview {
+  atBank: Paise!
+  before: Paise!
+  day: Day!
+  firstDay: Day!
+  inBooks: Paise!
+  onlyBank: BankPart!
+  onlyBooks: BankPart!
+}
+
+type BankPart {
+  amount: Paise!
+  count: Int!
+}
+
+type BankStatement {
+  closing: Paise!
+  fileName: String!
+  from: Day!
+  id: ID!
+  lines: Int!
+  loadedAt: DateTime!
+  loadedBy: String!
+  matched: Int!
+  to: Day!
+}
+
+type BankSuggestion {
+  entries: [BookEntry!]!
+  lines: [BankLine!]!
+  reason: SuggestionReason!
+}
+
+type BankSuggestionList {
+  rows: [BankSuggestion!]!
+  total: Int!
+}
+
+type BonusLine {
+  added: Boolean!
+  amount: Paise!
+  employeeId: ID!
+  months: Int!
+  name: String!
+  wages: Paise!
+}
+
+type BookEntry {
+  amount: Paise!
+  branch: String!
+  date: Day!
+  entryId: ID!
+  id: ID!
+  lineNumber: Int!
+  link: String
+  memo: String!
+  number: String!
+  reference: String!
+}
+
+input BookEntryInput {
+  entryId: ID!
+  lineNumber: Int!
+}
+
+type BookEntryList {
+  rows: [BookEntry!]!
+  total: Int!
+}
+
+type Branch {
+  address: String!
+  billPrefix: String!
+  closed: Boolean!
+  code: String!
+  contact: String!
+  gstin: String
+  headOffice: Boolean!
+  id: ID!
+  invoicePrefix: String!
+  name: String!
+  phone: String!
+  poPrefix: String!
+  slug: String!
+  stateCode: String!
+}
+
+input BranchInput {
+  address: String! = ""
+  code: String!
+  contact: String! = ""
+  gstin: String!
+  name: String!
+  phone: String! = ""
+  stateCode: String!
+}
+
+type BranchName {
+  gstin: String
+  id: ID!
+  name: String!
+  open: Boolean!
+}
+
+input BudgetAmount {
+  accountId: ID!
+  amount: Paise!
+}
+
+type BudgetLine {
+  accountId: ID!
+  amount: Paise!
+  name: String!
+  type: String!
+}
+
+enum CashFlow {
+  financing
+  investing
+  operating
+}
+
+"""Text, a whole number or nothing, in a report. Only for reading."""
+scalar Cell
+
+enum CheckLevel {
+  error
+  warning
+}
+
+input ClaimInput {
+  accountId: ID!
+  amount: Paise!
+  date: Day!
+  description: String!
+}
+
+type Closing {
+  createdAt: DateTime!
+  createdBy: String!
+  id: ID!
+  kind: String!
+  reason: String!
+  status: String!
+  through: Day
+}
+
+type Colleague {
+  id: ID!
+  name: String!
+}
+
+input CompanyInput {
+  city: String!
+  gstin: String!
+  line1: String!
+  name: String!
+  pin: String!
+  profit: Paise
+  size: String!
+  stateCode: String!
+}
+
+type Contact {
+  address: String!
+  closed: Boolean!
+  email: String!
+  gstin: String
+  id: ID!
+  isCustomer: Boolean!
+  isVendor: Boolean!
+  name: String!
+  owesUs: Paise!
+  phone: String!
+  stateCode: String!
+  termsDays: Int!
+  weOwe: Paise!
+}
+
+input ContactInput {
+  address: String!
+  email: String!
+  gstin: String!
+  isCustomer: Boolean!
+  isVendor: Boolean!
+  name: String!
+  phone: String!
+  stateCode: String!
+  termsDays: Int!
+}
+
+type ContactPage {
+  nextCursor: String
+  rows: [ContactRow!]!
+  total: Int!
+}
+
+type ContactRow {
+  closed: Boolean!
+  email: String!
+  gstin: String
+  id: ID!
+  name: String!
+
+  """Open invoices or bills, less advances and notes not used yet."""
+  owed: Paise!
+  phone: String!
+  stateCode: String!
+}
+
+input ContactSort {
+  descending: Boolean!
+  field: ContactSortField!
+}
+
+enum ContactSortField {
+  name
+  owed
+}
+
+input CorrectionInput {
+  """Minutes after midnight. Empty for not there."""
+  cameAt: Int
+  date: Day!
+  leftAt: Int
+  reason: String!
+}
+
+enum CorrectionStatus {
+  approval
+  approved
+  stopped
+}
+
+type Credit {
+  date: Day!
+  id: ID!
+  left: Paise!
+  number: String
+  type: CreditType!
+}
+
+enum CreditType {
+  note
+  payment
+}
+
+scalar DateTime
+
+"""A calendar day with no time, such as "2026-12-23"."""
+scalar Day
+
+enum DayKind {
+  absent
+  half
+  holiday
+  late
+  leave
+  missing
+  off
+  open
+  present
+}
+
+type Department {
+  id: ID!
+  name: String!
+}
+
+type Document {
+  branch: String!
+  branchId: ID!
+  buyer: Party
+  cgst: Paise!
+  changeWaiting: Boolean!
+  contact: String!
+  contactEmail: String!
+  contactId: ID!
+  contactPhone: String!
+  createdBy: String!
+  date: Day!
+  dueDate: Day!
+  editWhy: String!
+
+  """
+  What of an issued order or bill may still change: all, rates, paper or notes.
+  """
+  editable: String
+  id: ID!
+  igst: Paise!
+  kind: DocumentKind!
+  lines: [DocumentLine!]!
+
+  """Documents that were made from this one."""
+  madeFrom: [DocumentLink!]!
+  notes: String!
+  number: String
+  placeOfSupply: String!
+  reference: String!
+  returnsStock: Boolean!
+  reverseCharge: Boolean!
+  selfNumber: String
+  seller: Party
+  settled: Paise!
+  settledBy: [Settlement!]!
+  sgst: Paise!
+  shipTo: String
+  shipToId: ID
+  source: DocumentLink
+  status: DocumentStatus!
+  taxable: Paise!
+  total: Paise!
+}
+
+type DocumentAmounts {
+  tax: Paise!
+  taxable: Paise!
+}
+
+input DocumentInput {
+  branchId: ID!
+  contactId: ID!
+  date: Day!
+  dueDate: Day!
+  lines: [DocumentLineInput!]!
+  notes: String!
+  placeOfSupply: String!
+  reference: String!
+  reverseCharge: Boolean!
+
+  """Only on orders. Empty for the branch itself."""
+  shipToId: ID
+}
+
+enum DocumentKind {
+  bill
+  creditNote
+  debitNote
+  goodsReceipt
+  invoice
+  purchaseOrder
+  quote
+  salesOrder
+}
+
+type DocumentLine {
+  account: String
+  accountId: ID
+  cgst: Paise!
+  description: String!
+  discount: Int!
+  gstRate: Int!
+  hsn: String!
+  id: ID!
+  igst: Paise!
+  itemId: ID
+
+  """What no credit or debit note has taken back yet."""
+  left: Quantity!
+  quantity: Quantity!
+  rate: Paise!
+  sgst: Paise!
+  taxable: Paise!
+  unit: String!
+}
+
+input DocumentLineInput {
+  accountId: ID
+  description: String!
+  discount: Int!
+  gstRate: Int!
+  hsn: String!
+  itemId: ID
+  quantity: Quantity!
+  rate: Paise!
+}
+
+type DocumentLink {
+  id: ID!
+  kind: DocumentKind!
+  number: String
+  status: DocumentStatus!
+  total: Paise!
+}
+
+type DocumentPage {
+  nextCursor: String
+
+  """What is still unpaid on everything in the list, not only on this page."""
+  open: Paise!
+  rows: [DocumentRow!]!
+  total: Int!
+}
+
+type DocumentResult {
+  id: ID!
+  status: DocumentStatus!
+}
+
+type DocumentRow {
+  branch: String!
+  contact: String!
+  contactId: ID!
+  date: Day!
+  dueDate: Day!
+  id: ID!
+  kind: DocumentKind!
+  number: String
+  reference: String!
+  settled: Paise!
+  status: DocumentStatus!
+  total: Paise!
+}
+
+type DocumentSettings {
+  color: String!
+  images: [OrganisationImage!]!
+  payment: PaymentDetails!
+  signatoryName: String!
+  signatoryTitle: String!
+  terms: Terms!
+  thanks: String!
+}
+
+input DocumentSort {
+  descending: Boolean!
+  field: DocumentSortField!
+}
+
+enum DocumentSortField {
+  contact
+  date
+  dueDate
+  number
+  total
+}
+
+enum DocumentStatus {
+  approval
+  cancelled
+  closed
+  discarded
+  draft
+  open
+}
+
+enum DocumentView {
+  all
+  approval
+  cancelled
+  closed
+  draft
+  open
+  overdue
+  paid
+}
+
+type DueSoon {
+  contact: String!
+  dueDate: Day!
+  id: ID!
+  kind: String!
+  number: String
+  open: Paise!
+}
+
+type Einvoice {
+  ackDate: Day!
+  ackNumber: String!
+  ewayBill: String!
+  irn: String!
+  signedQr: String!
+}
+
+type Employee {
+  branchId: ID!
+  code: String!
+  confirmedOn: Day
+  email: String!
+  hasSignIn: Boolean!
+  id: ID!
+  joinedOn: Day!
+  lastDay: Day
+  manager: String
+  managerId: ID
+  name: String!
+  phone: String!
+
+  """The newest first."""
+  postings: [EmployeePosting!]!
+  private: EmployeePrivate
+  probationUntil: Day
+  resignedOn: Day
+
+  """The working time that holds today."""
+  shift: String!
+  status: EmployeeStatus!
+  tasks: [EmployeeTask!]!
+}
+
+type EmployeeFieldValue {
+  key: String!
+  value: String!
+}
+
+input EmployeeFieldValueInput {
+  key: String!
+  value: String!
+}
+
+type EmployeeFile {
+  addedAt: DateTime!
+  addedBy: String!
+  bytes: Int!
+  id: ID!
+  isShared: Boolean!
+  kind: FileKind!
+  name: String!
+}
+
+type EmployeePage {
+  nextCursor: String
+  rows: [EmployeeRow!]!
+  total: Int!
+}
+
+type EmployeePosting {
+  branch: String!
+  branchId: ID!
+  department: String
+  departmentId: ID
+  jobTitle: String!
+  startsOn: Day!
+}
+
+"""Only for HR and the person."""
+type EmployeePrivate {
+  address: String!
+  birthDate: Day
+  emergencyName: String!
+  emergencyPhone: String!
+
+  """The optional details this company asks for."""
+  extra: [EmployeeFieldValue!]!
+}
+
+type EmployeeRow {
+  branch: String!
+  code: String!
+  department: String
+  id: ID!
+  jobTitle: String!
+  joinedOn: Day!
+  name: String!
+  status: EmployeeStatus!
+}
+
+input EmployeeSort {
+  descending: Boolean!
+  field: EmployeeSortField!
+}
+
+enum EmployeeSortField {
+  code
+  joinedOn
+  name
+}
+
+enum EmployeeStatus {
+  active
+  left
+  notice
+  probation
+  upcoming
+}
+
+type EmployeeTask {
+  done: Boolean!
+  id: ID!
+  kind: EmployeeTaskKind!
+  title: String!
+}
+
+enum EmployeeTaskKind {
+  joining
+  leaving
+}
+
+enum EmployeeView {
+  here
+  left
+  notice
+  probation
+}
+
+enum Every {
+  month
+  quarter
+  week
+  year
+}
+
+type Expense {
+  amount: Paise!
+  branch: String!
+  category: String!
+  date: Day!
+  description: String!
+  hasBill: Boolean!
+  id: ID!
+  isClaim: Boolean!
+  paidFrom: String
+  paidOn: Day
+  payee: String!
+  status: ExpenseStatus!
+}
+
+type ExpenseCategory {
+  id: ID!
+  name: String!
+}
+
+input ExpenseInput {
+  accountId: ID!
+  amount: Paise!
+  branchId: ID!
+  date: Day!
+  description: String!
+  paidFromId: ID!
+  payee: String!
+}
+
+type ExpensePage {
+  nextCursor: String
+  rows: [Expense!]!
+  total: Int!
+}
+
+type ExpenseResult {
+  id: ID!
+  status: ExpenseStatus!
+}
+
+input ExpenseSort {
+  descending: Boolean!
+  field: ExpenseSortField!
+}
+
+enum ExpenseSortField {
+  amount
+  date
+}
+
+enum ExpenseStatus {
+  approval
+  approved
+  cancelled
+  paid
+  stopped
+}
+
+enum ExpenseView {
+  all
+  approval
+  approved
+  paid
+}
+
+enum ExportFormat {
+  CSV
+  JSON
+  PDF
+}
+
+enum ExtraKind {
+  arrears
+  bonus
+  deduction
+  encashment
+  expenses
+  gratuity
+  other
+}
+
+enum FileKind {
+  address
+  contract
+  education
+  identity
+  other
+  tax
+}
+
+type FiledInfo {
+  canUndo: Boolean!
+  id: ID!
+  on: Day!
+  reference: String!
+}
+
+type FiledReturn {
+  by: String!
+  id: ID!
+  on: Day!
+  reference: String!
+}
+
+type GstCalendarEntry {
+  branches: String!
+  dueOn: Day!
+  filed: FiledReturn
+  form: GstForm!
+  gstin: String!
+  label: String!
+  month: String!
+  quarterly: Boolean!
+}
+
+enum GstForm {
+  GSTR1
+  GSTR3B
+}
+
+type GstReturn {
+  checks: [ReturnCheck!]!
+  dueOn: Day!
+  filed: FiledInfo
+  form: GstForm!
+  gstin: String!
+  label: String!
+  month: String!
+  notes: [String!]!
+  opening: Taxes!
+
+  """False when no return of the month before says how much credit is left."""
+  openingKnown: Boolean!
+  shortened: Boolean!
+  tables: [ReportTable!]!
+}
+
+type HistoryChange {
+  after: String
+  before: String
+  field: String!
+}
+
+type HistoryEntry {
+  action: String!
+  at: DateTime!
+  branch: String
+  changes: [HistoryChange!]!
+  entityType: String!
+  id: ID!
+  ip: String
+  label: String!
+  person: String!
+  role: String!
+}
+
+type HistoryPage {
+  nextCursor: String
+  rows: [HistoryEntry!]!
+  total: Int!
+}
+
+input HistorySort {
+  descending: Boolean!
+  field: HistorySortField!
+}
+
+enum HistorySortField {
+  action
+  person
+  when
+}
+
+type Holiday {
+  branchId: ID
+  date: Day!
+  id: ID!
+  name: String!
+}
+
+input HolidayInput {
+  branchId: ID
+  date: Day!
+  name: String!
+}
+
+enum ImageKind {
+  letterheadBottom
+  letterheadTop
+  logo
+  signature
+  wideLogo
+}
+
+enum ImportKind {
+  customers
+  items
+  openingBalances
+  openingStock
+  vendors
+}
+
+input ImportLine {
+  cells: [String!]!
+}
+
+type ImportProblem {
+  column: String!
+  line: Int!
+  message: String!
+}
+
+type ImportReport {
+  problems: [ImportProblem!]!
+  rows: Int!
+  saved: Boolean!
+  waiting: Boolean!
+}
+
+type ImportResult {
+  added: Int!
+  known: Int!
+  unknownCodes: [String!]!
+}
+
+type Invite {
+  """Empty for every branch."""
+  branch: String
+  email: String!
+  expiresAt: DateTime!
+  id: ID!
+  role: String!
+}
+
+type InviteForMe {
+  """Empty for every branch."""
+  branch: String
+  id: ID!
+  invitedBy: String!
+  organisation: String!
+  role: String!
+}
+
+type Item {
+  branches: [ItemBranch!]!
+  closed: Boolean!
+  code: String!
+
+  """Newest first."""
+  gstRates: [ItemGstRate!]!
+  hsn: String!
+  id: ID!
+  kind: ItemKind!
+  name: String!
+  purchaseRate: Paise
+  reorderLevel: Quantity!
+  saleRate: Paise!
+  tracksStock: Boolean!
+  unit: String!
+}
+
+type ItemBranch {
+  branch: String!
+  branchId: ID!
+  quantity: Quantity!
+  value: Paise
+}
+
+type ItemGstRate {
+  rate: Int!
+  startsOn: Day!
+}
+
+input ItemInput {
+  code: String!
+  gstFrom: Day!
+  gstRate: Int!
+  hsn: String!
+  kind: ItemKind!
+  name: String!
+  purchaseRate: Paise!
+  reorderLevel: Quantity!
+  saleRate: Paise!
+  tracksStock: Boolean!
+  unit: String!
+}
+
+enum ItemKind {
+  goods
+  service
+}
+
+type ItemPage {
+  nextCursor: String
+  rows: [ItemRow!]!
+  total: Int!
+}
+
+type ItemRow {
+  closed: Boolean!
+  code: String!
+  gstRate: Int!
+  hsn: String!
+  id: ID!
+  kind: ItemKind!
+  name: String!
+
+  """Only for people who may see purchases."""
+  purchaseRate: Paise
+  reorderLevel: Quantity!
+  saleRate: Paise!
+  stock: Quantity!
+  tracksStock: Boolean!
+  unit: String!
+  value: Paise
+}
+
+input ItemSort {
+  descending: Boolean!
+  field: ItemSortField!
+}
+
+enum ItemSortField {
+  code
+  name
+  stock
+}
+
+type Journal {
+  amount: Paise!
+  branch: String!
+  branchId: ID!
+  createdBy: String!
+  date: Day!
+  id: ID!
+  lines: [JournalLine!]!
+  memo: String!
+  number: String
+  reversedBy: JournalLink
+  reverses: JournalLink
+  status: JournalStatus!
+}
+
+input JournalInput {
+  branchId: ID!
+  date: Day!
+  lines: [JournalLineInput!]!
+  memo: String!
+}
+
+type JournalLine {
+  account: String!
+  accountId: ID!
+  credit: Paise!
+  debit: Paise!
+  note: String!
+}
+
+input JournalLineInput {
+  accountId: ID!
+  credit: Paise!
+  debit: Paise!
+  note: String!
+}
+
+type JournalLink {
+  journalId: ID!
+  number: String!
+}
+
+type JournalPage {
+  nextCursor: String
+  rows: [JournalRow!]!
+  total: Int!
+}
+
+type JournalRow {
+  amount: Paise!
+  branch: String!
+  createdBy: String!
+  date: Day!
+  id: ID!
+  memo: String!
+  number: String
+  status: JournalStatus!
+}
+
+input JournalSort {
+  descending: Boolean!
+  field: JournalSortField!
+}
+
+enum JournalSortField {
+  amount
+  date
+  memo
+}
+
+enum JournalStatus {
+  approval
+  discarded
+  draft
+  posted
+}
+
+type LateMoney {
+  amount: Paise!
+  count: Int!
+}
+
+"""All amounts are half days."""
+type LeaveBalance {
+  given: Int!
+  leaveTypeId: ID!
+  left: Int!
+  name: String!
+  paid: Boolean!
+  taken: Int!
+  waiting: Int!
+}
+
+enum LeaveGiven {
+  monthly
+  yearly
+}
+
+input LeaveInput {
+  from: Day!
+  leaveTypeId: ID!
+  part: LeavePart!
+  reason: String!
+  to: Day!
+}
+
+type LeavePage {
+  nextCursor: String
+  rows: [LeaveRow!]!
+  total: Int!
+}
+
+enum LeavePart {
+  first
+  second
+  whole
+}
+
+type LeaveResult {
+  id: ID!
+  status: LeaveStatus!
+}
+
+type LeaveRow {
+  employeeId: ID!
+  from: Day!
+  halfDays: Int!
+  id: ID!
+  name: String!
+  reason: String!
+  status: LeaveStatus!
+  to: Day!
+  type: String!
+}
+
+input LeaveSort {
+  descending: Boolean!
+  field: LeaveSortField!
+}
+
+enum LeaveSortField {
+  from
+  name
+}
+
+enum LeaveStatus {
+  approval
+  approved
+  cancelled
+  stopped
+}
+
+"""Amounts are half days."""
+type LeaveType {
+  carryMax: Int!
+  given: LeaveGiven!
+  id: ID!
+  name: String!
+  paid: Boolean!
+  perYear: Int!
+}
+
+input LeaveTypeInput {
+  carryMax: Int!
+  given: LeaveGiven!
+  name: String!
+  paid: Boolean!
+  perYear: Int!
+}
+
+enum LeaveView {
+  all
+  approval
+  approved
+  today
+}
+
+type LeaverSettlement {
+  eligible: Boolean!
+  gratuity: Paise!
+  joinedOn: Day!
+  leaveDays: Float!
+  leavePay: Paise!
+  months: Int!
+  wages: Paise!
+  years: Int!
+}
+
+input LeavingInput {
+  lastDay: Day!
+  resignedOn: Day!
+}
+
+type LoadedLines {
+  added: Int!
+  statementId: ID
+}
+
+enum MatchResult {
+  different
+  onlyBooks
+  onlyVendor
+  same
+}
+
+type MatchedDocument {
+  booksSay: DocumentAmounts
+  claimable: Boolean!
+  date: Day!
+  id: ID!
+  link: String
+  number: String!
+  result: MatchResult!
+  vendor: String!
+  vendorSays: DocumentAmounts
+}
+
+type Me {
+  email: String!
+  mfaOn: Boolean!
+  name: String!
+  recoveryCodesLeft: Int!
+}
+
+enum MfaPolicy {
+  everyone
+  optional
+  sensitive
+}
+
+type MfaSetup {
+  secret: String!
+  uri: String!
+}
+
+type MoneyAhead {
+  inBank: Paise!
+  lateBills: LateMoney!
+  lateInvoices: LateMoney!
+  toPay: Paise!
+  toReceive: Paise!
+  weeks: [MoneyWeek!]!
+}
+
+type MoneyWeek {
+  balance: Paise!
+  end: Day!
+  moneyIn: Paise!
+  moneyOut: Paise!
+  start: Day!
+}
+
+input MoveInput {
+  branchId: ID!
+  departmentId: ID
+  jobTitle: String!
+  managerId: ID
+  startsOn: Day!
+}
+
+type Mutation {
+  """Returns the address of the organisation joined."""
+  acceptInvite(id: ID!): String!
+  addAccount(at: PlaceInput!, cashFlow: CashFlow! = operating, code: String!, description: String!, holdsMoney: Boolean! = false, name: String!, type: AccountType!): ID!
+
+  """Returns the address of the new branch."""
+  addBranch(at: PlaceInput!, values: BranchInput!): String!
+  addEmployee(at: PlaceInput!, values: NewEmployeeInput!): ID!
+  addHoliday(at: PlaceInput!, values: HolidayInput!): Boolean!
+  addPayExtra(at: PlaceInput!, values: PayExtraInput!): ID!
+  addStandIn(at: PlaceInput!, endsOn: Day!, standInId: ID!, startsOn: Day!): Boolean!
+
+  """Returns for how many people it was added."""
+  addStatutoryBonus(at: PlaceInput!, limit: Paise!, month: String!, rate: Int!, year: Int!): Int!
+  adjustStock(at: PlaceInput!, values: AdjustmentInput!): AdjustmentResult!
+  applyCredit(amount: Paise!, at: PlaceInput!, creditId: ID!, documentId: ID!, type: CreditType!): Boolean!
+  approveOrganisationRequest(id: ID!): Boolean!
+  askForCorrection(at: PlaceInput!, values: CorrectionInput!): CorrectionStatus!
+  askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
+  assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
+  cancelDocument(at: PlaceInput!, id: ID!): Boolean!
+
+  """One's own waiting claim, or with the right to cancel expenses."""
+  cancelExpense(at: PlaceInput!, id: ID!): Boolean!
+  cancelInvite(at: PlaceInput!, id: ID!): Boolean!
+
+  """One's own leave before it starts. Later only for HR."""
+  cancelLeave(at: PlaceInput!, id: ID!): Boolean!
+  cancelPayment(at: PlaceInput!, id: ID!): Boolean!
+  cancelRefund(at: PlaceInput!, id: ID!): Boolean!
+  cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
+  cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
+  changePassword(next: String!): Boolean!
+  changePerson(at: PlaceInput!, id: ID!, values: PersonInput!): Boolean!
+
+  """Notes the time now. The first of a day is coming, the last is going."""
+  checkIn(at: PlaceInput!): Boolean!
+  checkResetCode(code: String!): Boolean!
+  claimExpense(at: PlaceInput!, values: ClaimInput!): ExpenseResult!
+  closeAttendance(at: PlaceInput!, month: String!): Boolean!
+  closeBooks(at: PlaceInput!, through: Day!): Boolean!
+
+  """For a quote or order that will not go further."""
+  closeDocument(at: PlaceInput!, id: ID!): Boolean!
+  closeLeaveType(at: PlaceInput!, id: ID!): Boolean!
+  closePayComponent(at: PlaceInput!, id: ID!): Boolean!
+
+  """Saves the details of a new organisation and locks them."""
+  completeSetup(at: PlaceInput!, gstin: String!, name: String!, profile: ProfileDocument!): Boolean!
+  confirmEmployee(at: PlaceInput!, id: ID!, on: Day!): Boolean!
+
+  """Makes the draft of what comes next, such as the invoice of a quote."""
+  convertDocument(at: PlaceInput!, id: ID!, to: DocumentKind): ID!
+
+  """HR corrects a day of somebody else."""
+  correctAttendance(at: PlaceInput!, employeeId: ID!, values: CorrectionInput!): CorrectionStatus!
+
+  """Returns the key, which is shown only this once."""
+  createApiKey(at: PlaceInput!, name: String!): String!
+
+  """A credit note for an invoice, or a debit note for a bill."""
+  createNote(at: PlaceInput!, sourceId: ID!, values: NoteInput!): DocumentResult!
+
+  """Returns the address of the new organisation."""
+  createOrganisation(branch: BranchInput!, organisation: NewOrganisationInput!): String!
+  decideApproval(approve: Boolean!, at: PlaceInput!, comment: String!, id: ID!): Boolean!
+  deleteApprovalRule(at: PlaceInput!, id: ID!): Boolean!
+  deleteRole(at: PlaceInput!, id: ID!): Boolean!
+  discardDocument(at: PlaceInput!, id: ID!): Boolean!
+  discardJournal(at: PlaceInput!, id: ID!): Boolean!
+  discardPayRun(at: PlaceInput!, id: ID!): Boolean!
+
+  """
+  Changes an issued order or bill. True when the change now waits for approval.
+  """
+  editDocument(at: PlaceInput!, id: ID!, values: DocumentInput!): Boolean!
+
+  """The file to upload on the e-invoice portal."""
+  einvoiceFile(at: PlaceInput!, documentId: ID!, transport: TransportInput): String!
+
+  """Returns how many devices were signed out."""
+  endMyOtherSessions: Int!
+  endMySession(id: ID!): Boolean!
+
+  """HR enters leave for somebody else."""
+  enterLeave(at: PlaceInput!, employeeId: ID!, values: LeaveInput!): LeaveResult!
+
+  """The same report for a file. It is written into the history."""
+  exportReport(at: PlaceInput!, format: ExportFormat!, request: ReportInput!): Report!
+
+  """Returns the recovery codes. They cannot be read again."""
+  finishMfaSetup(code: String!): [String!]!
+  finishOnboarding(at: PlaceInput!): Boolean!
+  finishPasskey(answer: String!, name: String!): Boolean!
+  finishPasskeySignIn(answer: String!): Boolean!
+
+  """
+  Returns true when a company now waits for approval, so there is no session.
+  """
+  finishRegistration(code: String!): Boolean!
+  finishSecondStep(code: String!): Boolean!
+  finishTutorial(at: PlaceInput!): Boolean!
+  giveRole(
+    at: PlaceInput!
+
+    """Leave out for every branch."""
+    branchId: ID
+    roleId: ID!
+    userId: ID!
+  ): Boolean!
+  giveStaffLoan(at: PlaceInput!, values: StaffLoanInput!): ID!
+
+  """The GSTR-1 as a file for the government's offline tool."""
+  gstr1File(at: PlaceInput!, gstin: String!, month: String!): String!
+
+  """Lines of a file from a check-in device, some hundred at a time."""
+  importPunches(at: PlaceInput!, isFirst: Boolean!, rows: [PunchInput!]!): ImportResult!
+  invitePerson(
+    at: PlaceInput!
+
+    """Leave out for every branch."""
+    branchId: ID
+    email: String!
+    roleId: ID!
+  ): Boolean!
+
+  """Adds one part of a bank's file, oldest line first. Skips known lines."""
+  loadBankLines(
+    accountId: ID!
+    at: PlaceInput!
+    fileName: String!
+    lines: [BankLineInput!]!
+
+    """The file that earlier parts went to."""
+    statementId: ID
+  ): LoadedLines!
+
+  """
+  For the bank, PF or ESI. A mutation, because each time is in the history.
+  """
+  makePayFile(at: PlaceInput!, kind: PayFileKind!, runId: ID!): PayFile!
+
+  """Locks the month. The filing itself happens on the government's portal."""
+  markReturnFiled(at: PlaceInput!, filedOn: Day!, form: GstForm!, gstin: String!, month: String!, opening: TaxesInput, reference: String!): Boolean!
+  matchBankLines(accountId: ID!, at: PlaceInput!, matches: [BankMatchInput!]!): Boolean!
+  moveApprovalRuleUp(at: PlaceInput!, id: ID!): Boolean!
+
+  """Another branch, department, job or manager from a day on."""
+  moveEmployee(at: PlaceInput!, id: ID!, values: MoveInput!): Boolean!
+  payExpense(at: PlaceInput!, date: Day!, id: ID!, paidFromId: ID!): Boolean!
+
+  """Takes the authenticator code, or the password when no app is set up."""
+  proveIdentity(answer: String!): Boolean!
+  recalculatePayRun(at: PlaceInput!, id: ID!): Boolean!
+
+  """The rest of a loan was paid back in one go, not from the pay."""
+  receiveStaffLoan(accountId: ID!, at: PlaceInput!, date: Day!, id: ID!): Boolean!
+  receiveTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
+  recordEinvoice(ackDate: Day!, ackNumber: String!, at: PlaceInput!, documentId: ID!, ewayBill: String!, irn: String!, signedQr: String!): Boolean!
+  recordExpense(at: PlaceInput!, values: ExpenseInput!): ExpenseResult!
+
+  """Writes into the history that a list is taken out as a file."""
+  recordListExport(at: PlaceInput!, format: ExportFormat!, list: String!): Boolean!
+  recordPayment(at: PlaceInput!, kind: PaymentKind!, values: PaymentInput!): PaymentResult!
+
+  """Notes that salaries have left the bank. The app never moves money."""
+  recordSalaryPayment(at: PlaceInput!, runId: ID!, values: SalaryPaymentInput!): ID!
+
+  """Gives back an unused advance, or records it coming back."""
+  refundAdvance(accountId: ID!, amount: Paise!, at: PlaceInput!, date: Day!, paymentId: ID!): Boolean!
+  rejectOrganisationRequest(id: ID!, reason: String!): Boolean!
+  removeBankStatement(at: PlaceInput!, id: ID!): Boolean!
+  removeEmployeeFile(at: PlaceInput!, id: ID!): Boolean!
+  removeHoliday(at: PlaceInput!, id: ID!): Boolean!
+  removeImage(at: PlaceInput!, kind: ImageKind!): Boolean!
+  removePasskey(id: ID!): Boolean!
+  removePayExtra(at: PlaceInput!, id: ID!): Boolean!
+  removePerson(at: PlaceInput!, userId: ID!): Boolean!
+
+  """Takes back a request, or a salary that no payroll has used."""
+  removeSalary(at: PlaceInput!, id: ID!): Boolean!
+  renewRecoveryCodes: [String!]!
+  reopenAttendance(at: PlaceInput!, month: String!, reason: String!): Boolean!
+
+  """Returns true when it still needs approval."""
+  reopenBooks(
+    at: PlaceInput!
+    reason: String!
+
+    """The day that stays closed. Leave out to open everything."""
+    through: Day
+  ): Boolean!
+
+  """
+  For somebody who is signed in and has no organisation of their own yet.
+  """
+  requestOrganisation(company: CompanyInput!): Boolean!
+  requestPasswordReset(email: String!): Boolean!
+  requestRegistration(
+    """Left out by people who were invited."""
+    company: CompanyInput
+    email: String!
+    name: String!
+    password: String!
+  ): Boolean!
+  requestSignInCode(email: String!): Boolean!
+
+  """Returns the draft that cancels it."""
+  reverseJournal(at: PlaceInput!, date: Day!, id: ID!): ID!
+  revokeApiKey(at: PlaceInput!, id: ID!): Boolean!
+
+  """Checks the rows of a spreadsheet, and saves all of them or none."""
+  runImport(accountId: ID, at: PlaceInput!, branchId: ID, date: Day, kind: ImportKind!, save: Boolean!, table: [ImportLine!]!): ImportReport!
+
+  """Leave the id out to add a rule."""
+  saveApprovalRule(active: Boolean!, at: PlaceInput!, conditions: RuleDocument!, id: ID, kind: String!, name: String!, steps: RuleDocument!): ID!
+  saveBudget(at: PlaceInput!, branchId: ID!, lines: [BudgetAmount!]!, month: String!, restOfYear: Boolean!): Boolean!
+
+  """Leave the id out for a new contact."""
+  saveContact(at: PlaceInput!, id: ID, values: ContactInput!): ID!
+  saveDepartment(at: PlaceInput!, id: ID, name: String!): ID!
+  saveDivisionTypes(at: PlaceInput!, names: [String!]!): Boolean!
+
+  """Leave the id out for a new draft. The server works out every amount."""
+  saveDocument(at: PlaceInput!, id: ID, kind: DocumentKind!, values: DocumentInput!): ID!
+  saveEmployeeExtra(at: PlaceInput!, id: ID!, values: [EmployeeFieldValueInput!]!): Boolean!
+
+  """Leave the id out for a new item."""
+  saveItem(at: PlaceInput!, id: ID, values: ItemInput!): ID!
+
+  """Leave the id out for a new journal."""
+  saveJournal(at: PlaceInput!, id: ID, values: JournalInput!): ID!
+  saveLeaveType(at: PlaceInput!, id: ID, values: LeaveTypeInput!): ID!
+  savePaper(at: PlaceInput!, values: PaperInput!): Boolean!
+  savePayComponent(at: PlaceInput!, id: ID, values: PayComponentInput!): ID!
+  savePayProfile(at: PlaceInput!, employeeId: ID!, values: PayProfileInput!): Boolean!
+
+  """Adds rates from a day on, or corrects the ones that begin on that day."""
+  savePayRule(at: PlaceInput!, rule: PayRuleInput!): Boolean!
+  savePaySettings(at: PlaceInput!, values: PaySettingsInput!): Boolean!
+
+  """Customers pay to this account, so it asks who is there first."""
+  savePaymentDetails(at: PlaceInput!, values: PaymentDetailsInput!): Boolean!
+
+  """Leave the id out to add a unit or a work location."""
+  savePlace(at: PlaceInput!, id: ID, values: ProfileDocument!): ID!
+
+  """Leave the id out to create a role."""
+  saveRole(at: PlaceInput!, id: ID, values: RoleInput!): ID!
+  saveShift(at: PlaceInput!, id: ID, values: ShiftInput!): ID!
+  saveTaxDeclaration(at: PlaceInput!, employeeId: ID!, values: TaxDeclarationInput!): Boolean!
+
+  """Keeps the documents of a GSTR-2B file, some hundred at a time."""
+  saveVendorReports(at: PlaceInput!, gstin: String!, isFirst: Boolean!, month: String!, reports: [VendorReportInput!]!): Boolean!
+  sendTransfer(at: PlaceInput!, values: TransferInput!): ID!
+  setAccountClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+  setBranchClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+
+  """Which pages are left out of the menu in this branch."""
+  setBranchMenus(at: PlaceInput!, hidden: [String!]!, id: ID!): Boolean!
+
+  """How invoice, order and bill numbers of a branch begin."""
+  setBranchPrefixes(at: PlaceInput!, bill: String!, id: ID!, invoice: String!, po: String!): Boolean!
+  setContactClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+
+  """Which of the optional details are asked for about employees."""
+  setEmployeeFields(at: PlaceInput!, keys: [String!]!): Boolean!
+  setEmployeeTaskDone(at: PlaceInput!, done: Boolean!, id: ID!): Boolean!
+
+  """Whether a GSTIN files its returns each quarter."""
+  setGstQuarterly(at: PlaceInput!, gstin: String!, quarterly: Boolean!): Boolean!
+  setItemClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+
+  """Leave the values out when the person stays after all."""
+  setLeaving(at: PlaceInput!, id: ID!, values: LeavingInput): Boolean!
+  setNewPassword(password: String!): Boolean!
+
+  """Only for owners. While it is off, nobody else can go in."""
+  setOrganisationActive(active: Boolean!, at: PlaceInput!): Boolean!
+  setOrganisationLock(id: ID!, locked: Boolean!): Boolean!
+  setPlaceClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+
+  """Writes a draft like this invoice on the days chosen."""
+  setRecurring(at: PlaceInput!, endsOn: Day, every: Every!, sourceId: ID!, startsOn: Day!): ID!
+
+  """A role that is off gives nobody anything, until it is on again."""
+  setRoleActive(active: Boolean!, at: PlaceInput!, id: ID!): Boolean!
+  setSalary(at: PlaceInput!, employeeId: ID!, values: SalaryInput!): SalaryResult!
+
+  """Returns true when the authenticator app is still needed."""
+  signInWithCode(code: String!): Boolean!
+
+  """Returns true when the authenticator app is still needed."""
+  signInWithPassword(email: String!, password: String!): Boolean!
+  signOut: Boolean!
+  startMfaSetup: MfaSetup!
+  startPasskey: String!
+
+  """Returns what the browser needs to ask for a passkey."""
+  startPasskeySignIn: String!
+  startPayRun(at: PlaceInput!, month: String!): ID!
+  stopRecurring(at: PlaceInput!, id: ID!): Boolean!
+
+  """Sends it for approval, or issues it when no rule covers it."""
+  submitDocument(at: PlaceInput!, id: ID!): DocumentStatus!
+
+  """Sends it for approval, or posts it when no rule covers it."""
+  submitJournal(at: PlaceInput!, id: ID!): JournalStatus!
+
+  """Sends it for approval, or finishes it when no rule asks for one."""
+  submitPayRun(at: PlaceInput!, id: ID!): PayRunStatus!
+  takeRole(at: PlaceInput!, id: ID!): Boolean!
+
+  """Pay and tax of one quarter, with each PAN, for the TDS statement."""
+  tdsFile(at: PlaceInput!, quarter: Int!, year: Int!): String!
+  turnOffMfa: Boolean!
+  undoBankMatch(at: PlaceInput!, id: ID!): Boolean!
+  undoReturnFiled(at: PlaceInput!, id: ID!, reason: String!): Boolean!
+  updateAccount(at: PlaceInput!, cashFlow: CashFlow! = operating, description: String!, id: ID!, name: String!): Boolean!
+  updateBranch(at: PlaceInput!, id: ID!, values: BranchInput!): Boolean!
+  updateOrganisation(at: PlaceInput!, mfaPolicy: MfaPolicy!, profile: ProfileDocument, values: OrganisationInput!): Boolean!
+  withdrawAdjustment(at: PlaceInput!, id: ID!): Boolean!
+  withdrawCorrection(at: PlaceInput!, id: ID!): Boolean!
+  withdrawDocument(at: PlaceInput!, id: ID!, kind: DocumentKind!): Boolean!
+  withdrawJournal(at: PlaceInput!, id: ID!): Boolean!
+
+  """One's own request, or with the right to look after attendance."""
+  withdrawLeave(at: PlaceInput!, id: ID!): Boolean!
+  withdrawPayRun(at: PlaceInput!, id: ID!): Boolean!
+  withdrawPayment(at: PlaceInput!, id: ID!): Boolean!
+
+  """
+  Writes a journal for a line the books do not have. Returns true when it needs approval.
+  """
+  writeBankEntry(accountId: ID!, at: PlaceInput!, lineId: ID!, values: BankEntryInput!): Boolean!
+}
+
+type MyPasskey {
+  createdAt: DateTime!
+  id: ID!
+  lastUsedAt: DateTime
+  name: String!
+}
+
+type MyRegistration {
+  company: String!
+  reason: String!
+  status: RequestStatus!
+}
+
+type MySecurityEvent {
+  at: DateTime!
+  device: String!
+  id: ID!
+  ip: String
+  kind: String!
+}
+
+type MySession {
+  current: Boolean!
+  device: String!
+  id: ID!
+  ip: String
+  lastSeenAt: DateTime!
+}
+
+type MyToday {
+  """The working day that is on now."""
+  date: Day!
+  day: AttendanceDay
+  endsAt: Int!
+  holiday: String
+  isFree: Boolean!
+  shift: String!
+
+  """Minutes after midnight."""
+  startsAt: Int!
+}
+
+input NewEmployeeInput {
+  address: String!
+  birthDate: Day
+  branchId: ID!
+
+  """Empty for the next number."""
+  code: String!
+  departmentId: ID
+  email: String!
+  emergencyName: String!
+  emergencyPhone: String!
+  jobTitle: String!
+  joinedOn: Day!
+  managerId: ID
+  name: String!
+  phone: String!
+  probationUntil: Day
+}
+
+input NewOrganisationInput {
+  name: String!
+  profile: ProfileDocument
+  trade: String!
+}
+
+input NoteInput {
+  date: Day!
+  lines: [NoteLineInput!]!
+  reason: String!
+  returnsStock: Boolean!
+}
+
+input NoteLineInput {
+  lineId: ID!
+  quantity: Quantity!
+}
+
+type OnboardingStep {
+  key: OnboardingStepKey!
+  status: OnboardingStepStatus!
+}
+
+enum OnboardingStepKey {
+  approvals
+  bank
+  billPrefix
+  employeeSetup
+  employees
+  invoicePrefix
+  poPrefix
+  roles
+}
+
+enum OnboardingStepStatus {
+  completed
+  inProgress
+  pending
+}
+
+type OpenDocument {
+  branch: String!
+  date: Day!
+  dueDate: Day!
+  id: ID!
+  number: String
+  open: Paise!
+  reference: String!
+  total: Paise!
+}
+
+type OpenPoint {
+  employeeId: ID
+  text: String!
+}
+
+type Organisation {
+  branches: [Branch!]!
+  closedThrough: Day
+  mfaPolicy: MfaPolicy!
+  name: String!
+  trade: String!
+}
+
+type OrganisationImage {
+  height: Int!
+  kind: ImageKind!
+  version: String!
+  width: Int!
+}
+
+input OrganisationInput {
+  name: String!
+  trade: String!
+}
+
+type OrganisationProfile {
+  active: Boolean!
+
+  """Only an owner can switch the organisation off and on."""
+  canSwitch: Boolean!
+  divisionTypes: [String!]!
+  employeeFields: [String!]!
+  employeeFieldsChosen: Boolean!
+  id: ID!
+
+  """Name, legal name, GSTIN, PAN and address were confirmed at setup."""
+  locked: Boolean!
+  profile: ProfileDocument!
+}
+
+type OrganisationRequest {
+  city: String!
+  company: String!
+  contactName: String!
+  createdAt: DateTime!
+  decidedAt: DateTime
+  decidedByName: String
+  email: String!
+  gstin: String!
+  gstinInUse: Boolean!
+  id: ID!
+  line1: String!
+
+  """Empty until the organisation finished its setup."""
+  locked: Boolean
+  pin: String!
+  profit: Paise
+  reason: String!
+  size: String!
+  stateCode: String!
+  status: RequestStatus!
+}
+
+type OrganisationRequestPage {
+  nextCursor: String
+  rows: [OrganisationRequestRow!]!
+  total: Int!
+}
+
+type OrganisationRequestRow {
+  city: String!
+  company: String!
+  contactName: String!
+  createdAt: DateTime!
+  email: String!
+  id: ID!
+  stateCode: String!
+  status: RequestStatus!
+}
+
+input OrganisationRequestSort {
+  descending: Boolean!
+  field: OrganisationRequestSortField!
+}
+
+enum OrganisationRequestSortField {
+  company
+  createdAt
+  email
+}
+
+"""Money as a whole number of paise. GraphQL's own Int stops at ₹2 crore."""
+scalar Paise
+
+input PaperInput {
+  color: String!
+  signatoryName: String!
+  signatoryTitle: String!
+  terms: TermsInput!
+  thanks: String!
+}
+
+type Party {
+  address: String!
+  gstin: String
+  name: String!
+  stateCode: String!
+}
+
+type PayComponent {
+  id: ID!
+  isWage: Boolean!
+  name: String!
+}
+
+input PayComponentInput {
+  isWage: Boolean!
+  name: String!
+}
+
+type PayExtra {
+  amount: Paise!
+  id: ID!
+  kind: ExtraKind!
+  label: String!
+  month: String!
+}
+
+input PayExtraInput {
+  amount: Paise!
+  employeeId: ID!
+  kind: ExtraKind!
+  label: String!
+  month: String!
+}
+
+type PayFile {
+  content: String!
+
+  """People who are not in the file, because their number is missing."""
+  missing: [String!]!
+  name: String!
+  people: Int!
+}
+
+enum PayFileKind {
+  bank
+  esi
+  pf
+}
+
+"""Only the last four characters of the PAN and the account number."""
+type PayProfile {
+  accountEnd: String!
+  disabled: Boolean!
+  esi: Boolean!
+  esiNumber: String!
+  hasAccount: Boolean!
+  hasPan: Boolean!
+  ifsc: String!
+  panEnd: String!
+  pension: Boolean!
+  pf: Boolean!
+  pfOnAll: Boolean!
+  professionalTax: Boolean!
+  uan: String!
+}
+
+input PayProfileInput {
+  """Leave it out to keep the one that is saved."""
+  accountNumber: String
+  disabled: Boolean!
+  esi: Boolean!
+  esiNumber: String!
+  ifsc: String!
+
+  """Leave it out to keep the one that is saved."""
+  pan: String
+  pension: Boolean!
+  pf: Boolean!
+  pfOnAll: Boolean!
+  professionalTax: Boolean!
+  uan: String!
+}
+
+type PayRule {
+  id: ID!
+  kind: PayRuleKind!
+  place: String!
+  startsOn: Day!
+  values: PayRuleDocument!
+}
+
+"""
+Rates set by law. Their shape depends on the kind, see rules.schema.ts.
+"""
+scalar PayRuleDocument
+
+input PayRuleInput {
+  kind: PayRuleKind!
+  place: String!
+  startsOn: Day!
+  values: PayRuleDocument!
+}
+
+enum PayRuleKind {
+  esi
+  pf
+  pt
+  tax
+}
+
+type PayRun {
+  cost: Paise!
+  esi: Paise!
+  gross: Paise!
+  id: ID!
+  incomeTax: Paise!
+
+  """Names of people who worked in this month but have no salary."""
+  leftOut: [String!]!
+  month: String!
+  net: Paise!
+  payments: [SalaryPayment!]!
+  people: Int!
+  pf: Paise!
+  professionalTax: Paise!
+  status: PayRunStatus!
+  unpaid: Paise!
+  warned: Int!
+}
+
+type PayRunRow {
+  cost: Paise!
+  gross: Paise!
+  id: ID!
+  month: String!
+  net: Paise!
+  people: Int!
+  status: PayRunStatus!
+}
+
+enum PayRunStatus {
+  approval
+  discarded
+  draft
+  finished
+}
+
+type PaySettings {
+  esiCode: String!
+  esiOn: Boolean!
+  overtimePercent: Int!
+  pfCode: String!
+  pfOn: Boolean!
+  tan: String!
+  taxOn: Boolean!
+  taxPlaces: [TaxPlace!]!
+}
+
+input PaySettingsInput {
+  esiCode: String!
+  esiOn: Boolean!
+  overtimePercent: Int!
+  pfCode: String!
+  pfOn: Boolean!
+  tan: String!
+  taxOn: Boolean!
+  taxPlaces: [TaxPlaceInput!]!
+}
+
+type PaySetup {
+  components: [PayComponent!]!
+  rules: [PayRule!]!
+  settings: PaySettings
+}
+
+type PayYearSoFar {
+  gross: Paise!
+  incomeTax: Paise!
+  net: Paise!
+  pf: Paise!
+}
+
+type Payment {
+  account: String!
+  amount: Paise!
+  branch: String!
+  contact: String!
+  contactId: ID!
+  createdBy: String!
+  date: Day!
+  id: ID!
+  kind: PaymentKind!
+  number: String
+  reference: String!
+  refunds: [Refund!]!
+  status: PaymentStatus!
+  used: Paise!
+  usedFor: [PaymentUse!]!
+}
+
+type PaymentDetails {
+  accountName: String!
+  accountNumber: String!
+  bankName: String!
+  ifsc: String!
+  upi: String!
+}
+
+input PaymentDetailsInput {
+  accountName: String!
+  accountNumber: String!
+  bankName: String!
+  ifsc: String!
+  upi: String!
+}
+
+input PaymentInput {
+  accountId: ID!
+  amount: Paise!
+  branchId: ID!
+  contactId: ID!
+  date: Day!
+  reference: String!
+  settles: [PaymentPartInput!]!
+}
+
+enum PaymentKind {
+  paid
+  received
+}
+
+type PaymentPage {
+  nextCursor: String
+  rows: [PaymentRow!]!
+  total: Int!
+}
+
+input PaymentPartInput {
+  amount: Paise!
+  documentId: ID!
+}
+
+type PaymentResult {
+  id: ID!
+  status: PaymentStatus!
+}
+
+type PaymentRow {
+  account: String!
+  amount: Paise!
+  branch: String!
+  contact: String!
+  date: Day!
+  id: ID!
+  number: String
+  reference: String!
+  status: PaymentStatus!
+  used: Paise!
+}
+
+input PaymentSort {
+  descending: Boolean!
+  field: PaymentSortField!
+}
+
+enum PaymentSortField {
+  amount
+  contact
+  date
+}
+
+enum PaymentStatus {
+  approval
+  cancelled
+  posted
+  stopped
+}
+
+type PaymentUse {
+  amount: Paise!
+  documentId: ID!
+  id: ID!
+  number: String
+  reference: String!
+  undone: Boolean!
+}
+
+type Payroll {
+  isSetUp: Boolean!
+
+  """The next month to pay, when its attendance is closed."""
+  readyMonth: String
+  runs: [PayRunRow!]!
+  wantedMonth: String!
+}
+
+type Payslip {
+  address: String!
+  branch: String!
+  code: String!
+  cost: Paise!
+  department: String
+  employedHalves: Int!
+  employeeId: ID!
+  employerEsi: Paise!
+
+  """PF, pension, insurance and charges that the company pays on top."""
+  employerPf: Paise!
+  finished: Boolean!
+  gross: Paise!
+  id: ID!
+  jobTitle: String!
+  joinedOn: Day!
+  lines: [PayslipLine!]!
+  month: String!
+  name: String!
+  net: Paise!
+  profile: PayProfile!
+  runId: ID!
+  unpaidHalves: Int!
+  warnings: [String!]!
+  year: PayYearSoFar!
+}
+
+type PayslipLine {
+  amount: Paise!
+  kind: PayslipLineKind!
+  label: String!
+}
+
+enum PayslipLineKind {
+  deduction
+  earning
+}
+
+type PayslipOfPerson {
+  gross: Paise!
+  id: ID!
+  isPaid: Boolean!
+  month: String!
+  net: Paise!
+}
+
+type PayslipPage {
+  nextCursor: String
+  rows: [PayslipRow!]!
+  total: Int!
+}
+
+type PayslipRow {
+  branch: String!
+  code: String!
+  deductions: Paise!
+  employeeId: ID!
+  gross: Paise!
+  id: ID!
+  isPaid: Boolean!
+  name: String!
+  net: Paise!
+  warnings: [String!]!
+}
+
+input PayslipSort {
+  descending: Boolean!
+  field: PayslipSortField!
+}
+
+enum PayslipSortField {
+  name
+  net
+}
+
+enum PayslipView {
+  all
+  unpaid
+  warnings
+}
+
+type PeopleSetup {
+  departments: [Department!]!
+  holidays: [Holiday!]!
+  leaveTypes: [LeaveType!]!
+  shifts: [Shift!]!
+}
+
+type Person {
+  email: String!
+  id: ID!
+  isOwner: Boolean!
+  joinedAt: DateTime!
+  name: String!
+  roles: [RoleHeld!]!
+}
+
+input PersonInput {
+  address: String!
+  birthDate: Day
+  email: String!
+  emergencyName: String!
+  emergencyPhone: String!
+  name: String!
+  phone: String!
+}
+
+type PersonPay {
+  declaration: TaxDeclaration!
+  extras: [PayExtra!]!
+  loans: [StaffLoan!]!
+  payslips: [PayslipOfPerson!]!
+  profile: PayProfile!
+  salaries: [Salary!]!
+}
+
+"""A unit of a branch, or a work location."""
+type Place {
+  address: ProfileDocument!
+  branch: String
+  branchId: ID
+  closed: Boolean!
+  division: String!
+  email: String!
+  id: ID!
+  kind: PlaceKind!
+  name: String!
+  phone: String!
+}
+
+input PlaceInput {
+  branch: String
+  organisation: String!
+}
+
+enum PlaceKind {
+  location
+  unit
+}
+
+"""
+Address, tax numbers and people of an organisation, as in profile.schema.ts.
+"""
+scalar ProfileDocument
+
+input PunchInput {
+  code: String!
+  date: Day!
+  time: Int!
+}
+
+type PurchaseMatch {
+  documents: [MatchedDocument!]!
+  hasFile: Boolean!
+}
+
+"""A quantity in whole thousandths, so 12.375 metres is 12375."""
+scalar Quantity
+
+type Query {
+  """The accounts to choose from in a form, without their balances."""
+  accountChoices(at: PlaceInput!, purpose: AccountPurpose!): [AccountChoice!]!
+  accountStatement(accountId: ID!, after: String, at: PlaceInput!, from: Day!, to: Day!): Statement!
+  accounts(at: PlaceInput!, on: Day!): [Account!]!
+  adjustment(at: PlaceInput!, id: ID!): Adjustment!
+  adjustments(after: String, at: PlaceInput!, first: Int, search: String, sort: AdjustmentSort): AdjustmentPage!
+  apiKeys(at: PlaceInput!): [ApiKey!]!
+  approval(at: PlaceInput!, id: ID!): Approval!
+  approvalRules(at: PlaceInput!): [ApprovalRule!]!
+  approvalsWaitingForMe(at: PlaceInput!): [ApprovalRow!]!
+
+  """What has to be done before the month can be closed."""
+  attendanceOpenPoints(at: PlaceInput!, month: String!): [OpenPoint!]!
+
+  """A month of everyone, some people at a time."""
+  attendanceSheet(after: String, at: PlaceInput!, month: String!, search: String): AttendanceSheet!
+  bankAccounts(at: PlaceInput!): [BankAccount!]!
+  bankMatches(accountId: ID!, after: String, at: PlaceInput!, first: Int, search: String, sort: BankMatchSort): BankMatchPage!
+
+  """Empty when no statement was loaded yet."""
+  bankOverview(accountId: ID!, at: PlaceInput!): BankOverview
+  bankStatements(accountId: ID!, at: PlaceInput!): [BankStatement!]!
+  bankSuggestions(accountId: ID!, at: PlaceInput!): BankSuggestionList!
+  budget(at: PlaceInput!, branchId: ID!, month: String!): [BudgetLine!]!
+  closings(at: PlaceInput!): [Closing!]!
+
+  """Names only, for choosing a stand-in or an approver."""
+  colleagues(at: PlaceInput!): [Colleague!]!
+  contact(at: PlaceInput!, id: ID!): Contact!
+  contacts(after: String, at: PlaceInput!, closed: Boolean, first: Int, search: String, side: Side!, sort: ContactSort): ContactPage!
+
+  """Advances and notes that could reduce this invoice or bill."""
+  credits(at: PlaceInput!, documentId: ID!): [Credit!]!
+  document(at: PlaceInput!, id: ID!): Document!
+
+  """What is printed on papers. All of it stands on every invoice anyway."""
+  documentSettings(at: PlaceInput!): DocumentSettings!
+  documents(after: String, at: PlaceInput!, contactId: ID, first: Int, kind: DocumentKind!, search: String, sort: DocumentSort, view: DocumentView): DocumentPage!
+  dueInWeek(at: PlaceInput!, week: Day!): [DueSoon!]!
+  einvoice(at: PlaceInput!, documentId: ID!): Einvoice
+  employee(at: PlaceInput!, id: ID!): Employee!
+  employeeAttendance(at: PlaceInput!, employeeId: ID!, month: String!): AttendanceMonth!
+  employeeFiles(at: PlaceInput!, employeeId: ID!): [EmployeeFile!]!
+  employees(after: String, at: PlaceInput!, first: Int, search: String, sort: EmployeeSort, view: EmployeeView): EmployeePage!
+
+  """What money can be spent on."""
+  expenseCategories(at: PlaceInput!): [ExpenseCategory!]!
+  expenses(after: String, at: PlaceInput!, first: Int, id: ID, search: String, sort: ExpenseSort, view: ExpenseView): ExpensePage!
+  gstCalendar(at: PlaceInput!): [GstCalendarEntry!]!
+  gstReturn(at: PlaceInput!, form: GstForm!, gstin: String!, month: String!, opening: TaxesInput): GstReturn!
+
+  """
+  All of it, or what happened to one record, which has a right of its own.
+  """
+  history(after: String, at: PlaceInput!, entityId: ID, entityType: String, first: Int, search: String, sort: HistorySort): HistoryPage!
+
+  """
+  The number of the first damaged entry, or empty when the history is intact.
+  """
+  historyProblem(at: PlaceInput!): Int
+  item(at: PlaceInput!, id: ID!): Item!
+  items(
+    after: String
+    at: PlaceInput!
+    closed: Boolean
+    first: Int
+    ids: [ID!]
+
+    """Only items to order again."""
+    low: Boolean
+
+    """The day for GST rates."""
+    on: Day!
+    search: String
+    sort: ItemSort
+  ): ItemPage!
+  journal(at: PlaceInput!, id: ID!): Journal!
+  journals(after: String, at: PlaceInput!, first: Int, search: String, sort: JournalSort, status: JournalStatus): JournalPage!
+  leave(after: String, at: PlaceInput!, first: Int, search: String, sort: LeaveSort, view: LeaveView): LeavePage!
+  leaveBalances(at: PlaceInput!, employeeId: ID!): [LeaveBalance!]!
+  me: Me!
+  moneyAhead(at: PlaceInput!): MoneyAhead!
+  myAttendance(at: PlaceInput!, month: String!): AttendanceMonth!
+  myCorrections(at: PlaceInput!): [WaitingCorrection!]!
+
+  """One's own claims."""
+  myExpenses(after: String, at: PlaceInput!, first: Int): ExpensePage!
+  myFiles(at: PlaceInput!): [EmployeeFile!]!
+  myInvites: [InviteForMe!]!
+  myLeave(after: String, at: PlaceInput!): LeavePage!
+  myLeaveBalances(at: PlaceInput!): [LeaveBalance!]!
+  myPasskeys: [MyPasskey!]!
+
+  """One of the person's own payslips. Others are not found."""
+  myPayslip(at: PlaceInput!, id: ID!): Payslip!
+  myPayslips(at: PlaceInput!): [PayslipOfPerson!]!
+
+  """The employee record of the person who is signed in."""
+  myRecord(at: PlaceInput!): Employee
+  myRegistration: MyRegistration
+  mySecurityEvents: [MySecurityEvent!]!
+  mySessions: [MySession!]!
+  myStandIns(at: PlaceInput!): [StandIn!]!
+  myToday(at: PlaceInput!): MyToday!
+  onboardingSteps(at: PlaceInput!): [OnboardingStep!]!
+  openBankLines(accountId: ID!, after: String, at: PlaceInput!, first: Int, search: String, sort: BankLineSort): BankLinePage!
+  openBookEntries(
+    accountId: ID!
+    at: PlaceInput!
+
+    """Also days before and after the loaded statements."""
+    everyDay: Boolean
+    first: Int
+
+    """Entries of this amount come first."""
+    fits: Paise
+    search: String
+  ): BookEntryList!
+
+  """Open invoices or bills of one contact, the oldest first."""
+  openDocuments(at: PlaceInput!, contactId: ID!, kind: PaymentKind!): [OpenDocument!]!
+  openInvites(at: PlaceInput!): [Invite!]!
+  organisation(at: PlaceInput!): Organisation!
+  organisationProfile(at: PlaceInput!): OrganisationProfile!
+  organisationRequest(id: ID!): OrganisationRequest!
+  organisationRequests(after: String, first: Int, search: String, sort: OrganisationRequestSort, status: RequestStatus): OrganisationRequestPage!
+  otherApprovals(after: String, at: PlaceInput!, first: Int, search: String, sort: ApprovalSort): ApprovalPage!
+  payRun(at: PlaceInput!, id: ID!): PayRun!
+  paySetup(at: PlaceInput!): PaySetup!
+  payment(at: PlaceInput!, id: ID!): Payment!
+  payments(
+    """Only money that is not used yet."""
+    advances: Boolean
+    after: String
+    at: PlaceInput!
+    contactId: ID
+    first: Int
+    kind: PaymentKind!
+    search: String
+    sort: PaymentSort
+  ): PaymentPage!
+  payroll(at: PlaceInput!): Payroll!
+  payslip(at: PlaceInput!, id: ID!): Payslip!
+  payslips(after: String, at: PlaceInput!, first: Int, runId: ID!, search: String, sort: PayslipSort, view: PayslipView): PayslipPage!
+
+  """Departments, shifts, holidays and kinds of leave. Nothing private."""
+  peopleSetup(at: PlaceInput!): PeopleSetup!
+  personPay(at: PlaceInput!, employeeId: ID!): PersonPay!
+
+  """Whoever writes orders chooses where the goods go."""
+  places(at: PlaceInput!, kind: PlaceKind, onlyOpen: Boolean): [Place!]!
+
+  """Our bills beside what the vendors reported (GSTR-2B)."""
+  purchaseMatch(at: PlaceInput!, gstin: String!, month: String!): PurchaseMatch!
+  recurringInvoices(after: String, at: PlaceInput!, first: Int, search: String, sort: RecurringSort, sourceId: ID): RecurringPage!
+  report(at: PlaceInput!, request: ReportInput!): Report!
+  rolePage(after: String, at: PlaceInput!, first: Int, search: String, sort: RoleSort): RolePage!
+  rolePeople(at: PlaceInput!, id: ID!): [RolePerson!]!
+  roles(at: PlaceInput!): [Role!]!
+
+  """Gratuity and leave pay of somebody who leaves."""
+  settlement(at: PlaceInput!, employeeId: ID!, lastDay: Day!, needsYears: Int!): LeaverSettlement!
+  statutoryBonus(at: PlaceInput!, limit: Paise!, rate: Int!, year: Int!): [BonusLine!]!
+  stockMovements(after: ID, at: PlaceInput!, itemId: ID!): StockMovements!
+  team(after: String, at: PlaceInput!, first: Int, search: String, sort: TeamSort): TeamPage!
+  transfer(at: PlaceInput!, id: ID!): Transfer!
+
+  """
+  Every branch goods can be sent to, also ones the person has no role in.
+  """
+  transferBranches(at: PlaceInput!): [BranchName!]!
+  transfers(after: String, at: PlaceInput!, first: Int, search: String, sort: TransferSort, status: TransferStatus): TransferPage!
+  trialBalance(at: PlaceInput!, on: Day!): TrialBalance!
+}
+
+type RecurringInvoice {
+  active: Boolean!
+  branch: String!
+  contact: String!
+  endsOn: Day
+  every: Every!
+  id: ID!
+  lastId: ID
+  nextOn: Day!
+  number: String!
+  problem: String!
+  sourceId: ID!
+  total: Paise!
+}
+
+type RecurringPage {
+  nextCursor: String
+  rows: [RecurringInvoice!]!
+  total: Int!
+}
+
+input RecurringSort {
+  descending: Boolean!
+  field: RecurringSortField!
+}
+
+enum RecurringSortField {
+  contact
+  nextOn
+}
+
+type Refund {
+  amount: Paise!
+  cancelled: Boolean!
+  date: Day!
+  id: ID!
+}
+
+type Report {
+  notes: [String!]!
+  shortened: Boolean!
+  tables: [ReportTable!]!
+}
+
+type ReportColumn {
+  label: String!
+  type: ReportColumnType!
+}
+
+enum ReportColumnType {
+  count
+  date
+  money
+  percent
+  quantity
+  text
+}
+
+enum ReportId {
+  attendanceSummary
+  balanceSheet
+  bankMatching
+  budget
+  cashFlow
+  customerStatement
+  dayBook
+  esiReport
+  generalLedger
+  headcount
+  joinersAndLeavers
+  leaveBalances
+  openOrders
+  payablesAgeing
+  payrollCost
+  payrollRegister
+  pfReport
+  professionalTaxReport
+  profitAndLoss
+  purchasesByItem
+  purchasesByVendor
+  receivablesAgeing
+  reorder
+  salaryTaxReport
+  salaryYearReport
+  salesByCustomer
+  salesByItem
+  salesByPerson
+  slowMoving
+  stockSummary
+  vendorStatement
+}
+
+input ReportInput {
+  """For a statement of one customer or vendor."""
+  contactId: ID
+  from: Day!
+  id: ReportId!
+  to: Day!
+  view: ReportView!
+}
+
+type ReportRow {
+  cells: [Cell]!
+  kind: ReportRowKind!
+  link: String
+}
+
+enum ReportRowKind {
+  heading
+  row
+  total
+}
+
+type ReportTable {
+  columns: [ReportColumn!]!
+  rows: [ReportRow!]!
+  title: String!
+}
+
+enum ReportView {
+  branches
+  lastYear
+  one
+  previous
+}
+
+enum RequestStatus {
+  approved
+  pending
+  rejected
+}
+
+type ReturnCheck {
+  level: CheckLevel!
+  link: String
+  text: String!
+}
+
+type Role {
+  active: Boolean!
+  description: String!
+  id: ID!
+  name: String!
+  people: Int!
+  permissions: [String!]!
+  requiresMfa: Boolean!
+
+  """Empty for Home."""
+  startPage: String!
+}
+
+type RoleHeld {
+  """Empty for every branch."""
+  branch: String
+  id: ID!
+  role: String!
+}
+
+input RoleInput {
+  description: String!
+  name: String!
+  permissions: [String!]!
+  requiresMfa: Boolean!
+  startPage: String!
+}
+
+type RolePage {
+  nextCursor: String
+  rows: [Role!]!
+  total: Int!
+}
+
+type RolePerson {
+  """Empty for every branch."""
+  branch: String
+  email: String!
+  id: ID!
+  name: String!
+  since: DateTime!
+}
+
+input RoleSort {
+  descending: Boolean!
+  field: RoleSortField!
+}
+
+enum RoleSortField {
+  name
+}
+
+"""
+The conditions and steps of an approval rule, as in approval.schema.ts.
+"""
+scalar RuleDocument
+
+type Salary {
+  id: ID!
+  lines: [SalaryLine!]!
+  reason: String!
+  startsOn: Day!
+  status: SalaryStatus!
+  total: Paise!
+}
+
+input SalaryInput {
+  lines: [SalaryLineInput!]!
+  reason: String!
+  startsOn: Day!
+}
+
+type SalaryLine {
+  amount: Paise!
+  componentId: ID!
+  name: String!
+}
+
+input SalaryLineInput {
+  amount: Paise!
+  componentId: ID!
+}
+
+type SalaryPayment {
+  account: String!
+  amount: Paise!
+  date: Day!
+  id: ID!
+  people: Int!
+}
+
+input SalaryPaymentInput {
+  accountId: ID!
+  date: Day!
+  payslipIds: [ID!]!
+}
+
+type SalaryResult {
+  id: ID!
+  status: SalaryStatus!
+}
+
+enum SalaryStatus {
+  approval
+  approved
+  stopped
+}
+
+type Settlement {
+  amount: Paise!
+  date: Day!
+  id: ID!
+  linkId: ID!
+  number: String!
+
+  """"payment", or a kind of document."""
+  type: String!
+}
+
+"""Times are minutes after midnight."""
+type Shift {
+  breakMinutes: Int!
+  endsAt: Int!
+  fullDayMinutes: Int!
+  graceMinutes: Int!
+  halfDayMinutes: Int!
+  id: ID!
+  isDefault: Boolean!
+  name: String!
+  offDays: [Int!]!
+  startsAt: Int!
+}
+
+input ShiftInput {
+  breakMinutes: Int!
+  endsAt: Int!
+  fullDayMinutes: Int!
+  graceMinutes: Int!
+  halfDayMinutes: Int!
+  name: String!
+  offDays: [Int!]!
+  startsAt: Int!
+}
+
+enum Side {
+  purchases
+  sales
+}
+
+type StaffLoan {
+  amount: Paise!
+  givenOn: Day!
+  id: ID!
+  left: Paise!
+  monthly: Paise!
+  note: String!
+}
+
+input StaffLoanInput {
+  accountId: ID!
+  amount: Paise!
+  employeeId: ID!
+  givenOn: Day!
+  monthly: Paise!
+  note: String!
+}
+
+type StandIn {
+  away: String!
+  endsOn: Day!
+  id: ID!
+  isMine: Boolean!
+  standIn: String!
+  startsOn: Day!
+}
+
+type Statement {
+  account: Account!
+  closing: Paise!
+  nextCursor: String
+  opening: Paise!
+  rows: [StatementRow!]!
+}
+
+type StatementRow {
+  """Debits minus credits."""
+  balance: Paise!
+  branch: String!
+  credit: Paise!
+  date: Day!
+  debit: Paise!
+  id: ID!
+  journalId: ID
+  memo: String!
+  note: String!
+  number: String!
+}
+
+type StockMovement {
+  branch: String!
+  date: Day!
+  id: ID!
+  label: String!
+  quantity: Quantity!
+  quantityAfter: Quantity!
+  sourceId: ID!
+  sourceType: String!
+}
+
+type StockMovements {
+  nextCursor: String
+  rows: [StockMovement!]!
+}
+
+enum SuggestionReason {
+  amount
+  cancelled
+  reference
+  written
+}
+
+type TaxDeclaration {
+  deductions: Paise!
+  earlierIncome: Paise!
+  earlierTax: Paise!
+  regime: TaxRegime!
+  year: String!
+}
+
+input TaxDeclarationInput {
+  deductions: Paise!
+  earlierIncome: Paise!
+  earlierTax: Paise!
+  regime: TaxRegime!
+}
+
+type TaxPlace {
+  branchId: ID!
+  place: String!
+}
+
+input TaxPlaceInput {
+  branchId: ID!
+  place: String!
+}
+
+enum TaxRegime {
+  new
+  old
+}
+
+type Taxes {
+  cgst: Paise!
+  igst: Paise!
+  sgst: Paise!
+}
+
+input TaxesInput {
+  cgst: Paise!
+  igst: Paise!
+  sgst: Paise!
+}
+
+type TeamPage {
+  nextCursor: String
+  rows: [Person!]!
+  total: Int!
+}
+
+input TeamSort {
+  descending: Boolean!
+  field: TeamSortField!
+}
+
+enum TeamSortField {
+  email
+  name
+}
+
+type Terms {
+  invoice: String!
+  purchaseOrder: String!
+  quote: String!
+}
+
+input TermsInput {
+  invoice: String!
+  purchaseOrder: String!
+  quote: String!
+}
+
+type Transfer {
+  canCancel: Boolean!
+  canReceive: Boolean!
+  createdBy: String!
+  date: Day!
+  from: String!
+  id: ID!
+  isTaxInvoice: Boolean!
+  lines: [TransferLine!]!
+  notes: String!
+  number: String!
+  receivedOn: Day
+  status: TransferStatus!
+  tax: Paise!
+  to: String!
+  value: Paise!
+}
+
+input TransferInput {
+  date: Day!
+  fromBranchId: ID!
+  lines: [TransferLineInput!]!
+  notes: String!
+  toBranchId: ID!
+}
+
+type TransferLine {
+  gstRate: Int!
+  hsn: String!
+  item: String!
+  quantity: Quantity!
+  tax: Paise!
+  unit: String!
+  value: Paise!
+}
+
+input TransferLineInput {
+  itemId: ID!
+  quantity: Quantity!
+}
+
+type TransferPage {
+  nextCursor: String
+  rows: [TransferRow!]!
+  total: Int!
+}
+
+type TransferRow {
+  date: Day!
+  from: String!
+  id: ID!
+  isTaxInvoice: Boolean!
+  number: String!
+  status: TransferStatus!
+  tax: Paise!
+  to: String!
+  value: Paise!
+}
+
+input TransferSort {
+  descending: Boolean!
+  field: TransferSortField!
+}
+
+enum TransferSortField {
+  date
+  value
+}
+
+enum TransferStatus {
+  cancelled
+  received
+  sent
+}
+
+input TransportInput {
+  distance: Int!
+  transporterGstin: String!
+  vehicleNumber: String!
+}
+
+type TrialBalance {
+  credit: Paise!
+  debit: Paise!
+  rows: [TrialBalanceRow!]!
+}
+
+type TrialBalanceRow {
+  code: String!
+  credit: Paise!
+  debit: Paise!
+  id: ID!
+  name: String!
+  type: AccountType!
+}
+
+input VendorReportInput {
+  cgst: Paise!
+  claimable: Boolean!
+  date: Day!
+  igst: Paise!
+  kind: String!
+  number: String!
+  sgst: Paise!
+  taxable: Paise!
+  vendorGstin: String!
+  vendorName: String!
+}
+
+type WaitingCorrection {
+  cameAt: DateTime
+  date: Day!
+  id: ID!
+  leftAt: DateTime
+  reason: String!
+}

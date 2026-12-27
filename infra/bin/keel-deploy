@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Installs a new version without stopping: keel-deploy /path/to/keel.tar.gz
+# The package needs its signature beside it, as keel.tar.gz.sig. Run as root.
+set -euo pipefail
+umask 022
+
+ROOT=/opt/keel
+PORTS=(3001 3002)
+KEEP=5
+
+fail() { echo "keel-deploy: $*" >&2; exit 1; }
+[[ $# -eq 1 && -f $1 && -f $1.sig ]] || fail "give a package that has its .sig file beside it"
+
+exec 9>/run/keel-deploy.lock
+flock --timeout 30 9 || fail "another deploy is running"
+
+# A copy that only root can change, so that what is checked is also what is installed.
+work=$(mktemp --directory /var/tmp/keel-deploy.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+cp "$1" "$work/keel.tar.gz"
+cp "$1.sig" "$work/keel.tar.gz.sig"
+ssh-keygen -Y verify -q -f /etc/keel/allowed_signers -I release -n keel-release \
+  -s "$work/keel.tar.gz.sig" < "$work/keel.tar.gz" || fail "the signature is wrong, nothing was changed"
+
+tar --extract --gzip --file "$work/keel.tar.gz" --directory "$work" --no-same-owner --no-same-permissions
+version=$(cat "$work/keel/VERSION")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the package has no valid version"
+processor=$(cat "$work/keel/PROCESSOR")
+[[ $processor == "$(node -p 'process.platform + " " + process.arch')" ]] || fail "the package is for $processor, and not for this server"
+running=$(cat "$ROOT/current/VERSION" 2>/dev/null || echo 0.0.0)
+newest=$(printf '%s\n%s\n' "$version" "$running" | sort --version-sort | tail -n 1)
+# Somebody could send an old package again to bring back a hole that was closed.
+[[ $version != "$running" && $newest == "$version" ]] ||
+  fail "version $version is not newer than $running. To go back, use keel-rollback"
+
+release=$ROOT/releases/$version
+rm -rf "$release"
+mv "$work/keel" "$release"
+chown -R root:root "$release"
+
+# Pages that are still open ask for the files of their own version, so old ones stay for a month.
+cp -r "$release/.next/static/." "$ROOT/static/"
+find "$ROOT/static" -type f -mtime +30 -delete
+
+echo "Changing the database for $version"
+runuser -u postgres -- psql --quiet --dbname=keel --command="select pg_create_restore_point('before_$version')" > /dev/null
+ln -sfn "$release" "$ROOT/next"
+systemctl start keel-migrate.service || fail "the database was not changed, and $running still runs"
+
+switch_to() {
+  ln -sfn "$1" "$ROOT/current.new"
+  mv --no-target-directory "$ROOT/current.new" "$ROOT/current"
+}
+restart_one_by_one() {
+  local port
+  for port in "${PORTS[@]}"; do
+    systemctl restart "keel-web@$port.service" || return 1
+    "$ROOT/bin/keel-healthy" "$port" 60 || return 1
+    # Nginx leaves a copy that did not answer alone for two seconds. The other one must not stop before.
+    sleep 3
+  done
+  systemctl restart keel-jobs.service
+}
+
+previous=$(readlink --canonicalize "$ROOT/current" 2>/dev/null || true)
+switch_to "$release"
+if ! restart_one_by_one; then
+  [[ -n $previous && -d $previous ]] || fail "$version does not start, and there is no older version"
+  echo "$version does not start. Going back to $running" >&2
+  switch_to "$previous"
+  restart_one_by_one || fail "$running does not start either. Look at: journalctl -u keel-web@3001"
+  fail "$version was not installed. $running runs again"
+fi
+[[ -z $previous || $previous == "$release" ]] || ln -sfn "$previous" "$ROOT/previous"
+
+# The newest few stay for going back.
+find "$ROOT/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort --version-sort | head -n -"$KEEP" |
+  while read -r old; do
+    [[ $ROOT/releases/$old == "$(readlink --canonicalize "$ROOT/previous" 2>/dev/null)" ]] || rm -rf "${ROOT:?}/releases/$old"
+  done
+if [[ -z $previous ]]; then systemctl start --no-block keel-backup@full.service; fi
+echo "$version runs"

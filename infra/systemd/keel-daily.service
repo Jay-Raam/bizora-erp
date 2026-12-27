@@ -1,0 +1,11 @@
+[Unit]
+Description=Keel check of all books
+After=postgresql.service
+OnFailure=keel-alert@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/keel/keel.env
+EnvironmentFile=/etc/keel/owner.env
+ExecStart=/opt/keel/bin/keel-daily
+Nice=10

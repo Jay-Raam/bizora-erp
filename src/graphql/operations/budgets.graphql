@@ -1,0 +1,24 @@
+query Budget($at: PlaceInput!, $branchId: ID!, $month: String!) {
+  budget(at: $at, branchId: $branchId, month: $month) {
+    accountId
+    name
+    type
+    amount
+  }
+}
+
+mutation SaveBudget(
+  $at: PlaceInput!
+  $branchId: ID!
+  $month: String!
+  $lines: [BudgetAmount!]!
+  $restOfYear: Boolean!
+) {
+  saveBudget(
+    at: $at
+    branchId: $branchId
+    month: $month
+    lines: $lines
+    restOfYear: $restOfYear
+  )
+}

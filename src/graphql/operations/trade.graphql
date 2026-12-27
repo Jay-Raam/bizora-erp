@@ -1,0 +1,385 @@
+query Contacts(
+  $at: PlaceInput!
+  $side: Side!
+  $closed: Boolean
+  $first: Int
+  $after: String
+  $search: String
+  $sort: ContactSort
+) {
+  contacts(
+    at: $at
+    side: $side
+    closed: $closed
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      name
+      gstin
+      stateCode
+      phone
+      email
+      closed
+      owed
+    }
+  }
+}
+query Contact($at: PlaceInput!, $id: ID!) {
+  contact(at: $at, id: $id) {
+    id
+    name
+    isCustomer
+    isVendor
+    gstin
+    stateCode
+    address
+    email
+    phone
+    termsDays
+    closed
+    owesUs
+    weOwe
+  }
+}
+mutation SaveContact($at: PlaceInput!, $id: ID, $values: ContactInput!) {
+  saveContact(at: $at, id: $id, values: $values)
+}
+mutation SetContactClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setContactClosed(at: $at, id: $id, closed: $closed)
+}
+query AccountChoices($at: PlaceInput!, $purpose: AccountPurpose!) {
+  accountChoices(at: $at, purpose: $purpose) {
+    id
+    name
+  }
+}
+query Documents(
+  $at: PlaceInput!
+  $kind: DocumentKind!
+  $view: DocumentView
+  $contactId: ID
+  $first: Int
+  $after: String
+  $search: String
+  $sort: DocumentSort
+) {
+  documents(
+    at: $at
+    kind: $kind
+    view: $view
+    contactId: $contactId
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    open
+    nextCursor
+    rows {
+      id
+      kind
+      number
+      reference
+      date
+      dueDate
+      contact
+      branch
+      total
+      settled
+      status
+    }
+  }
+}
+query Document($at: PlaceInput!, $id: ID!) {
+  document(at: $at, id: $id) {
+    id
+    kind
+    number
+    selfNumber
+    reference
+    branchId
+    branch
+    contactId
+    contact
+    contactEmail
+    contactPhone
+    date
+    dueDate
+    placeOfSupply
+    reverseCharge
+    returnsStock
+    notes
+    shipToId
+    shipTo
+    taxable
+    cgst
+    sgst
+    igst
+    total
+    settled
+    status
+    editable
+    editWhy
+    changeWaiting
+    createdBy
+    seller {
+      name
+      gstin
+      address
+      stateCode
+    }
+    buyer {
+      name
+      gstin
+      address
+      stateCode
+    }
+    lines {
+      id
+      itemId
+      accountId
+      account
+      description
+      hsn
+      unit
+      quantity
+      left
+      rate
+      discount
+      gstRate
+      taxable
+      cgst
+      sgst
+      igst
+    }
+    settledBy {
+      id
+      type
+      linkId
+      number
+      date
+      amount
+    }
+    source {
+      id
+      kind
+      number
+      status
+    }
+    madeFrom {
+      id
+      kind
+      number
+      status
+      total
+    }
+  }
+}
+mutation SaveDocument(
+  $at: PlaceInput!
+  $kind: DocumentKind!
+  $id: ID
+  $values: DocumentInput!
+) {
+  saveDocument(at: $at, kind: $kind, id: $id, values: $values)
+}
+mutation EditDocument($at: PlaceInput!, $id: ID!, $values: DocumentInput!) {
+  editDocument(at: $at, id: $id, values: $values)
+}
+mutation SubmitDocument($at: PlaceInput!, $id: ID!) {
+  submitDocument(at: $at, id: $id)
+}
+mutation WithdrawDocument($at: PlaceInput!, $kind: DocumentKind!, $id: ID!) {
+  withdrawDocument(at: $at, kind: $kind, id: $id)
+}
+mutation DiscardDocument($at: PlaceInput!, $id: ID!) {
+  discardDocument(at: $at, id: $id)
+}
+mutation CloseDocument($at: PlaceInput!, $id: ID!) {
+  closeDocument(at: $at, id: $id)
+}
+mutation CancelDocument($at: PlaceInput!, $id: ID!) {
+  cancelDocument(at: $at, id: $id)
+}
+mutation ConvertDocument($at: PlaceInput!, $id: ID!, $to: DocumentKind) {
+  convertDocument(at: $at, id: $id, to: $to)
+}
+mutation CreateNote($at: PlaceInput!, $sourceId: ID!, $values: NoteInput!) {
+  createNote(at: $at, sourceId: $sourceId, values: $values) {
+    id
+    status
+  }
+}
+query Payments(
+  $at: PlaceInput!
+  $kind: PaymentKind!
+  $contactId: ID
+  $advances: Boolean
+  $first: Int
+  $after: String
+  $search: String
+  $sort: PaymentSort
+) {
+  payments(
+    at: $at
+    kind: $kind
+    contactId: $contactId
+    advances: $advances
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      number
+      date
+      contact
+      amount
+      used
+      status
+      reference
+      account
+      branch
+    }
+  }
+}
+query Payment($at: PlaceInput!, $id: ID!) {
+  payment(at: $at, id: $id) {
+    id
+    kind
+    number
+    date
+    contact
+    amount
+    used
+    status
+    reference
+    account
+    branch
+    createdBy
+    usedFor {
+      id
+      documentId
+      number
+      reference
+      amount
+      undone
+    }
+    refunds {
+      id
+      date
+      amount
+      cancelled
+    }
+  }
+}
+query OpenDocuments($at: PlaceInput!, $kind: PaymentKind!, $contactId: ID!) {
+  openDocuments(at: $at, kind: $kind, contactId: $contactId) {
+    id
+    number
+    reference
+    date
+    dueDate
+    branch
+    total
+    open
+  }
+}
+query Credits($at: PlaceInput!, $documentId: ID!) {
+  credits(at: $at, documentId: $documentId) {
+    id
+    type
+    number
+    date
+    left
+  }
+}
+mutation RecordPayment($at: PlaceInput!, $kind: PaymentKind!, $values: PaymentInput!) {
+  recordPayment(at: $at, kind: $kind, values: $values) {
+    id
+    status
+  }
+}
+mutation CancelPayment($at: PlaceInput!, $id: ID!) {
+  cancelPayment(at: $at, id: $id)
+}
+mutation WithdrawPayment($at: PlaceInput!, $id: ID!) {
+  withdrawPayment(at: $at, id: $id)
+}
+mutation ApplyCredit(
+  $at: PlaceInput!
+  $documentId: ID!
+  $type: CreditType!
+  $creditId: ID!
+  $amount: Paise!
+) {
+  applyCredit(
+    at: $at
+    documentId: $documentId
+    type: $type
+    creditId: $creditId
+    amount: $amount
+  )
+}
+query MoneyAhead($at: PlaceInput!) {
+  moneyAhead(at: $at) {
+    inBank
+    toReceive
+    toPay
+    lateInvoices {
+      amount
+      count
+    }
+    lateBills {
+      amount
+      count
+    }
+    weeks {
+      start
+      end
+      moneyIn
+      moneyOut
+      balance
+    }
+  }
+}
+query DueInWeek($at: PlaceInput!, $week: Day!) {
+  dueInWeek(at: $at, week: $week) {
+    id
+    kind
+    number
+    contact
+    dueDate
+    open
+  }
+}
+
+mutation RefundAdvance(
+  $at: PlaceInput!
+  $paymentId: ID!
+  $amount: Paise!
+  $date: Day!
+  $accountId: ID!
+) {
+  refundAdvance(
+    at: $at
+    paymentId: $paymentId
+    amount: $amount
+    date: $date
+    accountId: $accountId
+  )
+}
+
+mutation CancelRefund($at: PlaceInput!, $id: ID!) {
+  cancelRefund(at: $at, id: $id)
+}

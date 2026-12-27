@@ -1,0 +1,9 @@
+src/components/ui
+src/hooks/use-mobile.ts
+src/graphql/generated
+drizzle/meta
+.next
+.local
+test-results
+pnpm-lock.yaml
+AGENTS.md

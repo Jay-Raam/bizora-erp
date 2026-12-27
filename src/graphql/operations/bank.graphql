@@ -1,0 +1,196 @@
+query BankAccounts($at: PlaceInput!) {
+  bankAccounts(at: $at) {
+    id
+    code
+    name
+    lastDay
+    openLines
+  }
+}
+query BankOverview($at: PlaceInput!, $accountId: ID!) {
+  bankOverview(at: $at, accountId: $accountId) {
+    day
+    firstDay
+    atBank
+    inBooks
+    before
+    onlyBank {
+      count
+      amount
+    }
+    onlyBooks {
+      count
+      amount
+    }
+  }
+}
+query BankSuggestions($at: PlaceInput!, $accountId: ID!) {
+  bankSuggestions(at: $at, accountId: $accountId) {
+    total
+    rows {
+      reason
+      lines {
+        id
+        date
+        description
+        reference
+        amount
+      }
+      entries {
+        id
+        entryId
+        lineNumber
+        date
+        number
+        memo
+        branch
+        amount
+        link
+      }
+    }
+  }
+}
+query OpenBankLines(
+  $at: PlaceInput!
+  $accountId: ID!
+  $first: Int
+  $after: String
+  $search: String
+) {
+  openBankLines(
+    at: $at
+    accountId: $accountId
+    first: $first
+    after: $after
+    search: $search
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      date
+      description
+      reference
+      amount
+      waitingJournalId
+    }
+  }
+}
+query OpenBookEntries(
+  $at: PlaceInput!
+  $accountId: ID!
+  $first: Int
+  $search: String
+  $fits: Paise
+  $everyDay: Boolean
+) {
+  openBookEntries(
+    at: $at
+    accountId: $accountId
+    first: $first
+    search: $search
+    fits: $fits
+    everyDay: $everyDay
+  ) {
+    total
+    rows {
+      id
+      entryId
+      lineNumber
+      date
+      number
+      memo
+      branch
+      reference
+      amount
+      link
+    }
+  }
+}
+query BankMatches(
+  $at: PlaceInput!
+  $accountId: ID!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: BankMatchSort
+) {
+  bankMatches(
+    at: $at
+    accountId: $accountId
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      completeOn
+      matchedBy
+      matchedAt
+      lines {
+        id
+        date
+        description
+        amount
+      }
+      entries {
+        id
+        number
+        memo
+        amount
+        link
+      }
+    }
+  }
+}
+query BankStatements($at: PlaceInput!, $accountId: ID!) {
+  bankStatements(at: $at, accountId: $accountId) {
+    id
+    fileName
+    from
+    to
+    lines
+    matched
+    closing
+    loadedBy
+    loadedAt
+  }
+}
+mutation LoadBankLines(
+  $at: PlaceInput!
+  $accountId: ID!
+  $statementId: ID
+  $fileName: String!
+  $lines: [BankLineInput!]!
+) {
+  loadBankLines(
+    at: $at
+    accountId: $accountId
+    statementId: $statementId
+    fileName: $fileName
+    lines: $lines
+  ) {
+    statementId
+    added
+  }
+}
+mutation RemoveBankStatement($at: PlaceInput!, $id: ID!) {
+  removeBankStatement(at: $at, id: $id)
+}
+mutation MatchBankLines($at: PlaceInput!, $accountId: ID!, $matches: [BankMatchInput!]!) {
+  matchBankLines(at: $at, accountId: $accountId, matches: $matches)
+}
+mutation UndoBankMatch($at: PlaceInput!, $id: ID!) {
+  undoBankMatch(at: $at, id: $id)
+}
+mutation WriteBankEntry(
+  $at: PlaceInput!
+  $accountId: ID!
+  $lineId: ID!
+  $values: BankEntryInput!
+) {
+  writeBankEntry(at: $at, accountId: $accountId, lineId: $lineId, values: $values)
+}

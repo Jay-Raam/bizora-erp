@@ -1,0 +1,33 @@
+query Einvoice($at: PlaceInput!, $documentId: ID!) {
+  einvoice(at: $at, documentId: $documentId) {
+    irn
+    ackNumber
+    ackDate
+    signedQr
+    ewayBill
+  }
+}
+
+mutation EinvoiceFile($at: PlaceInput!, $documentId: ID!, $transport: TransportInput) {
+  einvoiceFile(at: $at, documentId: $documentId, transport: $transport)
+}
+
+mutation RecordEinvoice(
+  $at: PlaceInput!
+  $documentId: ID!
+  $irn: String!
+  $ackNumber: String!
+  $ackDate: Day!
+  $signedQr: String!
+  $ewayBill: String!
+) {
+  recordEinvoice(
+    at: $at
+    documentId: $documentId
+    irn: $irn
+    ackNumber: $ackNumber
+    ackDate: $ackDate
+    signedQr: $signedQr
+    ewayBill: $ewayBill
+  )
+}

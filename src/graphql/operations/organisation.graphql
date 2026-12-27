@@ -1,0 +1,97 @@
+query OrganisationSettings($at: PlaceInput!) {
+  organisation(at: $at) {
+    name
+    trade
+    mfaPolicy
+    branches {
+      id
+      slug
+      name
+      code
+      headOffice
+      stateCode
+      gstin
+      address
+      phone
+      contact
+      closed
+      invoicePrefix
+      poPrefix
+      billPrefix
+    }
+  }
+}
+mutation CreateOrganisation($organisation: NewOrganisationInput!, $branch: BranchInput!) {
+  createOrganisation(organisation: $organisation, branch: $branch)
+}
+mutation AcceptInvite($id: ID!) {
+  acceptInvite(id: $id)
+}
+mutation UpdateOrganisation(
+  $at: PlaceInput!
+  $values: OrganisationInput!
+  $mfaPolicy: MfaPolicy!
+  $profile: ProfileDocument
+) {
+  updateOrganisation(at: $at, values: $values, mfaPolicy: $mfaPolicy, profile: $profile)
+}
+mutation AddBranch($at: PlaceInput!, $values: BranchInput!) {
+  addBranch(at: $at, values: $values)
+}
+mutation UpdateBranch($at: PlaceInput!, $id: ID!, $values: BranchInput!) {
+  updateBranch(at: $at, id: $id, values: $values)
+}
+mutation SetBranchClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setBranchClosed(at: $at, id: $id, closed: $closed)
+}
+query OrganisationProfile($at: PlaceInput!) {
+  organisationProfile(at: $at) {
+    profile
+    id
+    divisionTypes
+    employeeFields
+    employeeFieldsChosen
+    locked
+    active
+    canSwitch
+  }
+}
+query Places($at: PlaceInput!, $kind: PlaceKind, $onlyOpen: Boolean) {
+  places(at: $at, kind: $kind, onlyOpen: $onlyOpen) {
+    id
+    kind
+    name
+    branchId
+    branch
+    division
+    phone
+    email
+    address
+    closed
+  }
+}
+mutation SaveDivisionTypes($at: PlaceInput!, $names: [String!]!) {
+  saveDivisionTypes(at: $at, names: $names)
+}
+mutation SetOrganisationActive($at: PlaceInput!, $active: Boolean!) {
+  setOrganisationActive(at: $at, active: $active)
+}
+mutation SavePlace($at: PlaceInput!, $id: ID, $values: ProfileDocument!) {
+  savePlace(at: $at, id: $id, values: $values)
+}
+mutation SetPlaceClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setPlaceClosed(at: $at, id: $id, closed: $closed)
+}
+mutation SetBranchMenus($at: PlaceInput!, $id: ID!, $hidden: [String!]!) {
+  setBranchMenus(at: $at, id: $id, hidden: $hidden)
+}
+mutation SetEmployeeFields($at: PlaceInput!, $keys: [String!]!) {
+  setEmployeeFields(at: $at, keys: $keys)
+}
+mutation SaveEmployeeExtra(
+  $at: PlaceInput!
+  $id: ID!
+  $values: [EmployeeFieldValueInput!]!
+) {
+  saveEmployeeExtra(at: $at, id: $id, values: $values)
+}

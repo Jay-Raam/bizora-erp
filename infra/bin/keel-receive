@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The only thing the login "deploy" can do, set in its authorized_keys. GitHub sends one tar file
+# with the package and its signature. keel-deploy checks the signature again, as root.
+set -euo pipefail
+umask 077
+INCOMING=/var/lib/keel-deploy/incoming
+rm -rf "$INCOMING"
+mkdir -p "$INCOMING"
+head --bytes=400M | tar --extract --directory "$INCOMING" --no-same-owner keel.tar.gz keel.tar.gz.sig
+exec sudo --non-interactive /opt/keel/bin/keel-deploy "$INCOMING/keel.tar.gz"

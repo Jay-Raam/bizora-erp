@@ -1,0 +1,4 @@
+# A published example of RFC 6238, not a secret.
+21bbda97a0c89534ea86ce72849692ab0c8da3a7:tests/server/security.test.ts:generic-api-key:40
+# Made up for a test.
+37745ef83d3a9d78f0bddedf64614b3a1c746bbb:tests/server/serverless.test.ts:generic-api-key:10

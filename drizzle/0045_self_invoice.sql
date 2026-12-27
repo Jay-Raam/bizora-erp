@@ -1,0 +1,1 @@
+ALTER TABLE "documents" ADD COLUMN "self_number" text;

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Checks the books of every company and mails the result. It holds a seal of each history. Because
+# the email lies somewhere else, nobody on this server can take away the newest entries unseen.
+set -euo pipefail
+result=$(mktemp)
+trap 'rm -f "$result"' EXIT
+if node /opt/keel/current/check-data.cjs > "$result" 2>&1; then subject="The books are in order"; else subject="THE BOOKS HAVE A MISTAKE"; fi
+/opt/keel/bin/keel-mail "$subject" < "$result"
+[[ $subject == "The books are in order" ]] || { cat "$result" >&2; exit 1; }

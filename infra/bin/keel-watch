@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Looks at the things that fail quietly. systemd sends an email when this one fails. Run as root.
+set -uo pipefail
+# Before the first version, and while one is being installed, there is nothing to look at.
+[[ -e /opt/keel/current ]] || exit 0
+flock --nonblock --shared /run/keel-deploy.lock true || exit 0
+problems=0
+problem() { echo "$*" >&2; problems=1; }
+
+for port in 3001 3002; do
+  /opt/keel/bin/keel-healthy "$port" 3 || problem "The copy on port $port does not answer"
+done
+systemctl is-active --quiet keel-jobs.service || problem "The background work does not run"
+
+while read -r percent place; do
+  [[ ${percent%\%} -lt ${KEEL_DISK_LIMIT:-85} ]] || problem "The disk of $place is $percent full"
+done < <(df --output=pcent,target / /var/lib/postgresql /var/lib/pgbackrest | tail -n +2 | sort -u)
+
+ask() { runuser -u postgres -- psql --dbname=keel --tuples-only --no-align --command="$1"; }
+[[ $(ask "select last_failed_time is null or last_archived_time > last_failed_time from pg_stat_archiver") == t ]] ||
+  problem "Changes do not reach the backup"
+[[ $(ask "select count(*) from email_outbox where status = 'waiting' and created_at < now() - interval '30 minutes'") == 0 ]] ||
+  problem "Emails have been waiting for more than 30 minutes"
+
+newest=$(runuser -u postgres -- pgbackrest --stanza=keel --output=json info |
+  node -e 'const [stanza] = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(Math.max(0, ...(stanza?.backup ?? []).map((backup) => backup.timestamp.stop)))')
+(( $(date +%s) - newest < 26 * 3600 )) || problem "The newest backup is older than 26 hours"
+exit $problems

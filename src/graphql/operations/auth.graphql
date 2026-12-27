@@ -1,0 +1,67 @@
+mutation RequestSignInCode($email: String!) {
+  requestSignInCode(email: $email)
+}
+mutation SignInWithCode($code: String!) {
+  signInWithCode(code: $code)
+}
+mutation SignInWithPassword($email: String!, $password: String!) {
+  signInWithPassword(email: $email, password: $password)
+}
+mutation FinishSecondStep($code: String!) {
+  finishSecondStep(code: $code)
+}
+mutation RequestRegistration(
+  $name: String!
+  $email: String!
+  $password: String!
+  $company: CompanyInput
+) {
+  requestRegistration(name: $name, email: $email, password: $password, company: $company)
+}
+mutation FinishRegistration($code: String!) {
+  finishRegistration(code: $code)
+}
+mutation RequestPasswordReset($email: String!) {
+  requestPasswordReset(email: $email)
+}
+mutation CheckResetCode($code: String!) {
+  checkResetCode(code: $code)
+}
+mutation SetNewPassword($password: String!) {
+  setNewPassword(password: $password)
+}
+mutation SignOut {
+  signOut
+}
+mutation ProveIdentity($answer: String!) {
+  proveIdentity(answer: $answer)
+}
+
+mutation StartPasskeySignIn {
+  startPasskeySignIn
+}
+
+mutation FinishPasskeySignIn($answer: String!) {
+  finishPasskeySignIn(answer: $answer)
+}
+
+query MyPasskeys {
+  myPasskeys {
+    id
+    name
+    createdAt
+    lastUsedAt
+  }
+}
+
+mutation StartPasskey {
+  startPasskey
+}
+
+mutation FinishPasskey($answer: String!, $name: String!) {
+  finishPasskey(answer: $answer, name: $name)
+}
+
+mutation RemovePasskey($id: ID!) {
+  removePasskey(id: $id)
+}

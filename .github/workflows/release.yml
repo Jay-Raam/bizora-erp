@@ -1,0 +1,91 @@
+name: Release
+
+# Started by a person, on the page Actions: "Run workflow", with the new version. That is also the
+# approval, because GitHub's free plan has no other one for private repositories.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, such as 1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  package:
+    name: Build once
+    # The same kind of processor as the server. Set the variable to ubuntu-24.04 for Intel and AMD.
+    runs-on: ${{ vars.SERVER_COMPUTER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Only from main, and only what passed all checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Give a version such as 1.0.0"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/main ]] || { echo "Releases come from main only"; exit 1; }
+          passed=$(gh run list --workflow checks.yml --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          [[ $passed -gt 0 ]] || { echo "The checks have not passed for this commit"; exit 1; }
+          server=$(gh run list --workflow server.yml --branch main --limit 1 --json conclusion --jq '.[0].conclusion')
+          [[ $server == success ]] || { echo "The last test of the server setup did not pass"; exit 1; }
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      # No shared cache here, so nothing from another workflow can get into the package.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run package "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: dist/keel.tar.gz
+          retention-days: 7
+
+  # Apart from the build, so that no installed package ever runs beside the keys.
+  send:
+    name: Sign and send
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name package
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" > key)
+          ssh-keygen -Y sign -q -f key -n keel-release keel.tar.gz
+          rm key
+      - name: Send to the server
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          SITE: ${{ vars.SITE }}
+        run: |
+          bash infra/send.sh
+          bash infra/smoke.sh "https://$SITE"
+      - name: Keep the package
+        run: gh release create "v$VERSION" keel.tar.gz keel.tar.gz.sig --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

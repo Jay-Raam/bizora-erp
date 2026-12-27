@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Asks for the mail service, saves it and sends a test email. Run as root.
+set -euo pipefail
+settings=/etc/keel/keel.env
+[[ $EUID -eq 0 ]] || { echo "sudo keel-mail-setup" >&2; exit 1; }
+
+read -r -p "Mail service [smtp-relay.brevo.com:587]: " server
+server=${server:-smtp-relay.brevo.com:587}
+read -r -p "Login of the mail service: " login
+read -r -s -p "Its SMTP key (nothing shows while you paste): " key
+echo
+read -r -p "Send emails from this address: " sender
+read -r -p "Email of the owner, who makes the first account and gets the warnings: " owner
+for value in "$login" "$key"; do [[ -n $value ]] || { echo "Something is empty" >&2; exit 1; }; done
+for address in "$sender" "$owner"; do
+  [[ $address =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { echo "$address is not an email address" >&2; exit 1; }
+done
+[[ $server =~ ^[a-z0-9.-]+:[0-9]+$ ]] || { echo "$server is not a server and its port" >&2; exit 1; }
+
+# Signs such as @ and / have a meaning in an address, so they are written in another way there.
+encode() { printf '%s' "$1" | node -p 'encodeURIComponent(require("fs").readFileSync(0, "utf8")).replace(/[!'"'"'()*]/g, (sign) => "%" + sign.charCodeAt(0).toString(16))'; }
+kind=smtp
+if [[ $server == *:465 ]]; then kind=smtps; fi
+
+umask 077
+{
+  grep --invert-match --extended-regexp '^(SMTP_URL|MAIL_FROM|OWNER_EMAIL|ALERT_EMAIL)=' "$settings"
+  echo "SMTP_URL=$kind://$(encode "$login"):$(encode "$key")@$server"
+  echo "MAIL_FROM=\"Bizora <$sender>\""
+  echo "OWNER_EMAIL=${owner,,}"
+  echo "ALERT_EMAIL=$owner"
+} > "$settings.new"
+mv "$settings.new" "$settings"
+
+if [[ -e /opt/keel/current ]]; then
+  for unit in keel-web@3001 keel-web@3002 keel-jobs; do systemctl restart "$unit"; sleep 3; done
+fi
+set -a
+# shellcheck source=/dev/null
+. "$settings"
+set +a
+echo "Bizora can send emails. This is the test you asked for." | /opt/keel/bin/keel-mail "Test"
+echo "Saved. Look for the test email of $owner, also under spam."

@@ -1,0 +1,18 @@
+query ApiKeys($at: PlaceInput!) {
+  apiKeys(at: $at) {
+    id
+    name
+    starts
+    createdAt
+    lastUsedAt
+    madeBy
+  }
+}
+
+mutation CreateApiKey($at: PlaceInput!, $name: String!) {
+  createApiKey(at: $at, name: $name)
+}
+
+mutation RevokeApiKey($at: PlaceInput!, $id: ID!) {
+  revokeApiKey(at: $at, id: $id)
+}

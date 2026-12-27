@@ -1,0 +1,65 @@
+name: Server
+
+# Installs the app on a real Ubuntu, from the empty computer to a restored backup.
+on:
+  pull_request:
+    paths:
+      [
+        infra/**,
+        scripts/package.ts,
+        scripts/check-data.ts,
+        next.config.ts,
+        .github/workflows/server.yml,
+      ]
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+      - scripts/package.ts
+      - scripts/check-data.ts
+      - next.config.ts
+      - .github/workflows/server.yml
+  workflow_dispatch:
+  schedule:
+    # Once a month, because Ubuntu, PostgreSQL and Node.js change without us.
+    - cron: "30 1 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Install, deploy, go back, restore
+    # ARM is what Oracle's free server has. The other kind is tried once a month.
+    strategy:
+      fail-fast: false
+      matrix:
+        computer: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-24.04-arm","ubuntu-24.04"]' || '["ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Look for mistakes in the scripts
+        run: shellcheck infra/*.sh infra/bin/*
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run package 1.0.0
+      - name: Take away what GitHub installed before
+        run: |
+          sudo systemctl stop postgresql nginx apache2 || true
+          sudo apt-get purge --yes 'postgresql*' 'nginx*' 'apache2*'
+          sudo rm -rf /etc/postgresql /var/lib/postgresql /etc/nginx
+      - run: bash infra/test.sh
+      - name: What the services said
+        if: failure()
+        run: sudo journalctl --unit='keel-*' --unit='postgresql*' --unit=nginx --unit=redis-server --lines=300 --no-pager

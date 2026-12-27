@@ -1,0 +1,424 @@
+query Employees(
+  $at: PlaceInput!
+  $view: EmployeeView
+  $first: Int
+  $after: String
+  $search: String
+  $sort: EmployeeSort
+) {
+  employees(
+    at: $at
+    view: $view
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      code
+      name
+      branch
+      jobTitle
+      department
+      joinedOn
+      status
+    }
+  }
+}
+query Employee($at: PlaceInput!, $id: ID!) {
+  employee(at: $at, id: $id) {
+    id
+    code
+    name
+    email
+    phone
+    branchId
+    status
+    hasSignIn
+    shift
+    joinedOn
+    probationUntil
+    confirmedOn
+    resignedOn
+    lastDay
+    manager
+    managerId
+    postings {
+      startsOn
+      branchId
+      branch
+      departmentId
+      department
+      jobTitle
+    }
+    tasks {
+      id
+      kind
+      title
+      done
+    }
+    private {
+      address
+      birthDate
+      emergencyName
+      emergencyPhone
+      extra {
+        key
+        value
+      }
+    }
+  }
+}
+query MyRecord($at: PlaceInput!) {
+  myRecord(at: $at) {
+    id
+    code
+    name
+    email
+    phone
+    status
+    joinedOn
+    shift
+    manager
+    postings {
+      startsOn
+      branch
+      department
+      jobTitle
+    }
+    private {
+      address
+      birthDate
+      emergencyName
+      emergencyPhone
+      extra {
+        key
+        value
+      }
+    }
+  }
+}
+mutation AddEmployee($at: PlaceInput!, $values: NewEmployeeInput!) {
+  addEmployee(at: $at, values: $values)
+}
+mutation ChangePerson($at: PlaceInput!, $id: ID!, $values: PersonInput!) {
+  changePerson(at: $at, id: $id, values: $values)
+}
+mutation MoveEmployee($at: PlaceInput!, $id: ID!, $values: MoveInput!) {
+  moveEmployee(at: $at, id: $id, values: $values)
+}
+mutation ConfirmEmployee($at: PlaceInput!, $id: ID!, $on: Day!) {
+  confirmEmployee(at: $at, id: $id, on: $on)
+}
+mutation SetLeaving($at: PlaceInput!, $id: ID!, $values: LeavingInput) {
+  setLeaving(at: $at, id: $id, values: $values)
+}
+mutation SetEmployeeTaskDone($at: PlaceInput!, $id: ID!, $done: Boolean!) {
+  setEmployeeTaskDone(at: $at, id: $id, done: $done)
+}
+query LeaveList(
+  $at: PlaceInput!
+  $view: LeaveView
+  $first: Int
+  $after: String
+  $search: String
+  $sort: LeaveSort
+) {
+  leave(
+    at: $at
+    view: $view
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      employeeId
+      name
+      type
+      from
+      to
+      halfDays
+      reason
+      status
+    }
+  }
+}
+query LeaveBalances($at: PlaceInput!, $employeeId: ID!) {
+  leaveBalances(at: $at, employeeId: $employeeId) {
+    leaveTypeId
+    name
+    paid
+    given
+    taken
+    waiting
+    left
+  }
+}
+query MyLeave($at: PlaceInput!, $after: String) {
+  myLeave(at: $at, after: $after) {
+    total
+    nextCursor
+    rows {
+      id
+      type
+      from
+      to
+      halfDays
+      reason
+      status
+    }
+  }
+  myLeaveBalances(at: $at) {
+    leaveTypeId
+    name
+    paid
+    given
+    taken
+    waiting
+    left
+  }
+}
+mutation EnterLeave($at: PlaceInput!, $employeeId: ID!, $values: LeaveInput!) {
+  enterLeave(at: $at, employeeId: $employeeId, values: $values) {
+    id
+    status
+  }
+}
+mutation AskForLeave($at: PlaceInput!, $values: LeaveInput!) {
+  askForLeave(at: $at, values: $values) {
+    id
+    status
+  }
+}
+mutation WithdrawLeave($at: PlaceInput!, $id: ID!) {
+  withdrawLeave(at: $at, id: $id)
+}
+mutation CancelLeave($at: PlaceInput!, $id: ID!) {
+  cancelLeave(at: $at, id: $id)
+}
+query AttendanceSheet(
+  $at: PlaceInput!
+  $month: String!
+  $after: String
+  $search: String
+) {
+  attendanceSheet(at: $at, month: $month, after: $after, search: $search) {
+    total
+    nextCursor
+    closed
+    rows {
+      id
+      name
+      code
+      totals {
+        present
+        leave
+        absent
+        lateDays
+        overtimeMinutes
+        missing
+      }
+      days {
+        date
+        kind
+        cameAt
+        leftAt
+        workedMinutes
+        lateMinutes
+        overtimeMinutes
+      }
+    }
+  }
+}
+query EmployeeAttendance($at: PlaceInput!, $employeeId: ID!, $month: String!) {
+  employeeAttendance(at: $at, employeeId: $employeeId, month: $month) {
+    closed
+    totals {
+      present
+      leave
+      absent
+      lateDays
+      overtimeMinutes
+      missing
+    }
+    days {
+      date
+      kind
+      cameAt
+      leftAt
+      workedMinutes
+      lateMinutes
+      overtimeMinutes
+    }
+  }
+}
+query MyAttendance($at: PlaceInput!, $month: String!) {
+  myAttendance(at: $at, month: $month) {
+    closed
+    totals {
+      present
+      leave
+      absent
+      lateDays
+      overtimeMinutes
+      missing
+    }
+    days {
+      date
+      kind
+      cameAt
+      leftAt
+      workedMinutes
+      lateMinutes
+      overtimeMinutes
+    }
+  }
+}
+query MyToday($at: PlaceInput!) {
+  myToday(at: $at) {
+    date
+    shift
+    startsAt
+    endsAt
+    holiday
+    isFree
+    day {
+      date
+      kind
+      cameAt
+      leftAt
+      workedMinutes
+      lateMinutes
+      overtimeMinutes
+    }
+  }
+  myCorrections(at: $at) {
+    id
+    date
+    cameAt
+    leftAt
+    reason
+  }
+}
+query AttendanceOpenPoints($at: PlaceInput!, $month: String!) {
+  attendanceOpenPoints(at: $at, month: $month) {
+    text
+    employeeId
+  }
+}
+mutation CheckIn($at: PlaceInput!) {
+  checkIn(at: $at)
+}
+mutation AskForCorrection($at: PlaceInput!, $values: CorrectionInput!) {
+  askForCorrection(at: $at, values: $values)
+}
+mutation WithdrawCorrection($at: PlaceInput!, $id: ID!) {
+  withdrawCorrection(at: $at, id: $id)
+}
+mutation CorrectAttendance(
+  $at: PlaceInput!
+  $employeeId: ID!
+  $values: CorrectionInput!
+) {
+  correctAttendance(at: $at, employeeId: $employeeId, values: $values)
+}
+mutation ImportPunches($at: PlaceInput!, $rows: [PunchInput!]!, $isFirst: Boolean!) {
+  importPunches(at: $at, rows: $rows, isFirst: $isFirst) {
+    added
+    known
+    unknownCodes
+  }
+}
+mutation CloseAttendance($at: PlaceInput!, $month: String!) {
+  closeAttendance(at: $at, month: $month)
+}
+mutation ReopenAttendance($at: PlaceInput!, $month: String!, $reason: String!) {
+  reopenAttendance(at: $at, month: $month, reason: $reason)
+}
+query PeopleSetup($at: PlaceInput!) {
+  peopleSetup(at: $at) {
+    departments {
+      id
+      name
+    }
+    shifts {
+      id
+      name
+      startsAt
+      endsAt
+      breakMinutes
+      graceMinutes
+      fullDayMinutes
+      halfDayMinutes
+      offDays
+      isDefault
+    }
+    holidays {
+      id
+      date
+      name
+      branchId
+    }
+    leaveTypes {
+      id
+      name
+      paid
+      perYear
+      given
+      carryMax
+    }
+  }
+}
+mutation SaveDepartment($at: PlaceInput!, $id: ID, $name: String!) {
+  saveDepartment(at: $at, id: $id, name: $name)
+}
+mutation SaveShift($at: PlaceInput!, $id: ID, $values: ShiftInput!) {
+  saveShift(at: $at, id: $id, values: $values)
+}
+mutation AssignShift($at: PlaceInput!, $employeeId: ID!, $shiftId: ID!, $startsOn: Day!) {
+  assignShift(at: $at, employeeId: $employeeId, shiftId: $shiftId, startsOn: $startsOn)
+}
+mutation AddHoliday($at: PlaceInput!, $values: HolidayInput!) {
+  addHoliday(at: $at, values: $values)
+}
+mutation RemoveHoliday($at: PlaceInput!, $id: ID!) {
+  removeHoliday(at: $at, id: $id)
+}
+mutation SaveLeaveType($at: PlaceInput!, $id: ID, $values: LeaveTypeInput!) {
+  saveLeaveType(at: $at, id: $id, values: $values)
+}
+mutation CloseLeaveType($at: PlaceInput!, $id: ID!) {
+  closeLeaveType(at: $at, id: $id)
+}
+query EmployeeFiles($at: PlaceInput!, $employeeId: ID!) {
+  employeeFiles(at: $at, employeeId: $employeeId) {
+    id
+    kind
+    name
+    bytes
+    isShared
+    addedBy
+    addedAt
+  }
+}
+query MyFiles($at: PlaceInput!) {
+  myFiles(at: $at) {
+    id
+    kind
+    name
+    bytes
+    isShared
+    addedBy
+    addedAt
+  }
+}
+mutation RemoveEmployeeFile($at: PlaceInput!, $id: ID!) {
+  removeEmployeeFile(at: $at, id: $id)
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "expenses" ADD CONSTRAINT "expenses_org_id_employee_id_employees_org_id_id_fk" FOREIGN KEY ("org_id","employee_id") REFERENCES "public"."employees"("org_id","id") ON DELETE no action ON UPDATE no action;

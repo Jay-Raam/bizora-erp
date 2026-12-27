@@ -1,0 +1,35 @@
+query DocumentSettings($at: PlaceInput!) {
+  documentSettings(at: $at) {
+    color
+    thanks
+    terms {
+      invoice
+      quote
+      purchaseOrder
+    }
+    signatoryName
+    signatoryTitle
+    payment {
+      accountName
+      bankName
+      accountNumber
+      ifsc
+      upi
+    }
+    images {
+      kind
+      version
+      width
+      height
+    }
+  }
+}
+mutation SavePaper($at: PlaceInput!, $values: PaperInput!) {
+  savePaper(at: $at, values: $values)
+}
+mutation SavePaymentDetails($at: PlaceInput!, $values: PaymentDetailsInput!) {
+  savePaymentDetails(at: $at, values: $values)
+}
+mutation RemoveImage($at: PlaceInput!, $kind: ImageKind!) {
+  removeImage(at: $at, kind: $kind)
+}

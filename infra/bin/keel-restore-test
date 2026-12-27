@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Restores the newest backup into a folder of its own, starts it without any network, and lets the
+# app's checker look at every company. The real database is not touched. Run as postgres.
+set -euo pipefail
+
+BIN=/usr/lib/postgresql/18/bin
+FOLDER=/var/lib/keel-restore
+DATA=$FOLDER/data
+PORT=5544
+# The last place in the settings, because the one farthest away has to work when all else is lost.
+repo=$(sed -n 's/^repo\([0-9]\)-path=.*/\1/p' /etc/pgbackrest/pgbackrest.conf | tail -n 1)
+
+clean() {
+  "$BIN/pg_ctl" --pgdata="$DATA" --mode=immediate --silent stop > /dev/null 2>&1 || true
+  rm -rf "$DATA"
+}
+trap clean EXIT
+clean
+mkdir -m 700 "$DATA"
+pgbackrest --stanza=keel --repo="$repo" --pg1-path="$DATA" --archive-mode=off restore
+
+cat > "$DATA/postgresql.conf" <<CONF
+listen_addresses = ''
+port = $PORT
+unix_socket_directories = '$FOLDER'
+hba_file = '$DATA/pg_hba.conf'
+max_connections = 150
+shared_buffers = 256MB
+CONF
+echo 'local all postgres peer' > "$DATA/pg_hba.conf"
+"$BIN/pg_ctl" --pgdata="$DATA" --log="$FOLDER/restore.log" --timeout=3600 --wait --silent start
+until [[ $("$BIN/psql" --host="$FOLDER" --port=$PORT --tuples-only --no-align --command='select pg_is_in_recovery()') == f ]]; do
+  sleep 1
+done
+DATABASE_OWNER_URL="postgres://postgres@localhost/keel?host=$FOLDER&port=$PORT" \
+  node /opt/keel/current/check-data.cjs
+echo "The backup in place $repo can be restored"

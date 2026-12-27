@@ -1,0 +1,28 @@
+mutation RunImport(
+  $at: PlaceInput!
+  $kind: ImportKind!
+  $table: [ImportLine!]!
+  $save: Boolean!
+  $branchId: ID
+  $date: Day
+  $accountId: ID
+) {
+  runImport(
+    at: $at
+    kind: $kind
+    table: $table
+    save: $save
+    branchId: $branchId
+    date: $date
+    accountId: $accountId
+  ) {
+    rows
+    saved
+    waiting
+    problems {
+      line
+      column
+      message
+    }
+  }
+}

@@ -1,0 +1,85 @@
+query Expenses(
+  $at: PlaceInput!
+  $view: ExpenseView
+  $id: ID
+  $first: Int
+  $after: String
+  $search: String
+  $sort: ExpenseSort
+) {
+  expenses(
+    at: $at
+    view: $view
+    id: $id
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    rows {
+      id
+      date
+      description
+      payee
+      category
+      amount
+      status
+      branch
+      isClaim
+      paidFrom
+      paidOn
+      hasBill
+    }
+    total
+    nextCursor
+  }
+}
+
+query MyExpenses($at: PlaceInput!) {
+  myExpenses(at: $at) {
+    rows {
+      id
+      date
+      description
+      payee
+      category
+      amount
+      status
+      branch
+      isClaim
+      paidFrom
+      paidOn
+      hasBill
+    }
+    total
+  }
+}
+
+query ExpenseCategories($at: PlaceInput!) {
+  expenseCategories(at: $at) {
+    id
+    name
+  }
+}
+
+mutation RecordExpense($at: PlaceInput!, $values: ExpenseInput!) {
+  recordExpense(at: $at, values: $values) {
+    id
+    status
+  }
+}
+
+mutation ClaimExpense($at: PlaceInput!, $values: ClaimInput!) {
+  claimExpense(at: $at, values: $values) {
+    id
+    status
+  }
+}
+
+mutation PayExpense($at: PlaceInput!, $id: ID!, $date: Day!, $paidFromId: ID!) {
+  payExpense(at: $at, id: $id, date: $date, paidFromId: $paidFromId)
+}
+
+mutation CancelExpense($at: PlaceInput!, $id: ID!) {
+  cancelExpense(at: $at, id: $id)
+}

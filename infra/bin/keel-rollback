@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Goes back to the version before, or to a given one: keel-rollback [1.2.3]. Run as root.
+# The database stays as it is. New versions only add to it, so the version before still works.
+set -euo pipefail
+
+ROOT=/opt/keel
+fail() { echo "keel-rollback: $*" >&2; exit 1; }
+exec 9>/run/keel-deploy.lock
+flock --timeout 30 9 || fail "a deploy is running"
+
+current=$(readlink --canonicalize "$ROOT/current")
+if [[ $# -eq 1 ]]; then
+  [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "give a version such as 1.2.3"
+  target=$ROOT/releases/$1
+else
+  target=$(readlink --canonicalize "$ROOT/previous" || true)
+fi
+[[ -n $target && -f $target/VERSION ]] || fail "that version is not on this server. There are: $(ls "$ROOT/releases")"
+[[ $target != "$current" ]] || fail "$(cat "$target/VERSION") already runs"
+
+ln -sfn "$target" "$ROOT/current.new"
+mv --no-target-directory "$ROOT/current.new" "$ROOT/current"
+for port in 3001 3002; do
+  systemctl restart "keel-web@$port.service"
+  "$ROOT/bin/keel-healthy" "$port" 60
+  # See keel-deploy.
+  sleep 3
+done
+systemctl restart keel-jobs.service
+ln -sfn "$current" "$ROOT/previous"
+echo "$(cat "$target/VERSION") runs"

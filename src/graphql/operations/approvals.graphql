@@ -1,0 +1,137 @@
+query ApprovalsWaiting($at: PlaceInput!) {
+  approvalsWaitingForMe(at: $at) {
+    id
+    kind
+    title
+    amount
+    status
+    dueAt
+    requestedAt
+    requestedBy
+    branch
+  }
+}
+query OtherApprovals(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: ApprovalSort
+) {
+  otherApprovals(at: $at, first: $first, after: $after, search: $search, sort: $sort) {
+    total
+    nextCursor
+    rows {
+      id
+      kind
+      title
+      amount
+      status
+      dueAt
+      requestedAt
+      requestedBy
+      branch
+    }
+  }
+}
+query Approval($at: PlaceInput!, $id: ID!) {
+  approval(at: $at, id: $id) {
+    id
+    kind
+    title
+    summary
+    amount
+    status
+    dueAt
+    requestedAt
+    requestedBy
+    branch
+    ruleName
+    path
+    attachment
+    waitsForMe
+    isMine
+    details {
+      label
+      value
+      before
+    }
+    steps {
+      label
+      state
+      people {
+        name
+        decision
+        decidedBy
+        at
+        comment
+        escalated
+      }
+    }
+  }
+}
+mutation DecideApproval(
+  $at: PlaceInput!
+  $id: ID!
+  $approve: Boolean!
+  $comment: String!
+) {
+  decideApproval(at: $at, id: $id, approve: $approve, comment: $comment)
+}
+query ApprovalRules($at: PlaceInput!) {
+  approvalRules(at: $at) {
+    id
+    kind
+    name
+    active
+    conditions
+    steps
+  }
+}
+mutation SaveApprovalRule(
+  $at: PlaceInput!
+  $id: ID
+  $kind: String!
+  $name: String!
+  $active: Boolean!
+  $conditions: RuleDocument!
+  $steps: RuleDocument!
+) {
+  saveApprovalRule(
+    at: $at
+    id: $id
+    kind: $kind
+    name: $name
+    active: $active
+    conditions: $conditions
+    steps: $steps
+  )
+}
+mutation MoveApprovalRuleUp($at: PlaceInput!, $id: ID!) {
+  moveApprovalRuleUp(at: $at, id: $id)
+}
+mutation DeleteApprovalRule($at: PlaceInput!, $id: ID!) {
+  deleteApprovalRule(at: $at, id: $id)
+}
+query Colleagues($at: PlaceInput!) {
+  colleagues(at: $at) {
+    id
+    name
+  }
+}
+query MyStandIns($at: PlaceInput!) {
+  myStandIns(at: $at) {
+    id
+    away
+    standIn
+    startsOn
+    endsOn
+    isMine
+  }
+}
+mutation AddStandIn($at: PlaceInput!, $standInId: ID!, $startsOn: Day!, $endsOn: Day!) {
+  addStandIn(at: $at, standInId: $standInId, startsOn: $startsOn, endsOn: $endsOn)
+}
+mutation CancelStandIn($at: PlaceInput!, $id: ID!) {
+  cancelStandIn(at: $at, id: $id)
+}

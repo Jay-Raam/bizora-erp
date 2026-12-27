@@ -1,0 +1,8 @@
+# Started by the others when something fails: keel-alert@keel-backup@diff.service
+[Unit]
+Description=Keel email about %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/keel/keel.env
+ExecStart=/opt/keel/bin/keel-alert %i

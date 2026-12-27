@@ -1,0 +1,268 @@
+"use client"
+
+import Link from "next/link"
+import { BackLink } from "@/components/common/back-link"
+import { Facts } from "@/components/common/facts"
+import { LoadError } from "@/components/common/load-error"
+import { NoAccess } from "@/components/common/no-access"
+import { PageHeader } from "@/components/common/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { RecordHistory } from "@/features/history/record-history"
+import { useWorkspace } from "@/features/workspace/workspace-context"
+import { DocumentDocument, type DocumentQuery } from "@/graphql/generated/graphql"
+import { useApi } from "@/lib/use-api"
+import { formatDate } from "@/shared/dates"
+import { formatRate } from "@/shared/gst"
+import { stateName } from "@/shared/india"
+import { formatMoney, formatQuantity } from "@/shared/money"
+import {
+  DOCUMENT_KINDS,
+  isNote,
+  PARTY,
+  type DocumentKind,
+} from "@/shared/trade/document-kinds"
+import { CreditsPanel } from "./credits-panel"
+import { DocumentActions } from "./document-actions"
+import { DocumentStatusBadge, DueDate } from "./document-status"
+import { PAYMENTS } from "./kinds"
+
+export type TradeDocument = DocumentQuery["document"]
+
+export function DocumentPage({ kind, id }: { kind: DocumentKind; id: string }) {
+  const { settings, basePath } = useWorkspace()
+  const { plural, path } = DOCUMENT_KINDS[kind]
+  const allowed = settings.can(`${kind}.view`)
+  const query = useApi(DocumentDocument, { at: settings.at, id }, { enabled: allowed })
+  if (!allowed) return <NoAccess what={plural.toLowerCase()} />
+  if (query.isPending) return <Skeleton className="h-96 max-w-5xl" />
+  if (query.isError)
+    return <LoadError error={query.error} onRetry={() => query.refetch()} />
+  const { document } = query.data
+
+  return (
+    <div className="flex max-w-5xl flex-col gap-8">
+      <div>
+        <BackLink href={`${basePath}${path}`}>{plural}</BackLink>
+        <PageHeader
+          title={document.contact}
+          description={`${document.number ?? "No number yet"}, ${document.branch}`}
+        >
+          <DocumentStatusBadge document={document} />
+        </PageHeader>
+      </div>
+      <Headline document={document} />
+      <DocumentActions document={document} />
+      <Details document={document} />
+      <Lines document={document} />
+      <CreditsPanel document={document} />
+      <Money document={document} />
+      <RecordHistory entityType={document.kind} entityId={document.id} />
+    </div>
+  )
+}
+
+/** The one amount this page is about. */
+function Headline({ document }: { document: TradeDocument }) {
+  const { kind, total, settled, status } = document
+  const { side, posts } = DOCUMENT_KINDS[kind]
+  const open = total - settled
+  const [label, amount] =
+    !posts || status !== "open"
+      ? ["Total", total]
+      : isNote(kind)
+        ? ["Not used yet", open]
+        : [side === "sales" ? "Still to receive" : "Still to pay", open]
+  return (
+    <div>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="mt-1 text-4xl font-semibold tracking-tight">{formatMoney(amount)}</p>
+      {amount !== total && (
+        <p className="mt-1 text-sm text-muted-foreground">of {formatMoney(total)}</p>
+      )}
+    </div>
+  )
+}
+
+function Details({ document }: { document: TradeDocument }) {
+  const { side, posts } = DOCUMENT_KINDS[document.kind]
+  const { basePath } = useWorkspace()
+  const party = PARTY[side]
+  return (
+    <Facts
+      facts={[
+        {
+          label: party.one,
+          value: (
+            <Link
+              href={`${basePath}${party.path}/${document.contactId}`}
+              className="underline underline-offset-4"
+            >
+              {document.contact}
+            </Link>
+          ),
+        },
+        { label: "Date", value: formatDate(document.date) },
+        {
+          label: posts ? "To be paid by" : "Until",
+          value: isNote(document.kind) ? null : <DueDate document={document} />,
+        },
+        { label: "Ship to", value: document.shipTo },
+        { label: "Place of supply", value: stateName(document.placeOfSupply) },
+        {
+          label: side === "sales" ? "Customer's order number" : "Vendor's number",
+          value: document.reference,
+        },
+        { label: "Self invoice", value: document.selfNumber },
+        {
+          label: "Reverse charge",
+          value: document.reverseCharge ? "Yes, we pay the GST" : null,
+        },
+        {
+          label: "Goods",
+          value: isNote(document.kind)
+            ? document.returnsStock
+              ? "Came back into stock"
+              : "Not returned"
+            : null,
+        },
+        { label: "Written by", value: document.createdBy },
+        { label: isNote(document.kind) ? "Reason" : "Note", value: document.notes },
+        ...(document.source
+          ? [
+              {
+                label: isNote(document.kind) ? "For" : "Made from",
+                value: <DocumentLink link={document.source} />,
+              },
+            ]
+          : []),
+      ]}
+    />
+  )
+}
+
+function DocumentLink({ link }: { link: Pick<TradeDocument, "id" | "kind" | "number"> }) {
+  const { basePath } = useWorkspace()
+  const { label, path } = DOCUMENT_KINDS[link.kind]
+  return (
+    <Link
+      href={`${basePath}${path}/${link.id}`}
+      className="font-medium underline underline-offset-4"
+    >
+      {label} {link.number ?? "(draft)"}
+    </Link>
+  )
+}
+
+function Lines({ document }: { document: TradeDocument }) {
+  const taxes = [
+    { label: "CGST", value: document.cgst },
+    { label: "SGST", value: document.sgst },
+    { label: "IGST", value: document.igst },
+  ].filter((tax) => tax.value > 0)
+  return (
+    <section>
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Item</TableHead>
+            <TableHead className="text-right">Quantity</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">Rate</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">GST</TableHead>
+            <TableHead className="text-right">Amount</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {document.lines.map((line) => (
+            <TableRow key={line.id} className="hover:bg-transparent">
+              <TableCell className="whitespace-normal">
+                {line.description}
+                <span className="block text-xs text-muted-foreground">
+                  {[line.hsn && `HSN ${line.hsn}`, line.account]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </TableCell>
+              <TableCell className="text-right">
+                {formatQuantity(line.quantity)} {line.unit}
+              </TableCell>
+              <TableCell className="hidden text-right sm:table-cell">
+                {formatMoney(line.rate)}
+                {line.discount > 0 && (
+                  <span className="block text-xs text-muted-foreground">
+                    less {formatRate(line.discount)}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="hidden text-right sm:table-cell">
+                {formatRate(line.gstRate)}
+              </TableCell>
+              <TableCell className="text-right">{formatMoney(line.taxable)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <dl className="mt-4 ml-auto grid w-full max-w-72 gap-2 text-sm">
+        {[{ label: "Before tax", value: document.taxable }, ...taxes].map((row) => (
+          <div key={row.label} className="flex justify-between">
+            <dt className="text-muted-foreground">{row.label}</dt>
+            <dd>{formatMoney(row.value)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between border-t pt-2 text-base font-semibold">
+          <dt>Total</dt>
+          <dd>{formatMoney(document.total)}</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+/** Payments and notes used here, and documents made from this one. */
+function Money({ document }: { document: TradeDocument }) {
+  const { basePath } = useWorkspace()
+  const { side } = DOCUMENT_KINDS[document.kind]
+  if (document.settledBy.length + document.madeFrom.length === 0) return null
+  return (
+    <section>
+      <h2 className="mb-2 text-lg font-semibold tracking-tight">Connected to this</h2>
+      <ul className="flex flex-col divide-y border-y text-sm">
+        {document.settledBy.map((entry) => {
+          const isPayment = entry.type === "payment"
+          const href = isPayment
+            ? `${PAYMENTS[side].path}?open=${entry.linkId}`
+            : `${DOCUMENT_KINDS[entry.type as DocumentKind].path}/${entry.linkId}`
+          const label = isPayment
+            ? PAYMENTS[side].label
+            : DOCUMENT_KINDS[entry.type as DocumentKind].label
+          return (
+            <li key={entry.id} className="flex justify-between gap-4 py-3">
+              <Link
+                href={`${basePath}${href}`}
+                className="font-medium underline-offset-4 hover:underline"
+              >
+                {label} {entry.number}, {formatDate(entry.date)}
+              </Link>
+              <span>{formatMoney(entry.amount)}</span>
+            </li>
+          )
+        })}
+        {document.madeFrom
+          .filter((link) => !document.settledBy.some((entry) => entry.linkId === link.id))
+          .map((link) => (
+            <li key={link.id} className="flex justify-between gap-4 py-3">
+              <DocumentLink link={link} />
+              <span>{formatMoney(link.total)}</span>
+            </li>
+          ))}
+      </ul>
+    </section>
+  )
+}

@@ -1,0 +1,189 @@
+query Accounts($at: PlaceInput!, $on: Day!) {
+  accounts(at: $at, on: $on) {
+    id
+    code
+    name
+    type
+    description
+    usedByApp
+    holdsMoney
+    cashFlow
+    closed
+    net
+  }
+}
+query TrialBalance($at: PlaceInput!, $on: Day!) {
+  trialBalance(at: $at, on: $on) {
+    debit
+    credit
+    rows {
+      id
+      code
+      name
+      type
+      debit
+      credit
+    }
+  }
+}
+query AccountStatement(
+  $at: PlaceInput!
+  $accountId: ID!
+  $from: Day!
+  $to: Day!
+  $after: String
+) {
+  accountStatement(at: $at, accountId: $accountId, from: $from, to: $to, after: $after) {
+    account {
+      id
+      code
+      name
+      type
+    }
+    opening
+    closing
+    nextCursor
+    rows {
+      id
+      date
+      number
+      memo
+      note
+      branch
+      journalId
+      debit
+      credit
+      balance
+    }
+  }
+}
+mutation AddAccount(
+  $at: PlaceInput!
+  $code: String!
+  $name: String!
+  $type: AccountType!
+  $description: String!
+  $holdsMoney: Boolean!
+  $cashFlow: CashFlow!
+) {
+  addAccount(
+    at: $at
+    code: $code
+    name: $name
+    type: $type
+    description: $description
+    holdsMoney: $holdsMoney
+    cashFlow: $cashFlow
+  )
+}
+mutation UpdateAccount(
+  $at: PlaceInput!
+  $id: ID!
+  $name: String!
+  $description: String!
+  $cashFlow: CashFlow!
+) {
+  updateAccount(
+    at: $at
+    id: $id
+    name: $name
+    description: $description
+    cashFlow: $cashFlow
+  )
+}
+mutation SetAccountClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setAccountClosed(at: $at, id: $id, closed: $closed)
+}
+query Journals(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: JournalSort
+  $status: JournalStatus
+) {
+  journals(
+    at: $at
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+    status: $status
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      date
+      memo
+      amount
+      status
+      number
+      branch
+      createdBy
+    }
+  }
+}
+query Journal($at: PlaceInput!, $id: ID!) {
+  journal(at: $at, id: $id) {
+    id
+    branchId
+    branch
+    date
+    memo
+    amount
+    status
+    number
+    createdBy
+    lines {
+      accountId
+      account
+      debit
+      credit
+      note
+    }
+    reverses {
+      number
+      journalId
+    }
+    reversedBy {
+      number
+      journalId
+    }
+  }
+}
+mutation SaveJournal($at: PlaceInput!, $id: ID, $values: JournalInput!) {
+  saveJournal(at: $at, id: $id, values: $values)
+}
+mutation SubmitJournal($at: PlaceInput!, $id: ID!) {
+  submitJournal(at: $at, id: $id)
+}
+mutation WithdrawJournal($at: PlaceInput!, $id: ID!) {
+  withdrawJournal(at: $at, id: $id)
+}
+mutation DiscardJournal($at: PlaceInput!, $id: ID!) {
+  discardJournal(at: $at, id: $id)
+}
+mutation ReverseJournal($at: PlaceInput!, $id: ID!, $date: Day!) {
+  reverseJournal(at: $at, id: $id, date: $date)
+}
+query Closing($at: PlaceInput!) {
+  organisation(at: $at) {
+    closedThrough
+  }
+  closings(at: $at) {
+    id
+    kind
+    through
+    reason
+    status
+    createdAt
+    createdBy
+  }
+}
+mutation CloseBooks($at: PlaceInput!, $through: Day!) {
+  closeBooks(at: $at, through: $through)
+}
+mutation ReopenBooks($at: PlaceInput!, $through: Day, $reason: String!) {
+  reopenBooks(at: $at, through: $through, reason: $reason)
+}

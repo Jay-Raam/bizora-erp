@@ -1,0 +1,52 @@
+# One copy of the app: keel-web@3001 and keel-web@3002.
+[Unit]
+Description=Keel web app on port %i
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+OnFailure=keel-alert@%n.service
+
+[Service]
+User=keel
+Group=keel
+WorkingDirectory=/opt/keel/current
+EnvironmentFile=/etc/keel/keel.env
+Environment=PORT=%i HOSTNAME=127.0.0.1 KEEP_ALIVE_TIMEOUT=65000
+ExecStart=/usr/bin/node --import ./infra/finish-connections.mjs server.js
+Restart=always
+RestartSec=2
+# Requests that are under way may finish.
+KillSignal=SIGTERM
+# Node.js ends with this code when it is asked to stop. Without it, each release looks like a crash.
+SuccessExitStatus=143
+TimeoutStopSec=30
+MemoryMax=1500M
+
+# A break-in through the app finds nothing to write to and nothing else to see.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+# It talks to PostgreSQL and Redis on this server, and to nobody else.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

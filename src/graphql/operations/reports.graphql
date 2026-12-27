@@ -1,0 +1,167 @@
+query Report($at: PlaceInput!, $request: ReportInput!) {
+  report(at: $at, request: $request) {
+    tables {
+      title
+      columns {
+        label
+        type
+      }
+      rows {
+        kind
+        cells
+        link
+      }
+    }
+    notes
+    shortened
+  }
+}
+mutation ExportReport($at: PlaceInput!, $request: ReportInput!, $format: ExportFormat!) {
+  exportReport(at: $at, request: $request, format: $format) {
+    tables {
+      title
+      columns {
+        label
+        type
+      }
+      rows {
+        kind
+        cells
+        link
+      }
+    }
+    notes
+    shortened
+  }
+}
+mutation RecordListExport($at: PlaceInput!, $list: String!, $format: ExportFormat!) {
+  recordListExport(at: $at, list: $list, format: $format)
+}
+query GstCalendar($at: PlaceInput!) {
+  gstCalendar(at: $at) {
+    gstin
+    branches
+    form
+    month
+    label
+    quarterly
+    dueOn
+    filed {
+      id
+      on
+      reference
+      by
+    }
+  }
+}
+query GstReturn(
+  $at: PlaceInput!
+  $gstin: String!
+  $form: GstForm!
+  $month: String!
+  $opening: TaxesInput
+) {
+  gstReturn(at: $at, gstin: $gstin, form: $form, month: $month, opening: $opening) {
+    form
+    month
+    label
+    dueOn
+    tables {
+      title
+      columns {
+        label
+        type
+      }
+      rows {
+        kind
+        cells
+        link
+      }
+    }
+    notes
+    shortened
+    checks {
+      level
+      text
+      link
+    }
+    filed {
+      id
+      on
+      reference
+      canUndo
+    }
+    openingKnown
+    opening {
+      igst
+      cgst
+      sgst
+    }
+  }
+}
+mutation MarkReturnFiled(
+  $at: PlaceInput!
+  $gstin: String!
+  $form: GstForm!
+  $month: String!
+  $opening: TaxesInput
+  $filedOn: Day!
+  $reference: String!
+) {
+  markReturnFiled(
+    at: $at
+    gstin: $gstin
+    form: $form
+    month: $month
+    opening: $opening
+    filedOn: $filedOn
+    reference: $reference
+  )
+}
+mutation UndoReturnFiled($at: PlaceInput!, $id: ID!, $reason: String!) {
+  undoReturnFiled(at: $at, id: $id, reason: $reason)
+}
+mutation Gstr1File($at: PlaceInput!, $gstin: String!, $month: String!) {
+  gstr1File(at: $at, gstin: $gstin, month: $month)
+}
+query PurchaseMatch($at: PlaceInput!, $gstin: String!, $month: String!) {
+  purchaseMatch(at: $at, gstin: $gstin, month: $month) {
+    hasFile
+    documents {
+      id
+      result
+      vendor
+      number
+      date
+      vendorSays {
+        taxable
+        tax
+      }
+      booksSay {
+        taxable
+        tax
+      }
+      claimable
+      link
+    }
+  }
+}
+mutation SaveVendorReports(
+  $at: PlaceInput!
+  $gstin: String!
+  $month: String!
+  $reports: [VendorReportInput!]!
+  $isFirst: Boolean!
+) {
+  saveVendorReports(
+    at: $at
+    gstin: $gstin
+    month: $month
+    reports: $reports
+    isFirst: $isFirst
+  )
+}
+
+mutation SetGstQuarterly($at: PlaceInput!, $gstin: String!, $quarterly: Boolean!) {
+  setGstQuarterly(at: $at, gstin: $gstin, quarterly: $quarterly)
+}

@@ -1,0 +1,54 @@
+query RecurringInvoices(
+  $at: PlaceInput!
+  $sourceId: ID
+  $first: Int
+  $after: String
+  $search: String
+  $sort: RecurringSort
+) {
+  recurringInvoices(
+    at: $at
+    sourceId: $sourceId
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    rows {
+      id
+      sourceId
+      number
+      contact
+      branch
+      total
+      every
+      nextOn
+      endsOn
+      active
+      lastId
+      problem
+    }
+    total
+    nextCursor
+  }
+}
+
+mutation SetRecurring(
+  $at: PlaceInput!
+  $sourceId: ID!
+  $every: Every!
+  $startsOn: Day!
+  $endsOn: Day
+) {
+  setRecurring(
+    at: $at
+    sourceId: $sourceId
+    every: $every
+    startsOn: $startsOn
+    endsOn: $endsOn
+  )
+}
+
+mutation StopRecurring($at: PlaceInput!, $id: ID!) {
+  stopRecurring(at: $at, id: $id)
+}

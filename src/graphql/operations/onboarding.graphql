@@ -1,0 +1,91 @@
+mutation RequestOrganisation($company: CompanyInput!) {
+  requestOrganisation(company: $company)
+}
+query OrganisationRequests(
+  $status: RequestStatus
+  $first: Int
+  $after: String
+  $search: String
+  $sort: OrganisationRequestSort
+) {
+  organisationRequests(
+    status: $status
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    rows {
+      id
+      status
+      company
+      contactName
+      email
+      city
+      stateCode
+      createdAt
+    }
+    total
+    nextCursor
+  }
+}
+query OrganisationRequest($id: ID!) {
+  organisationRequest(id: $id) {
+    id
+    status
+    company
+    contactName
+    email
+    line1
+    city
+    stateCode
+    pin
+    gstin
+    size
+    profit
+    reason
+    gstinInUse
+    locked
+    decidedByName
+    decidedAt
+    createdAt
+  }
+}
+mutation ApproveOrganisationRequest($id: ID!) {
+  approveOrganisationRequest(id: $id)
+}
+mutation RejectOrganisationRequest($id: ID!, $reason: String!) {
+  rejectOrganisationRequest(id: $id, reason: $reason)
+}
+mutation SetOrganisationLock($id: ID!, $locked: Boolean!) {
+  setOrganisationLock(id: $id, locked: $locked)
+}
+query OnboardingSteps($at: PlaceInput!) {
+  onboardingSteps(at: $at) {
+    key
+    status
+  }
+}
+mutation CompleteSetup(
+  $at: PlaceInput!
+  $name: String!
+  $gstin: String!
+  $profile: ProfileDocument!
+) {
+  completeSetup(at: $at, name: $name, gstin: $gstin, profile: $profile)
+}
+mutation FinishTutorial($at: PlaceInput!) {
+  finishTutorial(at: $at)
+}
+mutation FinishOnboarding($at: PlaceInput!) {
+  finishOnboarding(at: $at)
+}
+mutation SetBranchPrefixes(
+  $at: PlaceInput!
+  $id: ID!
+  $invoice: String!
+  $po: String!
+  $bill: String!
+) {
+  setBranchPrefixes(at: $at, id: $id, invoice: $invoice, po: $po, bill: $bill)
+}

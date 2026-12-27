@@ -1,0 +1,376 @@
+query PaySetup($at: PlaceInput!) {
+  paySetup(at: $at) {
+    settings {
+      pfOn
+      pfCode
+      esiOn
+      esiCode
+      taxOn
+      tan
+      overtimePercent
+      taxPlaces {
+        branchId
+        place
+      }
+    }
+    components {
+      id
+      name
+      isWage
+    }
+    rules {
+      id
+      kind
+      place
+      startsOn
+      values
+    }
+  }
+}
+mutation SavePaySettings($at: PlaceInput!, $values: PaySettingsInput!) {
+  savePaySettings(at: $at, values: $values)
+}
+mutation SavePayRule($at: PlaceInput!, $rule: PayRuleInput!) {
+  savePayRule(at: $at, rule: $rule)
+}
+mutation SavePayComponent($at: PlaceInput!, $id: ID, $values: PayComponentInput!) {
+  savePayComponent(at: $at, id: $id, values: $values)
+}
+mutation ClosePayComponent($at: PlaceInput!, $id: ID!) {
+  closePayComponent(at: $at, id: $id)
+}
+query PersonPay($at: PlaceInput!, $employeeId: ID!) {
+  personPay(at: $at, employeeId: $employeeId) {
+    profile {
+      hasPan
+      panEnd
+      hasAccount
+      accountEnd
+      ifsc
+      uan
+      esiNumber
+      pf
+      pfOnAll
+      pension
+      esi
+      professionalTax
+      disabled
+    }
+    salaries {
+      id
+      startsOn
+      total
+      reason
+      status
+      lines {
+        componentId
+        name
+        amount
+      }
+    }
+    declaration {
+      year
+      regime
+      deductions
+      earlierIncome
+      earlierTax
+    }
+    loans {
+      id
+      givenOn
+      amount
+      monthly
+      left
+      note
+    }
+    extras {
+      id
+      month
+      kind
+      label
+      amount
+    }
+    payslips {
+      id
+      month
+      gross
+      net
+      isPaid
+    }
+  }
+}
+mutation SetSalary($at: PlaceInput!, $employeeId: ID!, $values: SalaryInput!) {
+  setSalary(at: $at, employeeId: $employeeId, values: $values) {
+    id
+    status
+  }
+}
+mutation RemoveSalary($at: PlaceInput!, $id: ID!) {
+  removeSalary(at: $at, id: $id)
+}
+mutation SavePayProfile($at: PlaceInput!, $employeeId: ID!, $values: PayProfileInput!) {
+  savePayProfile(at: $at, employeeId: $employeeId, values: $values)
+}
+mutation SaveTaxDeclaration(
+  $at: PlaceInput!
+  $employeeId: ID!
+  $values: TaxDeclarationInput!
+) {
+  saveTaxDeclaration(at: $at, employeeId: $employeeId, values: $values)
+}
+mutation AddPayExtra($at: PlaceInput!, $values: PayExtraInput!) {
+  addPayExtra(at: $at, values: $values)
+}
+mutation RemovePayExtra($at: PlaceInput!, $id: ID!) {
+  removePayExtra(at: $at, id: $id)
+}
+mutation GiveStaffLoan($at: PlaceInput!, $values: StaffLoanInput!) {
+  giveStaffLoan(at: $at, values: $values)
+}
+mutation ReceiveStaffLoan($at: PlaceInput!, $id: ID!, $date: Day!, $accountId: ID!) {
+  receiveStaffLoan(at: $at, id: $id, date: $date, accountId: $accountId)
+}
+query Payroll($at: PlaceInput!) {
+  payroll(at: $at) {
+    readyMonth
+    wantedMonth
+    isSetUp
+    runs {
+      id
+      month
+      status
+      people
+      gross
+      net
+      cost
+    }
+  }
+}
+query PayRun($at: PlaceInput!, $id: ID!) {
+  payRun(at: $at, id: $id) {
+    id
+    month
+    status
+    people
+    gross
+    net
+    cost
+    leftOut
+    warned
+    pf
+    esi
+    professionalTax
+    incomeTax
+    unpaid
+    payments {
+      id
+      date
+      amount
+      people
+      account
+    }
+  }
+}
+query Payslips(
+  $at: PlaceInput!
+  $runId: ID!
+  $view: PayslipView
+  $first: Int
+  $after: String
+  $search: String
+  $sort: PayslipSort
+) {
+  payslips(
+    at: $at
+    runId: $runId
+    view: $view
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      employeeId
+      name
+      code
+      branch
+      gross
+      deductions
+      net
+      warnings
+      isPaid
+    }
+  }
+}
+query Payslip($at: PlaceInput!, $id: ID!) {
+  payslip(at: $at, id: $id) {
+    id
+    runId
+    employeeId
+    month
+    name
+    code
+    jobTitle
+    department
+    branch
+    address
+    joinedOn
+    finished
+    employedHalves
+    unpaidHalves
+    gross
+    net
+    cost
+    employerPf
+    employerEsi
+    warnings
+    lines {
+      kind
+      label
+      amount
+    }
+    profile {
+      panEnd
+      accountEnd
+      uan
+      esiNumber
+    }
+    year {
+      gross
+      pf
+      incomeTax
+      net
+    }
+  }
+}
+query MyPayslip($at: PlaceInput!, $id: ID!) {
+  myPayslip(at: $at, id: $id) {
+    id
+    runId
+    employeeId
+    month
+    name
+    code
+    jobTitle
+    department
+    branch
+    address
+    joinedOn
+    finished
+    employedHalves
+    unpaidHalves
+    gross
+    net
+    cost
+    employerPf
+    employerEsi
+    warnings
+    lines {
+      kind
+      label
+      amount
+    }
+    profile {
+      panEnd
+      accountEnd
+      uan
+      esiNumber
+    }
+    year {
+      gross
+      pf
+      incomeTax
+      net
+    }
+  }
+}
+query MyPayslips($at: PlaceInput!) {
+  myPayslips(at: $at) {
+    id
+    month
+    gross
+    net
+    isPaid
+  }
+}
+mutation StartPayRun($at: PlaceInput!, $month: String!) {
+  startPayRun(at: $at, month: $month)
+}
+mutation RecalculatePayRun($at: PlaceInput!, $id: ID!) {
+  recalculatePayRun(at: $at, id: $id)
+}
+mutation DiscardPayRun($at: PlaceInput!, $id: ID!) {
+  discardPayRun(at: $at, id: $id)
+}
+mutation SubmitPayRun($at: PlaceInput!, $id: ID!) {
+  submitPayRun(at: $at, id: $id)
+}
+mutation WithdrawPayRun($at: PlaceInput!, $id: ID!) {
+  withdrawPayRun(at: $at, id: $id)
+}
+mutation RecordSalaryPayment(
+  $at: PlaceInput!
+  $runId: ID!
+  $values: SalaryPaymentInput!
+) {
+  recordSalaryPayment(at: $at, runId: $runId, values: $values)
+}
+mutation MakePayFile($at: PlaceInput!, $runId: ID!, $kind: PayFileKind!) {
+  makePayFile(at: $at, runId: $runId, kind: $kind) {
+    name
+    content
+    people
+    missing
+  }
+}
+
+query SettlementEstimate(
+  $at: PlaceInput!
+  $employeeId: ID!
+  $lastDay: Day!
+  $needsYears: Int!
+) {
+  settlement(
+    at: $at
+    employeeId: $employeeId
+    lastDay: $lastDay
+    needsYears: $needsYears
+  ) {
+    wages
+    joinedOn
+    years
+    months
+    eligible
+    gratuity
+    leaveDays
+    leavePay
+  }
+}
+
+query StatutoryBonus($at: PlaceInput!, $year: Int!, $rate: Int!, $limit: Paise!) {
+  statutoryBonus(at: $at, year: $year, rate: $rate, limit: $limit) {
+    employeeId
+    name
+    months
+    wages
+    amount
+    added
+  }
+}
+
+mutation AddStatutoryBonus(
+  $at: PlaceInput!
+  $year: Int!
+  $rate: Int!
+  $limit: Paise!
+  $month: String!
+) {
+  addStatutoryBonus(at: $at, year: $year, rate: $rate, limit: $limit, month: $month)
+}
+
+mutation TdsFile($at: PlaceInput!, $year: Int!, $quarter: Int!) {
+  tdsFile(at: $at, year: $year, quarter: $quarter)
+}

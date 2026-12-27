@@ -1,0 +1,13 @@
+Copyright (c) 2026 Jay-Raam. All rights reserved.
+
+This repository is published so that its code can be read, as a portfolio of work.
+
+No permission is granted to use, copy, change, publish, distribute, sublicense or sell this software or any part of
+it, or to run it as a service, without written permission from the copyright holder. Viewing and forking on GitHub,
+as GitHub's Terms of Service allow, are not restricted by this notice.
+
+Parts made by others keep their own licenses, among them the fonts in src/server/pdf/fonts (SIL Open Font License)
+and the libraries named in package.json.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM
+OR DAMAGE THAT COMES FROM THE SOFTWARE OR ITS USE.

@@ -1,0 +1,13 @@
+# A backup that was never restored is only a hope.
+[Unit]
+Description=Keel restore test of the newest backup
+After=postgresql.service
+OnFailure=keel-alert@%n.service
+
+[Service]
+Type=oneshot
+User=postgres
+ExecStart=/opt/keel/bin/keel-restore-test
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2h

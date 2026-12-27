@@ -1,0 +1,58 @@
+query History(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: HistorySort
+  $entityType: String
+  $withRole: Boolean!
+  $withBranch: Boolean!
+  $withAddress: Boolean!
+) {
+  history(
+    at: $at
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+    entityType: $entityType
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      at
+      person
+      role @include(if: $withRole)
+      action
+      label
+      branch @include(if: $withBranch)
+      ip @include(if: $withAddress)
+      changes {
+        field
+        before
+        after
+      }
+    }
+  }
+}
+query HistoryProblem($at: PlaceInput!) {
+  historyProblem(at: $at)
+}
+query RecordHistory($at: PlaceInput!, $entityType: String!, $entityId: ID!) {
+  history(at: $at, first: 50, entityType: $entityType, entityId: $entityId) {
+    rows {
+      id
+      at
+      person
+      role
+      action
+      label
+      changes {
+        field
+        before
+        after
+      }
+    }
+  }
+}

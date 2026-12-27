@@ -1,0 +1,100 @@
+query Team(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: TeamSort
+) {
+  team(at: $at, first: $first, after: $after, search: $search, sort: $sort) {
+    total
+    nextCursor
+    rows {
+      id
+      name
+      email
+      isOwner
+      joinedAt
+      roles {
+        id
+        role
+        branch
+      }
+    }
+  }
+}
+query OpenInvites($at: PlaceInput!) {
+  openInvites(at: $at) {
+    id
+    email
+    role
+    branch
+    expiresAt
+  }
+}
+query Roles($at: PlaceInput!) {
+  roles(at: $at) {
+    id
+    name
+    description
+    requiresMfa
+    people
+    startPage
+    active
+    permissions
+  }
+}
+query RolePeople($at: PlaceInput!, $id: ID!) {
+  rolePeople(at: $at, id: $id) {
+    id
+    name
+    email
+    branch
+    since
+  }
+}
+mutation SetRoleActive($at: PlaceInput!, $id: ID!, $active: Boolean!) {
+  setRoleActive(at: $at, id: $id, active: $active)
+}
+mutation InvitePerson($at: PlaceInput!, $email: String!, $roleId: ID!, $branchId: ID) {
+  invitePerson(at: $at, email: $email, roleId: $roleId, branchId: $branchId)
+}
+mutation CancelInvite($at: PlaceInput!, $id: ID!) {
+  cancelInvite(at: $at, id: $id)
+}
+mutation GiveRole($at: PlaceInput!, $userId: ID!, $roleId: ID!, $branchId: ID) {
+  giveRole(at: $at, userId: $userId, roleId: $roleId, branchId: $branchId)
+}
+mutation TakeRole($at: PlaceInput!, $id: ID!) {
+  takeRole(at: $at, id: $id)
+}
+mutation RemovePerson($at: PlaceInput!, $userId: ID!) {
+  removePerson(at: $at, userId: $userId)
+}
+mutation SaveRole($at: PlaceInput!, $id: ID, $values: RoleInput!) {
+  saveRole(at: $at, id: $id, values: $values)
+}
+mutation DeleteRole($at: PlaceInput!, $id: ID!) {
+  deleteRole(at: $at, id: $id)
+}
+query RolePage(
+  $at: PlaceInput!
+  $first: Int
+  $after: String
+  $search: String
+  $sort: RoleSort
+) {
+  rolePage(at: $at, first: $first, after: $after, search: $search, sort: $sort) {
+    rows {
+      id
+      name
+      description
+      requiresMfa
+      people
+      startPage
+      active
+      permissions
+    }
+    total
+    nextCursor
+  }
+}
