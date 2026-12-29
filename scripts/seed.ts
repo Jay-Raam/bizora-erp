@@ -290,7 +290,10 @@ async function addBooks() {
           {
             approvers: [{ type: "right" }],
             needs: "one",
-            timeLimit: { hours: 24, then: { action: "escalate", to: { type: "owner" } } },
+            timeLimit: {
+              minutes: 24 * 60,
+              then: { action: "escalate", to: { type: "owner" } },
+            },
           },
         ],
       })

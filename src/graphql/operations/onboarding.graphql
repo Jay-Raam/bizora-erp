@@ -49,10 +49,16 @@ query OrganisationRequest($id: ID!) {
     decidedByName
     decidedAt
     createdAt
+    earlier {
+      status
+      reason
+      createdAt
+      decidedAt
+    }
   }
 }
-mutation ApproveOrganisationRequest($id: ID!) {
-  approveOrganisationRequest(id: $id)
+mutation ApproveOrganisationRequest($id: ID!, $remark: String!) {
+  approveOrganisationRequest(id: $id, remark: $remark)
 }
 mutation RejectOrganisationRequest($id: ID!, $reason: String!) {
   rejectOrganisationRequest(id: $id, reason: $reason)

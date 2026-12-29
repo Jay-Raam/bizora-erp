@@ -15,6 +15,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   PersonPayDocument,
@@ -206,6 +207,9 @@ function Salaries({
                   <ItemDescription>
                     From {formatDate(salary.startsOn)}. {salary.reason}
                   </ItemDescription>
+                  {salary.status === "approval" && (
+                    <RecordApproval kind="salary" id={salary.id} />
+                  )}
                 </ItemContent>
                 {mayChange &&
                   (salary.status === "approval" || salary.startsOn > today) && (

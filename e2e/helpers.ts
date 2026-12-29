@@ -126,8 +126,10 @@ export async function approve(browser: Browser, company: string) {
   await admin.getByLabel("Search requests").fill(company)
   await admin.getByRole("link", { name: company }).first().click()
   await admin.getByRole("button", { name: "Approve" }).click()
-  await admin.getByRole("alertdialog").getByRole("button", { name: "Approve" }).click()
-  await expect(admin.getByText("Approved", { exact: true }).first()).toBeVisible()
+  const dialog = admin.getByRole("dialog")
+  await dialog.getByLabel("Remark").fill("Details checked")
+  await dialog.getByRole("button", { name: "Approve" }).click()
+  await expect(admin.getByText("Approved and emailed")).toBeVisible()
   await admin.context().close()
 }
 

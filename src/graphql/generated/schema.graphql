@@ -122,6 +122,8 @@ type Approval {
   id: ID!
   isMine: Boolean!
   kind: String!
+  locked: Boolean!
+  mayUnlock: Boolean!
 
   """
   Where the record is, inside the workspace. Empty when the person may not open it.
@@ -160,6 +162,24 @@ type ApprovalPerson {
   name: String!
 }
 
+"""
+One round of asking for a record. Unlocking or sending again starts another.
+"""
+type ApprovalRound {
+  dueAt: DateTime
+  finishedAt: DateTime
+  id: ID!
+  isMine: Boolean!
+  locked: Boolean!
+  mayUnlock: Boolean!
+  requestedAt: DateTime!
+  requestedBy: String!
+  ruleName: String!
+  status: ApprovalStatus!
+  steps: [ApprovalStep!]!
+  waitsForMe: Boolean!
+}
+
 type ApprovalRow {
   amount: Paise
 
@@ -168,6 +188,7 @@ type ApprovalRow {
   dueAt: DateTime
   id: ID!
   kind: String!
+  locked: Boolean!
   requestedAt: DateTime!
   requestedBy: String!
   status: ApprovalStatus!
@@ -203,8 +224,16 @@ enum ApprovalStatus {
 
 type ApprovalStep {
   label: String!
+  minutes: Int
+  note: String!
   people: [ApprovalPerson!]!
   state: String!
+}
+
+enum ApprovalView {
+  decided
+  others
+  sent
 }
 
 type AttendanceDay {
@@ -789,6 +818,13 @@ type DueSoon {
   kind: String!
   number: String
   open: Paise!
+}
+
+type EarlierOrganisationRequest {
+  createdAt: DateTime!
+  decidedAt: DateTime
+  reason: String!
+  status: RequestStatus!
 }
 
 type Einvoice {
@@ -1532,7 +1568,7 @@ type Mutation {
   addStatutoryBonus(at: PlaceInput!, limit: Paise!, month: String!, rate: Int!, year: Int!): Int!
   adjustStock(at: PlaceInput!, values: AdjustmentInput!): AdjustmentResult!
   applyCredit(amount: Paise!, at: PlaceInput!, creditId: ID!, documentId: ID!, type: CreditType!): Boolean!
-  approveOrganisationRequest(id: ID!): Boolean!
+  approveOrganisationRequest(id: ID!, remark: String!): Boolean!
   askForCorrection(at: PlaceInput!, values: CorrectionInput!): CorrectionStatus!
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
@@ -1834,6 +1870,9 @@ type Mutation {
   turnOffMfa: Boolean!
   undoBankMatch(at: PlaceInput!, id: ID!): Boolean!
   undoReturnFiled(at: PlaceInput!, id: ID!, reason: String!): Boolean!
+
+  """After the time ran out. Starts again from the first level."""
+  unlockApproval(at: PlaceInput!, id: ID!): Boolean!
   updateAccount(at: PlaceInput!, cashFlow: CashFlow! = operating, description: String!, id: ID!, name: String!): Boolean!
   updateBranch(at: PlaceInput!, id: ID!, values: BranchInput!): Boolean!
   updateOrganisation(at: PlaceInput!, mfaPolicy: MfaPolicy!, profile: ProfileDocument, values: OrganisationInput!): Boolean!
@@ -2012,6 +2051,9 @@ type OrganisationRequest {
   createdAt: DateTime!
   decidedAt: DateTime
   decidedByName: String
+
+  """What the same person asked for before, the newest first."""
+  earlier: [EarlierOrganisationRequest!]!
   email: String!
   gstin: String!
   gstinInUse: Boolean!
@@ -2532,6 +2574,14 @@ type Query {
   adjustments(after: String, at: PlaceInput!, first: Int, search: String, sort: AdjustmentSort): AdjustmentPage!
   apiKeys(at: PlaceInput!): [ApiKey!]!
   approval(at: PlaceInput!, id: ID!): Approval!
+
+  """Departments to choose from in a rule."""
+  approvalDepartments(at: PlaceInput!): [Colleague!]!
+
+  """
+  The levels a request would go through. Empty when it needs no approval.
+  """
+  approvalPreview(amount: Paise, at: PlaceInput!, branchId: ID, kind: String!): [ApprovalStep!]!
   approvalRules(at: PlaceInput!): [ApprovalRule!]!
   approvalsWaitingForMe(at: PlaceInput!): [ApprovalRow!]!
 
@@ -2650,7 +2700,7 @@ type Query {
   organisationProfile(at: PlaceInput!): OrganisationProfile!
   organisationRequest(id: ID!): OrganisationRequest!
   organisationRequests(after: String, first: Int, search: String, sort: OrganisationRequestSort, status: RequestStatus): OrganisationRequestPage!
-  otherApprovals(after: String, at: PlaceInput!, first: Int, search: String, sort: ApprovalSort): ApprovalPage!
+  otherApprovals(after: String, at: PlaceInput!, first: Int, search: String, sort: ApprovalSort, view: ApprovalView): ApprovalPage!
   payRun(at: PlaceInput!, id: ID!): PayRun!
   paySetup(at: PlaceInput!): PaySetup!
   payment(at: PlaceInput!, id: ID!): Payment!
@@ -2678,6 +2728,9 @@ type Query {
 
   """Our bills beside what the vendors reported (GSTR-2B)."""
   purchaseMatch(at: PlaceInput!, gstin: String!, month: String!): PurchaseMatch!
+
+  """Every round of one record that the person may see, the newest first."""
+  recordApprovals(at: PlaceInput!, id: ID!, kind: String!): [ApprovalRound!]!
   recurringInvoices(after: String, at: PlaceInput!, first: Int, search: String, sort: RecurringSort, sourceId: ID): RecurringPage!
   report(at: PlaceInput!, request: ReportInput!): Report!
   rolePage(after: String, at: PlaceInput!, first: Int, search: String, sort: RoleSort): RolePage!

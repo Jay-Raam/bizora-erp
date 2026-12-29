@@ -99,3 +99,19 @@ export const rejectionSchema = z
   .trim()
   .min(3, "Say why, so that they can correct it.")
   .max(500, "Use 500 characters at most.")
+
+/** What the admin noted when approving. */
+export const remarkSchema = z
+  .string()
+  .trim()
+  .min(3, "Add a remark, such as what you checked.")
+  .max(500, "Use 500 characters at most.")
+
+/** An earlier request in the form again, to be corrected. */
+export const toCompanyForm = ({
+  profit,
+  ...company
+}: CompanyValues): CompanyFormInput => ({
+  ...company,
+  profit: profit === null ? "" : String(profit / 100),
+})

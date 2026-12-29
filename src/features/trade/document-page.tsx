@@ -30,6 +30,8 @@ import {
   type DocumentKind,
 } from "@/shared/trade/document-kinds"
 import { CreditsPanel } from "./credits-panel"
+import { RecordApproval } from "@/features/approvals/record-approval"
+import { isApprovalKind } from "@/shared/approvals/approval.schema"
 import { DocumentActions } from "./document-actions"
 import { DocumentStatusBadge, DueDate } from "./document-status"
 import { PAYMENTS } from "./kinds"
@@ -60,6 +62,9 @@ export function DocumentPage({ kind, id }: { kind: DocumentKind; id: string }) {
       </div>
       <Headline document={document} />
       <DocumentActions document={document} />
+      {isApprovalKind(document.kind) && (
+        <RecordApproval kind={document.kind} id={document.id} />
+      )}
       <Details document={document} />
       <Lines document={document} />
       <CreditsPanel document={document} />

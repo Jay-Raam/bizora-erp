@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { BackLink } from "@/components/common/back-link"
 import { ConfirmButton } from "@/components/common/confirm-button"
+import { DividedList } from "@/components/common/divided-list"
 import { Facts } from "@/components/common/facts"
 import { LoadError } from "@/components/common/load-error"
 import { PageHeader } from "@/components/common/page-header"
@@ -20,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -34,13 +36,13 @@ import { useChange, useRefresh } from "@/lib/use-change"
 import { stateName } from "@/shared/india"
 import { formatMoment } from "@/shared/moments"
 import { formatMoney } from "@/shared/money"
-import { rejectionSchema } from "@/shared/onboarding/company.schema"
+import { rejectionSchema, remarkSchema } from "@/shared/onboarding/company.schema"
 import { StatusBadge } from "./request-badge"
+import { RequestSteps } from "./request-steps"
 
 export function RequestDetail({ id }: { id: string }) {
   const query = useApi(OrganisationRequestDocument, { id })
-  const approve = useChange(ApproveOrganisationRequestDocument, "Approved and emailed")
-  const [isRejecting, setRejecting] = useState(false)
+  const [deciding, setDeciding] = useState<Decision | null>(null)
   const lock = useChange(SetOrganisationLockDocument, "Saved")
   if (query.isPending) return <Skeleton className="h-96" />
   if (query.isError)
@@ -71,23 +73,15 @@ export function RequestDetail({ id }: { id: string }) {
           )}
           {request.status === "pending" && (
             <>
-              <Button variant="outline" onClick={() => setRejecting(true)}>
+              <Button variant="outline" onClick={() => setDeciding("reject")}>
                 Reject
               </Button>
-              <ConfirmButton
-                variant="default"
-                size="default"
-                label="Approve"
-                title={`Approve ${request.company}?`}
-                description={`Its organisation is created, and ${request.email} can sign in.`}
-                confirmLabel="Approve"
-                disabled={approve.isPending}
-                onConfirm={() => approve.mutate({ id })}
-              />
+              <Button onClick={() => setDeciding("approve")}>Approve</Button>
             </>
           )}
         </PageHeader>
       </div>
+      <RequestSteps request={request} />
       {request.gstinInUse && (
         <Alert variant="destructive">
           <AlertTitle>This GSTIN is already registered</AlertTitle>
@@ -117,23 +111,68 @@ export function RequestDetail({ id }: { id: string }) {
               ? `${formatMoment(request.decidedAt)} by ${request.decidedByName ?? "someone"}`
               : null,
           },
-          { label: "Reason", value: request.reason || null },
+          { label: "Remark", value: request.reason || null },
         ]}
       />
-      {isRejecting && <RejectDialog id={id} onClose={() => setRejecting(false)} />}
+      {request.earlier.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold tracking-tight">Earlier requests</h2>
+          <DividedList>
+            {request.earlier.map((round) => (
+              <Item key={round.createdAt} className="px-1 py-3">
+                <ItemContent>
+                  <ItemTitle>
+                    {formatMoment(round.createdAt)} <StatusBadge status={round.status} />
+                  </ItemTitle>
+                  <ItemDescription className="line-clamp-none">
+                    {round.reason}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            ))}
+          </DividedList>
+        </section>
+      )}
+      {deciding && (
+        <DecideDialog
+          id={id}
+          decision={deciding}
+          company={request.company}
+          email={request.email}
+          onClose={() => setDeciding(null)}
+        />
+      )}
     </div>
   )
 }
 
-function RejectDialog({ id, onClose }: { id: string; onClose: () => void }) {
+type Decision = "approve" | "reject"
+
+function DecideDialog({
+  id,
+  decision,
+  company,
+  email,
+  onClose,
+}: {
+  id: string
+  decision: Decision
+  company: string
+  email: string
+  onClose: () => void
+}) {
+  const approves = decision === "approve"
   const refresh = useRefresh()
   const [reason, setReason] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
-  const reject = useMutation({
-    mutationFn: (text: string) =>
-      callApi(RejectOrganisationRequestDocument, { id, reason: text }),
+  const decide = useMutation({
+    mutationFn: async (text: string) => {
+      if (approves)
+        await callApi(ApproveOrganisationRequestDocument, { id, remark: text })
+      else await callApi(RejectOrganisationRequestDocument, { id, reason: text })
+    },
     onSuccess: async () => {
-      toast.success("Rejected and emailed")
+      toast.success(approves ? "Approved and emailed" : "Rejected and emailed")
       onClose()
       await refresh()
     },
@@ -143,21 +182,27 @@ function RejectDialog({ id, onClose }: { id: string; onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reject this request</DialogTitle>
-          <DialogDescription>The reason is emailed to the person.</DialogDescription>
+          <DialogTitle>
+            {approves ? `Approve ${company}?` : `Reject ${company}?`}
+          </DialogTitle>
+          <DialogDescription>
+            {approves
+              ? `Its organisation is created, and ${email} can sign in. Only admins see the remark.`
+              : "The reason is emailed to the person, who can correct it and send it again."}
+          </DialogDescription>
         </DialogHeader>
         <form
           noValidate
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            const result = rejectionSchema.safeParse(reason)
+            const result = (approves ? remarkSchema : rejectionSchema).safeParse(reason)
             if (!result.success) return setProblem(result.error.issues[0].message)
-            reject.mutate(result.data)
+            decide.mutate(result.data)
           }}
         >
           <Field data-invalid={problem !== null}>
-            <FieldLabel htmlFor="reason">Reason</FieldLabel>
+            <FieldLabel htmlFor="reason">{approves ? "Remark" : "Reason"}</FieldLabel>
             <Textarea
               id="reason"
               rows={4}
@@ -171,8 +216,8 @@ function RejectDialog({ id, onClose }: { id: string; onClose: () => void }) {
             <FieldError>{problem}</FieldError>
           </Field>
           <DialogFooter>
-            <SubmitButton size="default" pending={reject.isPending}>
-              Reject
+            <SubmitButton size="default" pending={decide.isPending}>
+              {approves ? "Approve" : "Reject"}
             </SubmitButton>
           </DialogFooter>
         </form>

@@ -80,7 +80,8 @@ beforeAll(async () => {
   const now = Date.now()
   await approveRequest(
     { id: admin.id, userId: admin.id, mfaAt: now, provedAt: now },
-    requestId
+    requestId,
+    "Checked"
   )
   // The second step is covered by mfa.test.ts.
   await superuser((client) =>

@@ -1,0 +1,1 @@
+ALTER TABLE "approval_requests" ADD COLUMN "locked_at" timestamp with time zone;

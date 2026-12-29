@@ -144,6 +144,8 @@ const ACTIONS: Record<string, string> = {
   "approval.approved": "Approved",
   "approval.rejected": "Rejected",
   "approval.expired": "Ran out of time",
+  "approval.locked": "Ran out of time, and was locked",
+  "approval.unlocked": "Unlocked an approval, which starts again",
   "approval.escalated": "Passed on, because nobody else decided",
   "approvalRule.added": "Added an approval rule",
   "approvalRule.changed": "Changed an approval rule",

@@ -6,6 +6,7 @@ query ApprovalsWaiting($at: PlaceInput!) {
     amount
     status
     dueAt
+    locked
     requestedAt
     requestedBy
     branch
@@ -17,8 +18,16 @@ query OtherApprovals(
   $after: String
   $search: String
   $sort: ApprovalSort
+  $view: ApprovalView
 ) {
-  otherApprovals(at: $at, first: $first, after: $after, search: $search, sort: $sort) {
+  otherApprovals(
+    at: $at
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+    view: $view
+  ) {
     total
     nextCursor
     rows {
@@ -28,6 +37,7 @@ query OtherApprovals(
       amount
       status
       dueAt
+      locked
       requestedAt
       requestedBy
       branch
@@ -43,6 +53,7 @@ query Approval($at: PlaceInput!, $id: ID!) {
     amount
     status
     dueAt
+    locked
     requestedAt
     requestedBy
     branch
@@ -51,6 +62,7 @@ query Approval($at: PlaceInput!, $id: ID!) {
     attachment
     waitsForMe
     isMine
+    mayUnlock
     details {
       label
       value
@@ -59,6 +71,8 @@ query Approval($at: PlaceInput!, $id: ID!) {
     steps {
       label
       state
+      note
+      minutes
       people {
         name
         decision
@@ -134,4 +148,50 @@ mutation AddStandIn($at: PlaceInput!, $standInId: ID!, $startsOn: Day!, $endsOn:
 }
 mutation CancelStandIn($at: PlaceInput!, $id: ID!) {
   cancelStandIn(at: $at, id: $id)
+}
+query RecordApprovals($at: PlaceInput!, $kind: String!, $id: ID!) {
+  recordApprovals(at: $at, kind: $kind, id: $id) {
+    id
+    status
+    dueAt
+    locked
+    requestedAt
+    requestedBy
+    finishedAt
+    ruleName
+    waitsForMe
+    isMine
+    mayUnlock
+    steps {
+      label
+      state
+      note
+      minutes
+      people {
+        name
+        decision
+        decidedBy
+        at
+        comment
+        escalated
+      }
+    }
+  }
+}
+query ApprovalPreview($at: PlaceInput!, $kind: String!, $branchId: ID, $amount: Paise) {
+  approvalPreview(at: $at, kind: $kind, branchId: $branchId, amount: $amount) {
+    label
+    state
+    note
+    minutes
+  }
+}
+query ApprovalDepartments($at: PlaceInput!) {
+  approvalDepartments(at: $at) {
+    id
+    name
+  }
+}
+mutation UnlockApproval($at: PlaceInput!, $id: ID!) {
+  unlockApproval(at: $at, id: $id)
 }

@@ -270,7 +270,7 @@ describe("matching", () => {
       { at: shop.at }
     )
     await shop.owner.browser.do(
-      `mutation($at: PlaceInput!, $id: ID!) { decideApproval(at: $at, id: $id, approve: true, comment: "") }`,
+      `mutation($at: PlaceInput!, $id: ID!) { decideApproval(at: $at, id: $id, approve: true, comment: "Checked") }`,
       { at: shop.at, id: request.id }
     )
     expect(await get(SUGGESTIONS)).toMatchObject({ rows: [{ reason: "written" }] })

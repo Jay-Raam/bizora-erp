@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PAYMENTS } from "@/features/trade/kinds"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   CancelPaymentDocument,
@@ -117,6 +118,7 @@ function Body({ side, payment }: { side: Side; payment: Payment }) {
         </ul>
       )}
       <Refunds side={side} payment={payment} />
+      {side === "purchases" && <RecordApproval kind="payment" id={payment.id} />}
     </>
   )
 }

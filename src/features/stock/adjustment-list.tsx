@@ -23,6 +23,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AdjustmentDocument,
@@ -259,6 +260,7 @@ function AdjustmentSheet({ id, onClose }: { id: string; onClose: () => void }) {
                   </li>
                 ))}
               </ul>
+              <RecordApproval kind="adjustment" id={id} />
             </>
           )}
         </div>

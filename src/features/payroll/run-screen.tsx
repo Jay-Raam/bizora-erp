@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge"
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RecordHistory } from "@/features/history/record-history"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   PayRunDocument,
@@ -64,6 +65,7 @@ export function RunScreen({ id }: { id: string }) {
           <RunActions run={run} />
         </div>
       </header>
+      <RecordApproval kind="payroll" id={run.id} />
       <Attention run={run} />
       <Facts
         className="sm:grid-cols-4"

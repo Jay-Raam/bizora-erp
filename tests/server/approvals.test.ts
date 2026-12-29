@@ -25,7 +25,12 @@ const JOURNAL = `query($at: PlaceInput!, $id: ID!) { journal(at: $at, id: $id) {
 const REMOVE = `mutation($at: PlaceInput!, $userId: ID!) { removePerson(at: $at, userId: $userId) }`
 const STAND_IN = `mutation($at: PlaceInput!, $standInId: ID!, $startsOn: Day!, $endsOn: Day!) { addStandIn(at: $at, standInId: $standInId, startsOn: $startsOn, endsOn: $endsOn) }`
 
-type Step = { approvers: object[]; needs: "one" | "all"; timeLimit: object | null }
+type Step = {
+  approvers: object[]
+  needs: "one" | "all"
+  timeLimit: object | null
+  note?: string
+}
 const step = (approvers: object[], more: Partial<Step> = {}): Step => ({
   approvers,
   needs: "one",
@@ -51,7 +56,7 @@ const decide = (
   place: TestOrganisation,
   id: string,
   approve = true,
-  comment = ""
+  comment = approve ? "Checked" : ""
 ) => person.browser.send(DECIDE, { at: place.at, id, approve, comment })
 const journalOf = (place: TestOrganisation, id: string) =>
   place.owner.browser.do<{ status: string; number: string | null }>(JOURNAL, {
@@ -425,7 +430,7 @@ describe("time limits", () => {
         [hours]
       )
     )
-  const limit = (then: object) => ({ timeLimit: { hours: 8, then } })
+  const limit = (then: object) => ({ timeLimit: { minutes: 8 * 60, then } })
 
   it("reminds once, then sends it back when the time is over, and never approves", async () => {
     const { place, writer, manager, send } = await createTeam()
@@ -483,6 +488,123 @@ describe("time limits", () => {
     )
     await attendToApprovals()
     expect(await waitingFor(place.owner, place)).toHaveLength(1)
+  })
+})
+
+describe("a level that is closed when its time is over", () => {
+  const ROUNDS = `query($at: PlaceInput!, $kind: String!, $id: ID!) { recordApprovals(at: $at, kind: $kind, id: $id) {
+    id status locked waitsForMe isMine mayUnlock steps { label state note minutes people { decision comment } } } }`
+  const UNLOCK = `mutation($at: PlaceInput!, $id: ID!) { unlockApproval(at: $at, id: $id) }`
+  type Round = {
+    id: string
+    status: string
+    locked: boolean
+    waitsForMe: boolean
+    mayUnlock: boolean
+    steps: { state: string; note: string; minutes: number; people: object[] }[]
+  }
+  const roundsFor = (person: Person, place: TestOrganisation, id: string) =>
+    person.browser.do<Round[]>(ROUNDS, { at: place.at, kind: "journal", id })
+  const runOut = () =>
+    superuser((client) =>
+      client.query(
+        "update approval_requests set due_at = now() - interval '1 minute', remind_at = null where status = 'waiting'"
+      )
+    )
+
+  it("cannot be decided until it is unlocked, and then starts again from Level 1", async () => {
+    const { place, writer, manager, second, send } = await createTeam()
+    const timeLimit = { minutes: 5, then: { action: "lock" } }
+    await addRule(place, [
+      step([{ type: "person", userId: manager.id }], { note: "Look at the memo" }),
+      step([{ type: "person", userId: second.id }], { timeLimit }),
+    ])
+    const { id } = await send()
+    const [first] = await waitingFor(manager, place)
+    await decide(manager, place, first.id)
+    expect(await waitingFor(second, place)).toHaveLength(1)
+
+    // Closed from the very moment, before the background job has seen it.
+    await runOut()
+    expect(await waitingFor(second, place)).toEqual([])
+    expect((await decide(second, place, first.id)).error?.code).toBe("CONFLICT")
+    await attendToApprovals()
+    await attendToApprovals()
+    expect(await lastEmail(writer.email)).toMatchObject({ result: "locked" })
+    expect((await journalOf(place, id)).status).toBe("approval")
+    const [locked] = await roundsFor(second, place, id)
+    expect(locked).toMatchObject({ locked: true, mayUnlock: true, waitsForMe: false })
+    expect(locked.steps.map((entry) => entry.state)).toEqual(["done", "locked"])
+    expect(locked.steps[0].note).toBe("Look at the memo")
+    expect(locked.steps[1].minutes).toBe(5)
+
+    const [viewer, outsider] = [
+      await join(place, "Viewer", "chennai"),
+      await createOrganisation(),
+    ]
+    const unlock = (person: Person, at: object = place.at) =>
+      person.browser.send(UNLOCK, { at, id: first.id })
+    expect((await unlock(viewer)).error?.code).toBe("NOT_ALLOWED")
+    expect((await unlock(outsider.owner, outsider.at)).error?.code).toBe("NOT_FOUND")
+    expect((await unlock(writer)).error).toBeUndefined()
+    expect((await unlock(writer)).error?.code).toBe("CONFLICT")
+
+    const rounds = await roundsFor(writer, place, id)
+    expect(rounds.map((round) => round.status)).toEqual(["waiting", "expired"])
+    // What was decided in the first round stays in the history, and does not count again.
+    expect(rounds[1].steps[0].people).toEqual([
+      { decision: "approved", comment: "Checked" },
+    ])
+    expect(rounds[0].steps.map((entry) => entry.state)).toEqual(["current", "later"])
+    for (const person of [manager, second])
+      await decide(person, place, (await waitingFor(person, place))[0].id)
+    expect((await journalOf(place, id)).status).toBe("posted")
+  })
+
+  it("needs a remark also for approving", async () => {
+    const { place, manager, send } = await createTeam()
+    await addRule(place, [step([{ type: "right" }])])
+    await send()
+    const [request] = await waitingFor(manager, place)
+    const reply = await decide(manager, place, request.id, true, "  ")
+    expect(reply.error).toMatchObject({ code: "INVALID", field: "comment" })
+  })
+})
+
+describe("a flow for each department", () => {
+  it("is used for who works there, and shown before anything is sent", async () => {
+    const { place, writer, send } = await createTeam()
+    let department = ""
+    await superuser(async (client) => {
+      const org = "(select id from organisations where slug = $1)"
+      const { rows } = await client.query(
+        `insert into departments (org_id, name) values (${org}, 'Stores') returning id`,
+        [place.slug]
+      )
+      const employee = await client.query(
+        `insert into employees (org_id, branch_id, code, name, email, joined_on, user_id)
+         values (${org}, $4, 'E1', 'Wasim Writer', $2, '2026-01-01', $3) returning id`,
+        [place.slug, writer.email, writer.id, place.branchId("chennai")]
+      )
+      await client.query(
+        `insert into employee_postings (org_id, employee_id, starts_on, branch_id, department_id, job_title)
+         values (${org}, $2, '2026-01-01', $3, $4, 'Clerk')`,
+        [place.slug, employee.rows[0].id, place.branchId("chennai"), rows[0].id]
+      )
+      department = rows[0].id
+    })
+    await addRule(place, [step([{ type: "right" }])], {
+      name: "Stores",
+      conditions: [{ fact: "department", departmentId: department }],
+    })
+    const PREVIEW = `query($at: PlaceInput!, $branchId: ID) { approvalPreview(at: $at, kind: "journal", branchId: $branchId, amount: 5000) { label state } }`
+    const preview = (person: Person) =>
+      person.browser.do(PREVIEW, { at: place.at, branchId: place.branchId("chennai") })
+    expect(await preview(writer)).toEqual([
+      { label: "Anyone who approves here", state: "later" },
+    ])
+    expect(await preview(place.owner)).toEqual([])
+    expect((await send()).status).toBe("approval")
   })
 })
 

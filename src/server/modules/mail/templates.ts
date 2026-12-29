@@ -115,6 +115,8 @@ function wordsOf(message: EmailMessage, accountExists: boolean, appUrl: string):
         rejected: `${message.by} rejected your request. You can change it and send it again.`,
         expired:
           "Nobody decided your request in time, so it was sent back to you. You can send it again.",
+        locked:
+          "Nobody decided your request in time, so this level is closed. Unlock it to start again from the first level.",
       }[message.result]
       return words(`${message.what} ${message.result}: ${message.title}`, [
         end,

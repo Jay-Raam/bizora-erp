@@ -7,6 +7,7 @@ export type Facts = {
   amount: Paise | null
   branchId: string | null
   requesterRoleIds: string[]
+  departmentId?: string | null
 }
 
 export function fits(conditions: ApprovalCondition[], facts: Facts): boolean {
@@ -21,6 +22,8 @@ export function fits(conditions: ApprovalCondition[], facts: Facts): boolean {
         return facts.branchId === condition.branchId
       case "requesterRole":
         return facts.requesterRoleIds.includes(condition.roleId)
+      case "department":
+        return facts.departmentId === condition.departmentId
     }
   })
 }
@@ -42,14 +45,29 @@ export function isStepDone(needs: ApprovalStep["needs"], tasks: TaskState[]): bo
   )
 }
 
-const HOUR = 60 * 60_000
+const MINUTE = 60_000
 
 /** The reminder goes out when a quarter of the time is left. */
 export function deadlines(step: ApprovalStep, start: Date) {
   if (!step.timeLimit) return { dueAt: null, remindAt: null }
-  const length = step.timeLimit.hours * HOUR
+  const length = step.timeLimit.minutes * MINUTE
   return {
     dueAt: new Date(start.getTime() + length),
     remindAt: new Date(start.getTime() + length * 0.75),
   }
 }
+
+type Timed = {
+  steps: ApprovalStep[]
+  currentStep: number
+  dueAt: Date | null
+  lockedAt: Date | null
+}
+
+/** True from the very moment the time is over, also before the background job comes by. */
+export const isLocked = (
+  { steps, currentStep, dueAt, lockedAt }: Timed,
+  now = new Date()
+): boolean =>
+  lockedAt !== null ||
+  (dueAt !== null && dueAt <= now && steps[currentStep].timeLimit?.then.action === "lock")

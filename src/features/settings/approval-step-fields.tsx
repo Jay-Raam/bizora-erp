@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 import { Controller, useFormContext, useFormState } from "react-hook-form"
 import { Button } from "@/components/ui/button"
@@ -62,10 +63,10 @@ export function StepFields({
         <div
           className="flex flex-col gap-4 rounded-xl bg-muted p-4"
           role="group"
-          aria-label={`Step ${index + 1}`}
+          aria-label={`Level ${index + 1}`}
         >
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-semibold">Step {index + 1}</h4>
+            <h4 className="text-sm font-semibold">Level {index + 1}</h4>
             {onRemove && (
               <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
                 Remove
@@ -73,10 +74,25 @@ export function StepFields({
             )}
           </div>
           <Approvers step={field.value} onChange={field.onChange} />
+          <Field>
+            <FieldLabel htmlFor={`note-${index}`} className="font-normal">
+              What to check
+            </FieldLabel>
+            <Input
+              id={`note-${index}`}
+              maxLength={300}
+              className="bg-background"
+              placeholder="Compare the rate with the order"
+              value={field.value.note ?? ""}
+              onChange={(event) =>
+                field.onChange({ ...field.value, note: event.target.value })
+              }
+            />
+          </Field>
           <TimeLimit step={field.value} index={index} onChange={field.onChange} />
           {errors && (
             <FieldError>
-              {errors.timeLimit?.hours?.message ?? "Fill in this step, or remove it."}
+              {errors.timeLimit?.minutes?.message ?? "Fill in this level, or remove it."}
             </FieldError>
           )}
         </div>
@@ -151,8 +167,8 @@ function Approvers({ step, onChange }: StepProps) {
 }
 
 const DEFAULT_LIMIT = {
-  hours: 24,
-  then: { action: "escalate" as const, to: { type: "owner" as const } },
+  minutes: 24 * 60,
+  then: { action: "lock" as const },
 }
 
 function TimeLimit({ step, index, onChange }: StepProps & { index: number }) {
@@ -172,29 +188,20 @@ function TimeLimit({ step, index, onChange }: StepProps & { index: number }) {
       </Field>
       {limit && (
         <>
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor={`hours-${index}`} className="font-normal">
-              Hours to decide
-            </FieldLabel>
-            <Input
-              id={`hours-${index}`}
-              type="number"
-              min={1}
-              max={720}
-              className="w-24 flex-none bg-background"
-              value={Number.isNaN(limit.hours) ? "" : limit.hours}
-              onChange={(event) =>
-                onChange({
-                  ...step,
-                  timeLimit: { ...limit, hours: event.target.valueAsNumber },
-                })
-              }
-            />
-          </Field>
+          <TimeBoxes
+            index={index}
+            minutes={limit.minutes}
+            onChange={(minutes) =>
+              onChange({ ...step, timeLimit: { ...limit, minutes } })
+            }
+          />
           <Choice
             label="When time runs out"
-            value={limit.then.action === "expire" ? "expire" : toKey(limit.then.to)}
+            value={
+              limit.then.action === "escalate" ? toKey(limit.then.to) : limit.then.action
+            }
             options={[
+              { value: "lock", label: "Then close it until it is unlocked" },
               { value: "expire", label: "Then send it back" },
               ...options.map((option) => ({
                 ...option,
@@ -207,8 +214,8 @@ function TimeLimit({ step, index, onChange }: StepProps & { index: number }) {
                 timeLimit: {
                   ...limit,
                   then:
-                    key === "expire"
-                      ? { action: "expire" }
+                    key === "expire" || key === "lock"
+                      ? { action: key }
                       : { action: "escalate", to: fromKey(key) },
                 },
               })
@@ -216,6 +223,61 @@ function TimeLimit({ step, index, onChange }: StepProps & { index: number }) {
           />
         </>
       )}
+    </div>
+  )
+}
+
+const PARTS = [
+  { label: "Days", minutes: 24 * 60 },
+  { label: "Hours", minutes: 60 },
+  { label: "Minutes", minutes: 1 },
+]
+
+/** Keeps each box as it was typed, and hands on the whole time in minutes. */
+function TimeBoxes({
+  index,
+  minutes,
+  onChange,
+}: {
+  index: number
+  minutes: number
+  onChange: (minutes: number) => void
+}) {
+  const [boxes, setBoxes] = useState(() => {
+    let rest = minutes
+    return PARTS.map((part) => {
+      const count = Math.floor(rest / part.minutes)
+      rest -= count * part.minutes
+      return count === 0 ? "" : String(count)
+    })
+  })
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {PARTS.map((part, position) => (
+        <Field key={part.label} className="gap-1.5">
+          <FieldLabel htmlFor={`${part.label}-${index}`} className="font-normal">
+            {part.label}
+          </FieldLabel>
+          <Input
+            id={`${part.label}-${index}`}
+            type="number"
+            min={0}
+            inputMode="numeric"
+            className="bg-background"
+            value={boxes[position]}
+            onChange={(event) => {
+              const next = boxes.with(position, event.target.value)
+              setBoxes(next)
+              onChange(
+                next.reduce(
+                  (sum, box, place) => sum + (Number(box) || 0) * PARTS[place].minutes,
+                  0
+                )
+              )
+            }}
+          />
+        </Field>
+      ))}
     </div>
   )
 }

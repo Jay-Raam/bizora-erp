@@ -1,6 +1,10 @@
 import "server-only"
 import { z } from "zod"
-import { approvalRuleSchema, standInSchema } from "@/shared/approvals/approval.schema"
+import {
+  ALL_APPROVAL_KINDS,
+  approvalRuleSchema,
+  standInSchema,
+} from "@/shared/approvals/approval.schema"
 import {
   APPROVAL_STATUSES,
   type approvalRules,
@@ -13,11 +17,15 @@ import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
 import * as lists from "./approval-list.service"
 import * as rules from "./approval-rules.service"
-import { decideApproval } from "./approvals.service"
+import { decideApproval, previewRule, unlockApproval } from "./approvals.service"
 import * as standIns from "./stand-ins.service"
 
 const ApprovalStatusEnum = builder.enumType("ApprovalStatus", {
   values: APPROVAL_STATUSES,
+})
+
+const ApprovalViewEnum = builder.enumType("ApprovalView", {
+  values: lists.APPROVAL_VIEWS,
 })
 
 type RowShape = {
@@ -27,6 +35,7 @@ type RowShape = {
   amount: number | null
   status: ApprovalStatus
   dueAt: Date | null
+  locked: boolean
   requestedAt: Date
   requestedBy: string
   branch: string | null
@@ -40,6 +49,7 @@ const ApprovalRow = builder.objectRef<RowShape>("ApprovalRow").implement({
     amount: t.expose("amount", { type: "Paise", nullable: true }),
     status: t.expose("status", { type: ApprovalStatusEnum }),
     dueAt: t.expose("dueAt", { type: "DateTime", nullable: true }),
+    locked: t.exposeBoolean("locked"),
     requestedAt: t.expose("requestedAt", { type: "DateTime" }),
     requestedBy: t.exposeString("requestedBy"),
     branch: t.exposeString("branch", {
@@ -73,6 +83,8 @@ const ApprovalStepType = builder.objectRef<StepShape>("ApprovalStep").implement(
   fields: (t) => ({
     label: t.exposeString("label"),
     state: t.exposeString("state"),
+    note: t.exposeString("note"),
+    minutes: t.exposeInt("minutes", { nullable: true }),
     people: t.expose("people", { type: [ApprovalPerson] }),
   }),
 })
@@ -94,6 +106,7 @@ const Approval = builder.objectRef<ApprovalShape>("Approval").implement({
     amount: t.expose("amount", { type: "Paise", nullable: true }),
     status: t.expose("status", { type: ApprovalStatusEnum }),
     dueAt: t.expose("dueAt", { type: "DateTime", nullable: true }),
+    locked: t.exposeBoolean("locked"),
     requestedAt: t.expose("requestedAt", { type: "DateTime" }),
     requestedBy: t.exposeString("requestedBy"),
     branch: t.exposeString("branch", { nullable: true }),
@@ -104,11 +117,32 @@ const Approval = builder.objectRef<ApprovalShape>("Approval").implement({
     }),
     waitsForMe: t.exposeBoolean("waitsForMe"),
     isMine: t.exposeBoolean("isMine"),
+    mayUnlock: t.exposeBoolean("mayUnlock"),
     details: t.expose("details", { type: [ApprovalDetail] }),
     attachment: t.string({
       nullable: true,
       resolve: (approval) => approval.attachment ?? null,
     }),
+    steps: t.expose("steps", { type: [ApprovalStepType] }),
+  }),
+})
+
+type RoundShape = Awaited<ReturnType<typeof lists.listRecordApprovals>>[number]
+const ApprovalRound = builder.objectRef<RoundShape>("ApprovalRound").implement({
+  description:
+    "One round of asking for a record. Unlocking or sending again starts another.",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    status: t.expose("status", { type: ApprovalStatusEnum }),
+    dueAt: t.expose("dueAt", { type: "DateTime", nullable: true }),
+    locked: t.exposeBoolean("locked"),
+    requestedAt: t.expose("requestedAt", { type: "DateTime" }),
+    requestedBy: t.exposeString("requestedBy"),
+    finishedAt: t.expose("finishedAt", { type: "DateTime", nullable: true }),
+    ruleName: t.exposeString("ruleName"),
+    waitsForMe: t.exposeBoolean("waitsForMe"),
+    isMine: t.exposeBoolean("isMine"),
+    mayUnlock: t.exposeBoolean("mayUnlock"),
     steps: t.expose("steps", { type: [ApprovalStepType] }),
   }),
 })
@@ -151,6 +185,8 @@ const Colleague = builder.objectRef<{ id: string; name: string }>("Colleague").i
   fields: (t) => ({ id: t.exposeID("id"), name: t.exposeString("name") }),
 })
 
+const kindSchema = z.enum(ALL_APPROVAL_KINDS)
+
 builder.queryFields((t) => ({
   approvalsWaitingForMe: t.field({
     type: [ApprovalRow],
@@ -167,6 +203,7 @@ builder.queryFields((t) => ({
       after: t.arg.string(),
       search: t.arg.string(),
       sort: t.arg({ type: ApprovalSort }),
+      view: t.arg({ type: ApprovalViewEnum }),
     },
     resolve: (_, args, context) => lists.listApprovals(inside(context), args),
   }),
@@ -179,6 +216,50 @@ builder.queryFields((t) => ({
     },
     resolve: (_, { id }, context) =>
       lists.getApproval(inside(context), check(z.uuid(), id)),
+  }),
+  recordApprovals: t.field({
+    type: [ApprovalRound],
+    description: "Every round of one record that the person may see, the newest first.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      kind: t.arg.string({ required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: (_, { kind, id }, context) =>
+      lists.listRecordApprovals(
+        inside(context),
+        check(kindSchema, kind),
+        check(z.uuid(), id)
+      ),
+  }),
+  approvalPreview: t.field({
+    type: [ApprovalStepType],
+    description:
+      "The levels a request would go through. Empty when it needs no approval.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      kind: t.arg.string({ required: true }),
+      branchId: t.arg.id(),
+      amount: t.arg({ type: "Paise" }),
+    },
+    resolve: async (_, { kind, branchId, amount }, context) => {
+      const workspace = inside(context)
+      const rule = await previewRule(workspace, {
+        kind: check(kindSchema, kind),
+        branchId: branchId ? check(z.uuid(), branchId) : null,
+        amount: amount ?? null,
+      })
+      return rule ? lists.describeLevels(workspace, rule.steps) : []
+    },
+  }),
+  approvalDepartments: t.field({
+    type: [Colleague],
+    description: "Departments to choose from in a rule.",
+    extensions: allow("approvalRule.view"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => rules.listDepartments(inside(context)),
   }),
   approvalRules: t.field({
     type: [ApprovalRule],
@@ -214,14 +295,30 @@ builder.mutationFields((t) => ({
     },
     resolve: async (_, { id, approve, comment }, context) => {
       const text = check(commentSchema, comment)
-      if (!approve && text === "")
-        throw new AppError("INVALID", "Say why, so the person can fix it.", "comment")
+      if (text === "")
+        throw new AppError(
+          "INVALID",
+          approve ? "Add a remark." : "Say why, so the person can fix it.",
+          "comment"
+        )
       await decideApproval(
         inside(context),
         check(z.uuid(), id),
         approve ? "approved" : "rejected",
         text
       )
+      return true
+    },
+  }),
+  unlockApproval: t.boolean({
+    description: "After the time ran out. Starts again from the first level.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, { id }, context) => {
+      await unlockApproval(inside(context), check(z.uuid(), id))
       return true
     },
   }),

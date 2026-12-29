@@ -2,27 +2,53 @@ import { z } from "zod"
 
 /** What a rule can cover. Each kind says which facts its conditions can use. */
 export const APPROVAL_KINDS = {
-  journal: { label: "Journal", facts: ["amount", "branch", "requesterRole"] },
-  invoice: { label: "Invoice", facts: ["amount", "branch", "requesterRole"] },
-  creditNote: { label: "Credit note", facts: ["amount", "branch", "requesterRole"] },
+  journal: {
+    label: "Journal",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  invoice: {
+    label: "Invoice",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  creditNote: {
+    label: "Credit note",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
   purchaseOrder: {
     label: "Purchase order",
-    facts: ["amount", "branch", "requesterRole"],
+    facts: ["amount", "branch", "requesterRole", "department"],
   },
-  bill: { label: "Bill", facts: ["amount", "branch", "requesterRole"] },
-  debitNote: { label: "Debit note", facts: ["amount", "branch", "requesterRole"] },
-  payment: { label: "Payment to a vendor", facts: ["amount", "branch", "requesterRole"] },
-  adjustment: { label: "Stock correction", facts: ["amount", "branch", "requesterRole"] },
-  expense: { label: "Expense", facts: ["amount", "branch", "requesterRole"] },
-  leave: { label: "Leave", facts: ["branch", "requesterRole"] },
-  attendance: { label: "Attendance correction", facts: ["branch", "requesterRole"] },
-  salary: { label: "Salary", facts: ["amount", "branch", "requesterRole"] },
-  payroll: { label: "Payroll", facts: ["amount", "requesterRole"] },
-  reopening: { label: "Opening closed books", facts: ["requesterRole"] },
+  bill: { label: "Bill", facts: ["amount", "branch", "requesterRole", "department"] },
+  debitNote: {
+    label: "Debit note",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  payment: {
+    label: "Payment to a vendor",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  adjustment: {
+    label: "Stock correction",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  expense: {
+    label: "Expense",
+    facts: ["amount", "branch", "requesterRole", "department"],
+  },
+  leave: { label: "Leave", facts: ["branch", "requesterRole", "department"] },
+  attendance: {
+    label: "Attendance correction",
+    facts: ["branch", "requesterRole", "department"],
+  },
+  salary: { label: "Salary", facts: ["amount", "branch", "requesterRole", "department"] },
+  payroll: { label: "Payroll", facts: ["amount", "requesterRole", "department"] },
+  reopening: { label: "Opening closed books", facts: ["requesterRole", "department"] },
 } as const satisfies Record<string, { label: string; facts: readonly Fact[] }>
 
-export type Fact = "amount" | "branch" | "requesterRole"
+export type Fact = "amount" | "branch" | "requesterRole" | "department"
 export type ApprovalKind = keyof typeof APPROVAL_KINDS
+export const isApprovalKind = (kind: string): kind is ApprovalKind =>
+  Object.hasOwn(APPROVAL_KINDS, kind)
 export const ALL_APPROVAL_KINDS = Object.keys(APPROVAL_KINDS) as ApprovalKind[]
 
 /** One line of "when" in a rule. Every line must be true for the rule to fit. */
@@ -39,6 +65,11 @@ const conditionSchema = z.discriminatedUnion("fact", [
   }),
   z.object({ fact: z.literal("branch"), branchId: z.uuid("Choose a branch.") }),
   z.object({ fact: z.literal("requesterRole"), roleId: z.uuid("Choose a role.") }),
+  /** The department of who asks, from their employee record. */
+  z.object({
+    fact: z.literal("department"),
+    departmentId: z.uuid("Choose a department."),
+  }),
 ])
 export type ApprovalCondition = z.infer<typeof conditionSchema>
 
@@ -57,16 +88,20 @@ const stepSchema = z.object({
   approvers: z.array(approverSchema).min(1, "Choose who approves.").max(10),
   /** One of them is enough, or every one of them has to agree. */
   needs: z.enum(["one", "all"]),
+  /** What the approver should look at. */
+  note: z.string().trim().max(300, "Use 300 characters at most.").optional(),
   timeLimit: z
     .object({
-      hours: z
-        .number("Enter the hours.")
-        .int("Use whole hours.")
-        .min(1, "At least 1 hour.")
-        .max(720, "720 hours at most."),
+      minutes: z
+        .number("Enter the time.")
+        .int("Use whole minutes.")
+        .min(3, "At least 3 minutes.")
+        .max(30 * 24 * 60, "30 days at most."),
       /** Time running out never approves anything. */
       then: z.discriminatedUnion("action", [
         z.object({ action: z.literal("expire") }),
+        /** Closed until somebody unlocks it, which starts again from the first level. */
+        z.object({ action: z.literal("lock") }),
         z.object({ action: z.literal("escalate"), to: approverSchema }),
       ]),
     })

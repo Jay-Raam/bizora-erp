@@ -8,6 +8,8 @@ import { toast } from "sonner"
 import { ConfirmButton } from "@/components/common/confirm-button"
 import { SubmitButton } from "@/components/common/submit-button"
 import { Button } from "@/components/ui/button"
+import { ApprovalAhead, useApprovalPreview } from "@/features/approvals/record-approval"
+import { isApprovalKind } from "@/shared/approvals/approval.schema"
 import { EinvoiceButton } from "@/features/einvoice/einvoice-button"
 import { ExportDialog } from "@/features/papers/export-dialog"
 import { Repeat } from "@/features/recurring/repeat"
@@ -135,6 +137,16 @@ function DraftActions({
   const { label, path } = DOCUMENT_KINDS[document.kind]
   const name = label.toLowerCase()
   const refresh = useRefresh()
+  const kind = document.kind
+  // Quotes and orders of customers never need approval.
+  const levels = useApprovalPreview(
+    {
+      kind: isApprovalKind(kind) ? kind : "bill",
+      branchId: document.branchId,
+      amount: document.total,
+    },
+    isApprovalKind(kind) && may("add")
+  )
   const discard = useChange(DiscardDocumentDocument, `${label} discarded`)
   const send = useMutation({
     mutationFn: () => callApi(SubmitDocumentDocument, { at, id: document.id }),
@@ -155,7 +167,7 @@ function DraftActions({
           pending={send.isPending}
           onClick={() => send.mutate()}
         >
-          Issue {name}
+          {levels.length > 0 ? "Send for approval" : `Issue ${name}`}
         </SubmitButton>
       )}
       {may("edit") && (
@@ -172,6 +184,11 @@ function DraftActions({
           confirmLabel={`Discard ${name}`}
           onConfirm={() => discard.mutate({ at, id: document.id })}
         />
+      )}
+      {may("add") && (
+        <div className="mt-6 w-full empty:hidden">
+          <ApprovalAhead levels={levels} />
+        </div>
       )}
     </>
   )

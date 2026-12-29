@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RecordHistory } from "@/features/history/record-history"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AccountChoicesDocument,
@@ -94,6 +95,7 @@ export function ExpenseSheet({ id, onClose }: { id: string; onClose: () => void 
                   <p className="text-sm text-muted-foreground">None attached.</p>
                 )}
               </section>
+              <RecordApproval kind="expense" id={id} />
               <RecordHistory entityType="expense" entityId={id} />
             </>
           )}

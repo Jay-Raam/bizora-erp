@@ -33,7 +33,7 @@ export type EmailMessage =
   | ({
       kind: "approval-result"
       to: string
-      result: "approved" | "rejected" | "expired"
+      result: "approved" | "rejected" | "expired" | "locked"
       by: string
       comment: string
     } & ApprovalFacts)

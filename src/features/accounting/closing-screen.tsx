@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   CloseBooksDocument,
@@ -111,6 +112,9 @@ function Earlier({ closings }: { closings: ClosingQuery["closings"] }) {
                 {closing.createdBy}, {formatMoment(closing.createdAt)}
                 {closing.reason && `. ${closing.reason}`}
               </ItemDescription>
+              {closing.status === "approval" && (
+                <RecordApproval kind="reopening" id={closing.id} />
+              )}
             </ItemContent>
           </Item>
         ))}

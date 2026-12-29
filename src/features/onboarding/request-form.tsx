@@ -13,6 +13,7 @@ import { showFormError } from "@/lib/form-errors"
 import { openFresh } from "@/lib/open-fresh"
 import {
   companyFormSchema,
+  type CompanyFormInput,
   EMPTY_COMPANY,
   REVIEW_NOTE,
 } from "@/shared/onboarding/company.schema"
@@ -20,11 +21,14 @@ import { CompanyFields } from "./company-fields"
 
 const formSchema = z.object({ company: companyFormSchema })
 
-/** For somebody who already has an account and no organisation of their own. */
-export function RequestForm() {
+/**
+ * For somebody who already has an account and no organisation of their own. A request that was
+ * rejected comes back filled in, to be corrected.
+ */
+export function RequestForm({ earlier }: { earlier: CompanyFormInput | null }) {
   const form = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: { company: EMPTY_COMPANY },
+    defaultValues: { company: earlier ?? EMPTY_COMPANY },
   })
   const { errors, isSubmitting } = form.formState
   const submit = form.handleSubmit(async (values) => {

@@ -74,7 +74,7 @@ describe("an employee's claim", () => {
       at: shop.at,
       id: request.id,
       approve,
-      comment: approve ? "" : "No bill",
+      comment: approve ? "Checked" : "No bill",
     })
   }
   const stateOf = async (id: string) =>
@@ -203,7 +203,7 @@ describe("the bill of a claim", () => {
       at: shop.at,
       id: request.id,
       approve: true,
-      comment: "",
+      comment: "Checked",
     })
     const late = await (await attach(clerk, id, PDF)).json()
     expect(late.errors[0].extensions.code).toBe("CONFLICT")

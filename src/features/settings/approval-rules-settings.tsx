@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowUpIcon, PlusIcon } from "lucide-react"
+import { ArrowRightIcon, ArrowUpIcon, CheckIcon, PlusIcon } from "lucide-react"
 import { DividedList } from "@/components/common/divided-list"
 import { LoadError } from "@/components/common/load-error"
 import { NoAccess } from "@/components/common/no-access"
@@ -29,7 +29,9 @@ import {
   APPROVAL_KINDS,
   type ApprovalKind,
   type ApprovalRuleValues,
+  type ApprovalStep,
 } from "@/shared/approvals/approval.schema"
+import { describeMinutes } from "@/shared/approvals/time"
 import { ApprovalRuleSheet } from "./approval-rule-sheet"
 import { useRuleText } from "./use-rule-text"
 
@@ -89,7 +91,7 @@ function RuleList({
   const { settings, canEverywhere } = useWorkspace()
   const { at } = settings
   const mayEdit = canEverywhere("approvalRule.edit")
-  const { describeWhen, describeSteps } = useRuleText()
+  const { describeWhen, describeWho } = useRuleText()
   const moveUp = useChange(MoveApprovalRuleUpDocument, "Order saved")
   return (
     <section>
@@ -112,15 +114,16 @@ function RuleList({
       ) : (
         <DividedList>
           {rules.map((rule, index) => (
-            <Item key={rule.id} className="px-1 py-3">
+            <Item key={rule.id} className="items-start px-1 py-3">
               <ItemContent className="min-w-0">
                 <ItemTitle>
                   {index + 1}. {rule.name}
                   {!rule.active && <Badge variant="outline">Off</Badge>}
                 </ItemTitle>
                 <ItemDescription className="line-clamp-none">
-                  {describeWhen(rule.conditions)}: {describeSteps(rule.steps)}
+                  {describeWhen(rule.conditions)}
                 </ItemDescription>
+                <LevelRow steps={rule.steps} describeWho={describeWho} />
               </ItemContent>
               {mayEdit && (
                 <ItemActions>
@@ -143,5 +146,39 @@ function RuleList({
         </DividedList>
       )}
     </section>
+  )
+}
+
+/** The levels one after the other, ending in "Approved". */
+function LevelRow({
+  steps,
+  describeWho,
+}: {
+  steps: ApprovalStep[]
+  describeWho: (step: ApprovalStep) => string
+}) {
+  return (
+    <ol className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      {steps.map((step, index) => (
+        <li key={index} className="flex items-center gap-2">
+          <div className="rounded-lg border px-3 py-2">
+            <span className="block text-muted-foreground">
+              Level {index + 1}
+              {step.timeLimit && `, ${describeMinutes(step.timeLimit.minutes)}`}
+            </span>
+            <span className="block font-medium first-letter:uppercase">
+              {describeWho(step)}
+            </span>
+            {step.note && (
+              <span className="block max-w-60 text-muted-foreground">{step.note}</span>
+            )}
+          </div>
+          <ArrowRightIcon className="size-4 text-muted-foreground" aria-hidden />
+        </li>
+      ))}
+      <li className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-2 font-medium text-primary">
+        <CheckIcon className="size-4" aria-hidden /> Approved
+      </li>
+    </ol>
   )
 }

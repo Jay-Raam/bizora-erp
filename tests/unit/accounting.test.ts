@@ -144,7 +144,7 @@ describe("approval rules", () => {
     const step = {
       approvers: [{ type: "owner" as const }],
       needs: "one" as const,
-      timeLimit: { hours: 8, then: { action: "expire" as const } },
+      timeLimit: { minutes: 8 * 60, then: { action: "expire" as const } },
     }
     const { dueAt, remindAt } = deadlines(step, new Date("2026-12-01T00:00:00Z"))
     expect(dueAt?.toISOString()).toBe("2026-12-01T08:00:00.000Z")

@@ -13,6 +13,8 @@ import {
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useWorkspace } from "@/features/workspace/workspace-context"
+import { ApprovalDepartmentsDocument } from "@/graphql/generated/graphql"
+import { useApi } from "@/lib/use-api"
 import {
   APPROVAL_KINDS,
   type ApprovalCondition,
@@ -28,11 +30,13 @@ const FACT_LABELS: Record<Fact, string> = {
   amount: "The amount is",
   branch: "The branch is",
   requesterRole: "It is asked by",
+  department: "Who asks works in",
 }
 const NEW: Record<Fact, ApprovalCondition> = {
   amount: { fact: "amount", is: "above", paise: 0 },
   branch: { fact: "branch", branchId: "" },
   requesterRole: { fact: "requesterRole", roleId: "" },
+  department: { fact: "department", departmentId: "" },
 }
 
 /** The "when" lines of a rule. All of them have to be true. */
@@ -100,7 +104,10 @@ function ConditionValue({
   condition: ApprovalCondition
   onChange: (condition: ApprovalCondition) => void
 }) {
-  const { branches } = useWorkspace()
+  const { branches, settings } = useWorkspace()
+  const departments =
+    useApi(ApprovalDepartmentsDocument, { at: settings.at }).data?.approvalDepartments ??
+    []
   const roles = useRoles().data ?? []
   switch (condition.fact) {
     case "amount":
@@ -138,6 +145,15 @@ function ConditionValue({
           value={condition.roleId}
           options={roles.map((role) => ({ value: role.id, label: role.name }))}
           onChange={(roleId) => onChange({ ...condition, roleId })}
+        />
+      )
+    case "department":
+      return (
+        <Choice
+          label="Department"
+          value={condition.departmentId}
+          options={departments.map(({ id, name }) => ({ value: id, label: name }))}
+          onChange={(departmentId) => onChange({ ...condition, departmentId })}
         />
       )
   }

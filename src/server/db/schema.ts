@@ -834,6 +834,8 @@ export const approvalRequests = pgTable(
     /** When the current step runs out of time. Empty when it has no limit, or no longer. */
     dueAt: moment("due_at"),
     remindAt: moment("remind_at"),
+    /** The time ran out and the rule says to wait. Only unlocking goes on from here. */
+    lockedAt: moment("locked_at"),
     finishedAt: moment("finished_at"),
   },
   (table) => [

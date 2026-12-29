@@ -428,9 +428,13 @@ describe("finishing", () => {
     expect((await submit(first)).data?.submitPayRun).toBe("approval")
     const id = await waitingRequest("payroll")
     expect(
-      (await send(second, DECIDE, { id, approve: true, comment: "" })).error?.code
+      (await send(second, DECIDE, { id, approve: true, comment: "Checked" })).error?.code
     ).toBe("NOT_ALLOWED")
-    const decided = await send(place.owner, DECIDE, { id, approve: true, comment: "" })
+    const decided = await send(place.owner, DECIDE, {
+      id,
+      approve: true,
+      comment: "Checked",
+    })
     expect(decided.error).toBeUndefined()
 
     const found = await run<Record<string, number>>(RUN, { id: first }, second)
@@ -596,7 +600,7 @@ describe("the following months", () => {
     const reply = await send(place.owner, DECIDE, {
       id: await waitingRequest("payroll"),
       approve: true,
-      comment: "",
+      comment: "Checked",
     })
     expect(reply.error).toBeUndefined()
   }
@@ -639,7 +643,11 @@ describe("the following months", () => {
     expect(loans).toMatchObject([{ left: rupees(1_000) }])
     await run(RECEIVE, { id: loans[0].id, date: TODAY, accountId: bank }, third)
     const id = await waitingRequest("payroll")
-    const refused = await send(place.owner, DECIDE, { id, approve: true, comment: "" })
+    const refused = await send(place.owner, DECIDE, {
+      id,
+      approve: true,
+      comment: "Checked",
+    })
     expect(refused.error?.message).toContain("A loan was paid back")
     expect(await balance("staff_loans")).toBe(0)
     await run(WITHDRAW, { id: last }, third)

@@ -1,5 +1,8 @@
 import { useWorkspace } from "@/features/workspace/workspace-context"
-import { ColleaguesDocument } from "@/graphql/generated/graphql"
+import {
+  ApprovalDepartmentsDocument,
+  ColleaguesDocument,
+} from "@/graphql/generated/graphql"
 import { useApi } from "@/lib/use-api"
 import type {
   ApprovalCondition,
@@ -14,6 +17,9 @@ export function useRuleText() {
   const { settings, branches } = useWorkspace()
   const roles = useRoles().data ?? []
   const people = useApi(ColleaguesDocument, { at: settings.at }).data?.colleagues ?? []
+  const departments =
+    useApi(ApprovalDepartmentsDocument, { at: settings.at }).data?.approvalDepartments ??
+    []
   const nameIn = (list: { id: string; name: string }[], id: string) =>
     list.find((entry) => entry.id === id)?.name ?? "you or someone who left"
 
@@ -31,6 +37,8 @@ export function useRuleText() {
       return `${condition.is === "above" ? "above" : "up to"} ${formatMoney(condition.paise)}`
     }
     if (condition.fact === "branch") return `in ${nameIn(branches, condition.branchId)}`
+    if (condition.fact === "department")
+      return `from ${nameIn(departments, condition.departmentId)}`
     return `asked by ${nameIn(roles, condition.roleId)}`
   }
 
@@ -39,14 +47,7 @@ export function useRuleText() {
       conditions.length === 0
         ? "Always"
         : `When ${conditions.map(describeCondition).join(" and ")}`,
-    describeSteps: (steps: ApprovalStep[]) =>
-      steps
-        .map((step) => {
-          const who = step.approvers
-            .map(describeApprover)
-            .join(step.needs === "all" ? " and " : " or ")
-          return step.timeLimit ? `${who} within ${step.timeLimit.hours} h` : who
-        })
-        .join(", then "),
+    describeWho: (step: ApprovalStep) =>
+      step.approvers.map(describeApprover).join(step.needs === "all" ? " and " : " or "),
   }
 }

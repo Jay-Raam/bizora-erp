@@ -19,7 +19,7 @@ import { AppError, notFound } from "../../errors"
 import type { Workspace } from "../access/workspace"
 import { recordHistory } from "../history/record"
 import { queueCompanyEmails } from "../mail/company-email"
-import { deadlines, fits, isStepDone } from "./approvals.rules"
+import { deadlines, fits, isLocked, isStepDone } from "./approvals.rules"
 import {
   decidesFor,
   findApprovers,
@@ -109,7 +109,21 @@ export async function askManager(
   ]
 }
 
-async function findRule({ tx, access }: Workspace, request: NewRequest) {
+/** What would be asked, for showing the levels before anything is sent. */
+export async function previewRule(
+  workspace: Workspace,
+  facts: Pick<NewRequest, "kind" | "amount" | "branchId">
+) {
+  const { branchId } = facts
+  if (branchId && !workspace.access.branches.some((branch) => branch.id === branchId))
+    return undefined
+  return findRule(workspace, facts)
+}
+
+async function findRule(
+  { tx, access }: Workspace,
+  request: Pick<NewRequest, "kind" | "amount" | "branchId">
+) {
   const orgId = access.organisation.id
   const rules = await tx
     .select()
@@ -131,6 +145,9 @@ async function findRule({ tx, access }: Workspace, request: NewRequest) {
     .where(
       and(eq(roleAssignments.orgId, orgId), eq(roleAssignments.userId, access.user.id))
     )
+  const { rows } = await tx.execute<{ id: string | null }>(
+    sql`select department_of_user(${access.user.id}) as id`
+  )
   const requesterRoleIds = held
     .filter((role) => role.branchId === null || role.branchId === request.branchId)
     .map((role) => role.roleId)
@@ -139,6 +156,7 @@ async function findRule({ tx, access }: Workspace, request: NewRequest) {
       amount: request.amount,
       branchId: request.branchId,
       requesterRoleIds,
+      departmentId: rows[0].id,
     })
   )
 }
@@ -248,6 +266,8 @@ export async function decideApproval(
       "You asked for this, so someone else has to decide it."
     )
   }
+  if (isLocked(request))
+    throw new AppError("CONFLICT", "The time for this is over. Unlock it first.")
   const task = await findMyTask(workspace, request)
   if (!task) throw new AppError("NOT_ALLOWED", "This is not waiting for you.")
   const subject = approvalSubject(request.kind)
@@ -332,6 +352,58 @@ async function loadTaskStates({ tx }: Workspace, request: Request) {
     )
 }
 
+/**
+ * Starts again from the first level after the time ran out. The old round is kept as it was, so
+ * the history shows who had already decided.
+ */
+export async function unlockApproval(workspace: Workspace, id: string) {
+  const request = await lockRequest(workspace, id)
+  if (request.status !== "waiting" || !isLocked(request))
+    throw new AppError("CONFLICT", "This is not locked.")
+  if (!(await mayUnlock(workspace, request)))
+    throw new AppError(
+      "NOT_ALLOWED",
+      "Only who sent it, an approver of this level or an owner can unlock it."
+    )
+  await finish(workspace, request, "expired")
+  const { orgId, branchId, kind, subjectId, subjectVersion, title, amount } = request
+  const { ruleName, steps, requestedBy } = request
+  const [again] = await workspace.tx
+    .insert(approvalRequests)
+    .values({
+      ...{ orgId, branchId, kind, subjectId, subjectVersion, title, amount },
+      ...{ ruleName, steps, requestedBy },
+    })
+    .returning()
+  await recordHistory(workspace, {
+    action: "approval.unlocked",
+    entityType: kind,
+    entityId: subjectId,
+    label: title,
+    branchId,
+  })
+  await startStep(workspace, again, 0)
+}
+
+export async function mayUnlock(
+  workspace: Workspace,
+  request: { id: string; currentStep: number; requestedBy: string }
+): Promise<boolean> {
+  const { tx, access } = workspace
+  if (access.isOwner || request.requestedBy === access.user.id) return true
+  const people = await decidesFor(workspace)
+  const asked = await tx
+    .select({ userId: approvalTasks.userId })
+    .from(approvalTasks)
+    .where(
+      and(
+        eq(approvalTasks.requestId, request.id),
+        eq(approvalTasks.step, request.currentStep)
+      )
+    )
+  return asked.some((task) => people.includes(task.userId))
+}
+
 /** Takes a waiting request back, because its record is going to change. */
 export async function withdrawRequest(
   workspace: Workspace,
@@ -392,7 +464,7 @@ async function lockRequest({ tx, access }: Workspace, id: string): Promise<Reque
  */
 export async function attendToRequest(workspace: Workspace, id: string) {
   const request = await lockRequest(workspace, id)
-  if (request.status !== "waiting") return
+  if (request.status !== "waiting" || request.lockedAt) return
   const step = request.steps[request.currentStep]
   const now = new Date()
 
@@ -400,6 +472,14 @@ export async function attendToRequest(workspace: Workspace, id: string) {
     if (step.timeLimit?.then.action === "expire") {
       await recordAutomatic(workspace, request, "approval.expired")
       return stop(workspace, request, "expired")
+    }
+    if (step.timeLimit?.then.action === "lock") {
+      await workspace.tx
+        .update(approvalRequests)
+        .set({ lockedAt: request.dueAt, dueAt: null, remindAt: null })
+        .where(eq(approvalRequests.id, request.id))
+      await recordAutomatic(workspace, request, "approval.locked")
+      return tellRequester(workspace, request, "locked", "")
     }
     if (step.timeLimit) return escalate(workspace, request, step.timeLimit.then.to)
   }
@@ -510,7 +590,7 @@ async function tellApprovers(
 async function tellRequester(
   workspace: Workspace,
   request: Request,
-  result: "approved" | "rejected" | "expired",
+  result: "approved" | "rejected" | "expired" | "locked",
   comment: string
 ) {
   const requester = await findPerson(workspace, request.requestedBy)

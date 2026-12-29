@@ -95,7 +95,7 @@ export function ApprovalRuleSheet({
         <SheetHeader>
           <SheetTitle className="text-lg">{rule ? rule.name : "New rule"}</SheetTitle>
           <SheetDescription>
-            {APPROVAL_KINDS[kind].label}. Requests already running keep their old steps.
+            {APPROVAL_KINDS[kind].label}. Requests already running keep their old levels.
           </SheetDescription>
         </SheetHeader>
         <FormProvider {...form}>
@@ -128,7 +128,7 @@ export function ApprovalRuleSheet({
               <section className="flex flex-col gap-3">
                 <h3 className="font-semibold">Who approves</h3>
                 <FieldDescription>
-                  Steps go one after the other. If nobody fits a step, it goes to the
+                  Levels go one after the other. If nobody fits a level, it goes to the
                   owner.
                 </FieldDescription>
                 {steps.fields.map((step, index) => (
@@ -147,7 +147,7 @@ export function ApprovalRuleSheet({
                     className="self-start"
                     onClick={() => steps.append(NEW_STEP)}
                   >
-                    <PlusIcon /> Add step
+                    <PlusIcon /> Add level
                   </Button>
                 )}
               </section>

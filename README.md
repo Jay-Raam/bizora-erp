@@ -48,7 +48,7 @@ All names and figures are made up.
 | Accounting         | Chart of accounts, journals, bank reconciliation, budgets, closing of periods, trial balance                                                                                                                    |
 | GST                | GSTR-1, GSTR-3B, matching of purchases, quarterly filing, a filed month is locked                                                                                                                               |
 | People and payroll | Employees and their papers, attendance, leave, salaries, pay runs, payslips, PF, ESI, professional tax, TDS, bonus, gratuity and leave pay                                                                      |
-| Approvals          | Rules by amount, branch and role, up to five steps, approval by the manager, time limits with escalation, stand-ins                                                                                             |
+| Approvals          | Rules by amount, branch, role and department, up to five levels shown on the record itself, a remark for every decision, time limits that pass on or lock, unlocking, stand-ins                                 |
 | Reports            | More than 30, from profit and loss, balance sheet and cash flow to ageing, stock and payroll registers. CSV and PDF                                                                                             |
 | Moving in and out  | Import of customers, vendors, items, opening stock and balances, a read-only API with access keys, installable on a phone                                                                                       |
 
@@ -119,13 +119,11 @@ Open <http://localhost:3000>. The first start takes about a minute, because it c
 
 | What                                  | Count | Command             |
 | ------------------------------------- | ----- | ------------------- |
-| Unit, database and security tests     | 840   | `pnpm test`         |
-| Flows in a browser, desktop and phone | 55    | `pnpm test:browser` |
+| Unit, database and security tests     | 855   | `pnpm test`         |
+| Flows in a browser, desktop and phone | 57    | `pnpm test:browser` |
 
 The database and security tests run on a real PostgreSQL and attack roles, branches and companies. GitHub also
 searches for leaked secrets and unsafe packages, and tries the whole server setup on a new Ubuntu.
-
-Not covered yet: editing an issued purchase order or bill has no tests of its own.
 
 | Other commands      | Do                                                                 |
 | ------------------- | ------------------------------------------------------------------ |

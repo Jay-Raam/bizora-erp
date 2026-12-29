@@ -1,4 +1,4 @@
-import { ClockIcon } from "lucide-react"
+import { ClockIcon, LockIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { useNow } from "@/lib/use-now"
 import { cn } from "@/lib/utils"
@@ -22,7 +22,7 @@ export function TimeLeft({ dueAt }: { dueAt: string | null | undefined }) {
     hours <= 0
       ? "Time is over"
       : hours < 1
-        ? "Under 1 h left"
+        ? `${Math.max(1, Math.floor(hours * 60))} min left`
         : hours < 48
           ? `${Math.floor(hours)} h left`
           : `${Math.floor(hours / 24)} days left`
@@ -44,7 +44,20 @@ const STATUS: Record<ApprovalStatus, { label: string; className?: string }> = {
   expired: { label: "Ran out of time", className: "bg-due/12 text-due" },
 }
 
-export function ApprovalStatusBadge({ status }: { status: ApprovalStatus }) {
+export function ApprovalStatusBadge({
+  status,
+  locked,
+}: {
+  status: ApprovalStatus
+  /** Waiting, but its time is over. */
+  locked: boolean
+}) {
+  if (locked)
+    return (
+      <Badge variant="secondary" className="bg-due/12 text-due">
+        <LockIcon /> Time over
+      </Badge>
+    )
   return (
     <Badge variant="secondary" className={STATUS[status].className}>
       {STATUS[status].label}

@@ -178,6 +178,7 @@ test("somebody joins, checks in, asks for leave, and leaves again", async ({
       manager.getByRole("button", { name: "Approve", exact: true })
     ).toBeVisible()
     await picture(manager, title.startsWith("Unpaid") ? "approve-leave" : "approve-day")
+    await manager.getByLabel("Remark").fill("Checked")
     await manager.getByRole("button", { name: "Approve", exact: true }).click()
     await expect(manager.getByText("Approved", { exact: true }).first()).toBeVisible()
   }

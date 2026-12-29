@@ -31,6 +31,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  ApprovalAhead,
+  RecordApproval,
+  useApprovalPreview,
+} from "@/features/approvals/record-approval"
 import { RecordHistory } from "@/features/history/record-history"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
@@ -91,6 +96,7 @@ export function JournalDetail({ journalId }: { journalId: string }) {
       <Links journal={journal} />
       <Lines journal={journal} />
       <Actions journal={journal} />
+      <RecordApproval kind="journal" id={journal.id} />
       <RecordHistory entityType="journal" entityId={journal.id} />
     </div>
   )
@@ -177,6 +183,14 @@ function Actions({ journal }: { journal: Journal }) {
     },
     onError: (error) => toast.error(messageOf(error)),
   })
+  const levels = useApprovalPreview(
+    {
+      kind: "journal",
+      branchId: journal.branchId,
+      amount: journal.lines.reduce((sum, line) => sum + line.debit, 0),
+    },
+    journal.status === "draft"
+  )
   const branch = branches.find((entry) => entry.id === journal.branchId)
   if (!branch) return null
   const mayAdd = settings.can("journal.add", branch.slug)
@@ -192,7 +206,7 @@ function Actions({ journal }: { journal: Journal }) {
             pending={send.isPending}
             onClick={() => send.mutate()}
           >
-            Send journal
+            {levels.length > 0 ? "Send for approval" : "Send journal"}
           </SubmitButton>
         )}
         {settings.can("journal.edit", branch.slug) && (
@@ -210,6 +224,9 @@ function Actions({ journal }: { journal: Journal }) {
             onConfirm={() => discard.mutate({ at, id: journal.id })}
           />
         )}
+        <div className="mt-6 w-full empty:hidden">
+          <ApprovalAhead levels={levels} />
+        </div>
       </div>
     )
   }

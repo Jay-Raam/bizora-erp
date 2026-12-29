@@ -1,6 +1,10 @@
 import "server-only"
-import { and, eq, inArray, or, sql } from "drizzle-orm"
-import type { ApprovalStep, Approver } from "@/shared/approvals/approval.schema"
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm"
+import type {
+  ApprovalKind,
+  ApprovalStep,
+  Approver,
+} from "@/shared/approvals/approval.schema"
 import { approvalRequests, approvalTasks, branches, roles, users } from "../../db/schema"
 import { notFound } from "../../errors"
 import {
@@ -10,16 +14,24 @@ import {
   type SortColumn,
 } from "../../graphql/pages"
 import type { Workspace } from "../access/workspace"
+import { mayUnlock } from "./approvals.service"
 import { decidesFor } from "./approvers.repository"
 import { approvalSubject } from "./subjects"
 import { nameOrLeft } from "../team/person-name"
 
 export type ApprovalSort = "asked" | "title"
+export const APPROVAL_VIEWS = ["others", "sent", "decided"] as const
+export type ApprovalView = (typeof APPROVAL_VIEWS)[number]
 
 const SORT: Record<ApprovalSort, SortColumn> = {
   asked: { column: approvalRequests.requestedAt, type: "timestamptz" },
   title: { column: approvalRequests.title, type: "text" },
 }
+
+/** The same as isLocked in approvals.rules.ts, for a whole list. */
+const locked = sql<boolean>`(${approvalRequests.status} = 'waiting' and (${approvalRequests.lockedAt} is not null
+  or coalesce(${approvalRequests.dueAt} <= now() and ${approvalRequests.steps} -> ${approvalRequests.currentStep}::int
+    -> 'timeLimit' -> 'then' ->> 'action' = 'lock', false)))`
 
 const fields = {
   id: approvalRequests.id,
@@ -28,6 +40,7 @@ const fields = {
   amount: approvalRequests.amount,
   status: approvalRequests.status,
   dueAt: approvalRequests.dueAt,
+  locked,
   requestedAt: approvalRequests.requestedAt,
   requestedBy: nameOrLeft,
   branch: branches.name,
@@ -36,7 +49,7 @@ const fields = {
 /** True when the current step waits for this person, or for someone they stand in for. */
 async function waitsForMe(workspace: Workspace) {
   const people = await decidesFor(workspace)
-  return sql<boolean>`(${approvalRequests.status} = 'waiting'
+  return sql<boolean>`(${approvalRequests.status} = 'waiting' and not ${locked}
     and ${approvalRequests.requestedBy} <> ${workspace.access.user.id}
     and exists (select 1 from ${approvalTasks} t where t.request_id = ${approvalRequests.id}
       and t.step = ${approvalRequests.currentStep} and t.decision is null and t.user_id in ${people}))`
@@ -57,20 +70,26 @@ export async function listWaitingForMe(workspace: Workspace) {
     .limit(100)
 }
 
-/** Every other request the person may see, newest first. */
+/** What the person sent or decided, or every other request they may see. Newest first. */
 export async function listApprovals(
   workspace: Workspace,
-  request: PageRequest<ApprovalSort>
+  request: PageRequest<ApprovalSort> & { view?: ApprovalView | null }
 ) {
   const { tx } = workspace
   const page = pageAfter(request, SORT, approvalRequests.id, {
     field: "asked",
     descending: true,
   })
-  const mine = await waitsForMe(workspace)
+  const me = workspace.access.user.id
+  const chosen = {
+    others: async () => sql`not ${await waitsForMe(workspace)}`,
+    sent: async () => sql`${approvalRequests.requestedBy} = ${me}`,
+    decided: async () => sql`exists (select 1 from ${approvalTasks} t
+      where t.request_id = ${approvalRequests.id} and t.decided_by = ${me})`,
+  }[request.view ?? "others"]
   const matches = and(
     inOrganisation(workspace),
-    sql`not ${mine}`,
+    await chosen(),
     request.search
       ? or(
           contains(approvalRequests.title, request.search),
@@ -114,16 +133,78 @@ export async function getApproval(workspace: Workspace, id: string) {
   return {
     ...request,
     isMine: request.requestedById === access.user.id,
+    mayUnlock:
+      request.locked &&
+      (await mayUnlock(workspace, { ...request, requestedBy: request.requestedById })),
     ...(await approvalSubject(request.kind).describe(workspace, request.subjectId)),
     steps: await describeSteps(workspace, request),
   }
 }
 
-type StepState = "done" | "current" | "later" | "stopped"
+/** Every round of asking for one record, the newest first. */
+export async function listRecordApprovals(
+  workspace: Workspace,
+  kind: ApprovalKind,
+  subjectId: string
+) {
+  const rounds = await workspace.tx
+    .select({
+      ...fields,
+      ruleName: approvalRequests.ruleName,
+      steps: approvalRequests.steps,
+      currentStep: approvalRequests.currentStep,
+      finishedAt: approvalRequests.finishedAt,
+      requestedById: approvalRequests.requestedBy,
+      waitsForMe: await waitsForMe(workspace),
+    })
+    .from(approvalRequests)
+    .leftJoin(users, eq(users.id, approvalRequests.requestedBy))
+    .leftJoin(branches, eq(branches.id, approvalRequests.branchId))
+    .where(
+      and(
+        inOrganisation(workspace),
+        eq(approvalRequests.kind, kind),
+        eq(approvalRequests.subjectId, subjectId)
+      )
+    )
+    .orderBy(desc(approvalRequests.requestedAt), desc(approvalRequests.id))
+    .limit(20)
+  const described = []
+  for (const round of rounds)
+    described.push({
+      ...round,
+      isMine: round.requestedById === workspace.access.user.id,
+      mayUnlock:
+        round.locked &&
+        (await mayUnlock(workspace, { ...round, requestedBy: round.requestedById })),
+      steps: await describeSteps(workspace, round),
+    })
+  return described
+}
+
+/** The levels of a rule, before anybody was asked. */
+export async function describeLevels({ tx }: Workspace, steps: ApprovalStep[]) {
+  const names = await loadNames(tx, steps)
+  return steps.map((step) => ({
+    label: describeApprovers(step, names),
+    state: "later" as StepState,
+    note: step.note ?? "",
+    minutes: step.timeLimit?.minutes ?? null,
+    people: [],
+  }))
+}
+
+type StepState = "done" | "current" | "later" | "stopped" | "locked"
 
 async function describeSteps(
   { tx }: Workspace,
-  request: { id: string; status: string; currentStep: number; steps: ApprovalStep[] }
+  request: {
+    id: string
+    status: string
+    locked: boolean
+    currentStep: number
+    steps: ApprovalStep[]
+  }
 ) {
   const tasks = await tx.execute<{
     step: number
@@ -143,6 +224,8 @@ async function describeSteps(
   return request.steps.map((step, index) => ({
     label: describeApprovers(step, names),
     state: stateOf(request, index),
+    note: step.note ?? "",
+    minutes: step.timeLimit?.minutes ?? null,
     people: tasks.rows
       .filter((task) => task.step === index)
       .map((task) => ({ ...task, at: task.at ? new Date(task.at) : null })),
@@ -150,11 +233,12 @@ async function describeSteps(
 }
 
 function stateOf(
-  request: { status: string; currentStep: number },
+  request: { status: string; locked: boolean; currentStep: number },
   index: number
 ): StepState {
   if (request.status === "approved" || index < request.currentStep) return "done"
   if (index > request.currentStep) return "later"
+  if (request.locked) return "locked"
   return request.status === "waiting" ? "current" : "stopped"
 }
 

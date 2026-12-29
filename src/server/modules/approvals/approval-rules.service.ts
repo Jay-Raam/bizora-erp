@@ -6,7 +6,8 @@ import {
   type ApprovalStep,
 } from "@/shared/approvals/approval.schema"
 import { formatMoney } from "@/shared/money"
-import { approvalRules, branches, memberships, roles } from "../../db/schema"
+import { describeMinutes } from "@/shared/approvals/time"
+import { approvalRules, branches, departments, memberships, roles } from "../../db/schema"
 import { AppError, notAllowed, notFound } from "../../errors"
 import type { Workspace } from "../access/workspace"
 import { findChanges, recordHistory } from "../history/record"
@@ -128,6 +129,14 @@ export async function deleteApprovalRule(workspace: Workspace, id: string) {
   })
 }
 
+/** For choosing one in a rule. */
+export const listDepartments = ({ tx, access }: Workspace) =>
+  tx
+    .select({ id: departments.id, name: departments.name })
+    .from(departments)
+    .where(eq(departments.orgId, access.organisation.id))
+    .orderBy(departments.name)
+
 async function findRule(workspace: Workspace, id: string) {
   const [rule] = await workspace.tx
     .select()
@@ -140,11 +149,13 @@ async function findRule(workspace: Workspace, id: string) {
 
 /** The rule is saved as a document, so its links are checked here and not by foreign keys. */
 async function checkNamesExist(
-  { tx, access }: Workspace,
+  workspace: Workspace,
   { steps, conditions }: ApprovalRuleValues
 ) {
+  const { tx, access } = workspace
   const orgId = access.organisation.id
   const known = {
+    departments: (await listDepartments(workspace)).map((row) => row.id),
     roles: (
       await tx.select({ id: roles.id }).from(roles).where(eq(roles.orgId, orgId))
     ).map((row) => row.id),
@@ -171,7 +182,9 @@ async function checkNamesExist(
     conditions.every(
       (condition) =>
         (condition.fact !== "branch" || known.branches.includes(condition.branchId)) &&
-        (condition.fact !== "requesterRole" || known.roles.includes(condition.roleId))
+        (condition.fact !== "requesterRole" || known.roles.includes(condition.roleId)) &&
+        (condition.fact !== "department" ||
+          known.departments.includes(condition.departmentId))
     )
   if (!allKnown) throw notFound("A role, person or branch in this rule")
 }
@@ -184,7 +197,9 @@ type RuleText = {
 }
 
 /** The rule in words, for history. */
-async function describeRule({ tx, access }: Workspace, rule: RuleText) {
+async function describeRule(workspace: Workspace, rule: RuleText) {
+  const { tx, access } = workspace
+  const departmentNames = await listDepartments(workspace)
   const names = await loadNames(tx, rule.steps)
   const roleNames = await tx
     .select({ id: roles.id, name: roles.name })
@@ -199,14 +214,16 @@ async function describeRule({ tx, access }: Workspace, rule: RuleText) {
     }
     if (condition.fact === "branch")
       return `branch is ${nameOf(access.branches, condition.branchId)}`
+    if (condition.fact === "department")
+      return `department is ${nameOf(departmentNames, condition.departmentId)}`
     return `asked by ${nameOf(roleNames, condition.roleId)}`
   })
   const steps = rule.steps.map((step, index) => {
     const limit = step.timeLimit
     const time = limit
-      ? ` within ${limit.hours} h, then ${limit.then.action === "expire" ? "it expires" : "it is passed on"}`
+      ? ` within ${describeMinutes(limit.minutes)}, then ${{ expire: "it expires", lock: "it is locked", escalate: "it is passed on" }[limit.then.action]}`
       : ""
-    return `${index + 1}. ${describeApprovers(step, names)}${time}`
+    return `${index + 1}. ${describeApprovers(step, names)}${time}${step.note ? ` ("${step.note}")` : ""}`
   })
   return {
     name: rule.name,

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MyPayslips } from "@/features/payroll/payslip-list"
+import { RecordApproval } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   CancelLeaveDocument,
@@ -146,6 +147,7 @@ function LeaveRow({ leave }: { leave: MyLeaveRow }) {
         <ItemDescription>
           {formatRange(leave.from, leave.to)}, {formatDays(leave.halfDays)}
         </ItemDescription>
+        {isWaiting && <RecordApproval kind="leave" id={leave.id} />}
       </ItemContent>
       {(isWaiting || canCancel) && (
         <ItemActions>
@@ -200,6 +202,7 @@ function WaitingCorrections() {
                 : "Not there"}
               . {correction.reason}
             </ItemDescription>
+            <RecordApproval kind="attendance" id={correction.id} />
           </ItemContent>
           <ItemActions>
             <Button

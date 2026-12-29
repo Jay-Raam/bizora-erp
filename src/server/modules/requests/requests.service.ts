@@ -1,5 +1,5 @@
 import "server-only"
-import { and, desc, eq, or, sql, type SQL } from "drizzle-orm"
+import { and, desc, eq, lt, or, sql, type SQL } from "drizzle-orm"
 import { stateName } from "@/shared/india"
 import type { CompanyValues, RequestStatus } from "@/shared/onboarding/company.schema"
 import { EMPTY_PROFILE } from "@/shared/organisation/profile.schema"
@@ -81,13 +81,21 @@ export async function myRequest(userId: string) {
       status: requests.status,
       company: requests.company,
       reason: requests.reason,
+      createdAt: requests.createdAt,
+      decidedAt: requests.decidedAt,
+      details: requests.details,
+      profit: requests.profit,
     })
     .from(requests)
     .where(eq(requests.userId, userId))
     .orderBy(desc(requests.createdAt))
     .limit(1)
-  return latest ?? null
+  if (!latest) return null
+  return { ...latest, profit: readProfit(latest.profit, userId) }
 }
+
+const readProfit = (profit: Buffer | null, userId: string) =>
+  profit ? Number(decrypt(profit, profitContext(userId))) : null
 
 /** Somebody with nothing but a waiting request gets no session. */
 export async function refuseWhileWaiting(userId: string) {
@@ -183,9 +191,23 @@ export async function getRequest(session: Session, id: string) {
     return {
       ...request,
       locked,
-      profit: request.profit
-        ? Number(decrypt(request.profit, profitContext(request.userId)))
-        : null,
+      profit: readProfit(request.profit, request.userId),
+      earlier: await tx
+        .select({
+          status: requests.status,
+          reason: requests.reason,
+          createdAt: requests.createdAt,
+          decidedAt: requests.decidedAt,
+        })
+        .from(requests)
+        .where(
+          and(
+            eq(requests.userId, request.userId),
+            lt(requests.createdAt, request.createdAt)
+          )
+        )
+        .orderBy(desc(requests.createdAt))
+        .limit(20),
       decidedByName: request.decidedBy ? await nameOf(request.decidedBy) : null,
       // Once approved, the GSTIN is in use by this very company.
       gstinInUse: request.status === "pending" && rows[0].used,
@@ -235,7 +257,7 @@ export async function setOrganisationLock(session: Session, id: string, locked: 
 }
 
 /** The organisation, the decision and the email happen together, or not at all. */
-export async function approveRequest(session: Session, id: string) {
+export async function approveRequest(session: Session, id: string, remark: string) {
   await asPlatformAdmin(session.userId, async (tx) => {
     const request = await lockWaiting(tx, id)
     const { line1, city, stateCode, pin, gstin } = request.details
@@ -275,6 +297,7 @@ export async function approveRequest(session: Session, id: string) {
       .update(requests)
       .set({
         status: "approved",
+        reason: remark,
         decidedBy: session.userId,
         decidedAt: new Date(),
         orgId: organisation.id,

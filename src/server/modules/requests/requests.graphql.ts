@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   companySchema,
   rejectionSchema,
+  remarkSchema,
   REQUEST_STATUSES,
 } from "@/shared/onboarding/company.schema"
 import { allow } from "../../graphql/access-rules"
@@ -29,6 +30,18 @@ const RequestRow = builder.objectRef<Row>("OrganisationRequestRow").implement({
 const RequestPage = definePage("OrganisationRequestPage", RequestRow)
 const RequestSort = defineSort("OrganisationRequest", ["createdAt", "company", "email"])
 
+type Earlier = Awaited<ReturnType<typeof service.getRequest>>["earlier"][number]
+const EarlierRequest = builder
+  .objectRef<Earlier>("EarlierOrganisationRequest")
+  .implement({
+    fields: (t) => ({
+      status: t.expose("status", { type: StatusEnum }),
+      reason: t.exposeString("reason"),
+      createdAt: t.expose("createdAt", { type: "DateTime" }),
+      decidedAt: t.expose("decidedAt", { type: "DateTime", nullable: true }),
+    }),
+  })
+
 type Full = Awaited<ReturnType<typeof service.getRequest>>
 const RequestDetail = builder.objectRef<Full>("OrganisationRequest").implement({
   fields: (t) => ({
@@ -53,6 +66,10 @@ const RequestDetail = builder.objectRef<Full>("OrganisationRequest").implement({
     decidedByName: t.exposeString("decidedByName", { nullable: true }),
     decidedAt: t.expose("decidedAt", { type: "DateTime", nullable: true }),
     createdAt: t.expose("createdAt", { type: "DateTime" }),
+    earlier: t.expose("earlier", {
+      type: [EarlierRequest],
+      description: "What the same person asked for before, the newest first.",
+    }),
   }),
 })
 
@@ -106,9 +123,16 @@ builder.mutationFields((t) => ({
   }),
   approveOrganisationRequest: t.boolean({
     extensions: allow("platform", { proof: true }),
-    args: { id: t.arg.id({ required: true }) },
-    resolve: async (_, { id }, context) => {
-      await service.approveRequest(signedIn(context), check(z.uuid(), id))
+    args: {
+      id: t.arg.id({ required: true }),
+      remark: t.arg.string({ required: true }),
+    },
+    resolve: async (_, { id, remark }, context) => {
+      await service.approveRequest(
+        signedIn(context),
+        check(z.uuid(), id),
+        check(remarkSchema, remark)
+      )
       return true
     },
   }),

@@ -177,6 +177,7 @@ test("a large bill waits for the manager, and goods go to another branch", async
     .first()
     .click()
   await expect(manager.getByText(/Cotton saree, checked, 150 pcs/)).toBeVisible()
+  await manager.getByLabel("Remark").fill("Checked")
   await manager.getByRole("button", { name: "Approve", exact: true }).click()
   await expect(manager.getByText("Approved").first()).toBeVisible()
   await managerContext.close()
@@ -203,6 +204,40 @@ test("a large bill waits for the manager, and goods go to another branch", async
   await owner.goto("/o/meenakshi-textiles/b/all/accounting/trial-balance")
   await expect(owner.getByText("Debits and credits are equal.")).toBeVisible()
   await ownerContext.close()
+  expect(problems).toEqual([])
+})
+
+test("an issued bill is corrected, and what may not change is locked", async ({
+  page,
+}) => {
+  const problems = watchForProblems(page)
+  await signIn(page, "meena@example.com")
+  await page.goto(`${CHENNAI}/purchases/bills/new`)
+  await pick(page, "contact", "Surat Mills")
+  await field(page, "reference").fill(`E-${unique()}`)
+  await pick(page, "item-0", "Linen shirting")
+  await field(page, "quantity-0").fill("10")
+  await field(page, "rate-0").fill("300")
+  await page.getByRole("button", { name: "Issue bill" }).click()
+  await expect(page.getByText("Open", { exact: true })).toBeVisible()
+  await expect(page.getByText("₹3,150.00").first()).toBeVisible()
+  const number = await page
+    .getByText(/CHN\/\d{4}\/B\d+/)
+    .first()
+    .textContent()
+
+  await page.getByRole("link", { name: "Edit" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "Edit bill" })).toBeVisible()
+  for (const locked of ["contact", "date", "reverseCharge"])
+    await expect(field(page, locked)).toBeDisabled()
+  await expect(field(page, "dueDate")).toBeEnabled()
+  await checkPage(page)
+  await field(page, "rate-0").fill("320")
+  await field(page, "notes").fill("Rate corrected")
+  await page.getByRole("button", { name: "Save changes" }).click()
+  await expect(page.getByText("Changes saved")).toBeVisible()
+  await expect(page.getByText("₹3,360.00").first()).toBeVisible()
+  await expect(page.getByText(number!).first()).toBeVisible()
   expect(problems).toEqual([])
 })
 
