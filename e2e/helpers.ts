@@ -180,19 +180,25 @@ async function endOfMovement(page: Page) {
   })
 }
 
-/** Fails when the page is wider than the screen, or when some people could not use it. */
-export async function checkPage(page: Page) {
+async function findMistakes(page: Page): Promise<string[]> {
   await endOfMovement(page)
   const { violations } = await new AxeBuilder({ page })
     .withTags(ACCESSIBLE)
     // Still an experiment of its makers. It calls the "3" in "Tuesday, November 3rd" a mistake.
     .disableRules("label-content-name-mismatch")
     .analyze()
-  const mistakes = violations.flatMap(({ id, nodes }) =>
+  return violations.flatMap(({ id, nodes }) =>
     nodes
       .slice(0, 3)
       .map((node) => `${id}: ${node.target.join(" ")} | ${node.html.slice(0, 160)}`)
   )
+}
+
+/** Fails when the page is wider than the screen, or when some people could not use it. */
+export async function checkPage(page: Page) {
+  let mistakes = await findMistakes(page)
+  // A message can start to fade away while it is being measured. A real mistake is still there.
+  if (mistakes.length > 0) mistakes = await findMistakes(page)
   expect.soft(mistakes, `${page.url()} is hard to use for some people`).toEqual([])
 
   const overflow = await page.evaluate(
