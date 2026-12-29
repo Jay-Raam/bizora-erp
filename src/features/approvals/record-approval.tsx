@@ -37,7 +37,8 @@ export function RecordApproval({ kind, id }: { kind: ApprovalKind; id: string })
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold tracking-tight">Approval</h2>
-        {waiting && !latest.locked && latest.dueAt ? (
+        {/* While it waits, the steps say so already. Only the time left is news. */}
+        {waiting && !latest.locked ? (
           <TimeLeft dueAt={latest.dueAt} />
         ) : (
           <ApprovalStatusBadge status={latest.status} locked={latest.locked} />
