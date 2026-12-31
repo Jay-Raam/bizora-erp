@@ -41,6 +41,8 @@ function contentSecurityPolicy(nonce: string, https: boolean): string {
     "font-src 'self'",
     // Voice notes, opened on the device.
     "media-src 'self' blob:",
+    // Shows notifications, see public/sw.js.
+    "worker-src 'self'",
     `connect-src ${["'self'", relayUrl(), relayFiles()].filter(Boolean).join(" ")}`,
     "object-src 'none'",
     "base-uri 'none'",

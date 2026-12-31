@@ -3069,3 +3069,40 @@ export const chatProfiles = pgTable(
   },
   (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
 )
+
+// ---------- Notifications ----------
+
+/** A browser that shows notifications while the app is closed. Only functions reach this table. */
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Signing out of this session, here or from another device, ends the notifications too. */
+    sessionId: uuid("session_id").notNull(),
+    endpoint: text("endpoint").notNull().unique(),
+    publicKey: text("public_key").notNull(),
+    secret: text("secret").notNull(),
+    savedAt: moment("saved_at").notNull().defaultNow(),
+  },
+  (table) => [index("push_devices_user").on(table.userId)]
+)
+
+/** Waits a moment until it is sent. It says who wrote, never what. */
+export const pushNotices = pgTable("push_notices", {
+  id: id(),
+  orgId: uuid("org_id").notNull(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** A newer one with the same tag takes the place of the older one on the screen. */
+  tag: text("tag").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  path: text("path").notNull(),
+  /** The number on the icon of the app. */
+  badge: integer("badge").notNull(),
+  createdAt: createdAt(),
+})

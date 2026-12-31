@@ -18,7 +18,7 @@ All names and figures are made up.
 | ![Invoice with PDF, send, repeat and e-invoice actions](docs/screens/invoice.jpg) | ![Issued bill with edit, pay, debit note and export](docs/screens/bill.jpg) |
 
 | Editing an issued bill: what may not change is locked | Working together | Files and comments on every invoice, order and bill, and a history of every change |
-| Chat | Instant messages between two people and in groups, end-to-end encrypted on the device. Ticks, typing, online status, reactions, replies, search, profiles with photos. Photos, files, voice notes and cards of bills, all encrypted before they leave the device. The owner can open a chat with a secret phrase, an authenticator app and a reason that stays in the history |
+| Chat | Instant messages between two people and in groups, end-to-end encrypted on the device. Ticks, typing, online status, reactions, replies, search, profiles with photos. Photos, files, voice notes and cards of bills, all encrypted before they leave the device. Notifications on phone and computer that say who wrote, never what. The owner can open a chat with a secret phrase, an authenticator app and a reason that stays in the history |
 | Approvals |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Edit bill form with locked vendor and date](docs/screens/edit-bill.jpg) | ![Approval request with its steps](docs/screens/approvals.jpg) |
@@ -121,7 +121,7 @@ Open <http://localhost:3000>. The first start takes about a minute, because it c
 
 | What                                  | Count | Command             |
 | ------------------------------------- | ----- | ------------------- |
-| Unit, database and security tests     | 910   | `pnpm test`         |
+| Unit, database and security tests     | 917   | `pnpm test`         |
 | Flows in a browser, desktop and phone | 63    | `pnpm test:browser` |
 
 The database and security tests run on a real PostgreSQL and attack roles, branches and companies. GitHub also

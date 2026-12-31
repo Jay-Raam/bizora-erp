@@ -29,6 +29,7 @@ const nextConfig: NextConfig = {
     "@node-rs/argon2",
     "pg",
     "ioredis",
+    "web-push",
     "ioredis-mock",
     "nodemailer",
     "pino",

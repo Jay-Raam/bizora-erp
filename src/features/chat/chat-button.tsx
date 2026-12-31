@@ -1,15 +1,18 @@
 "use client"
 
+import { useEffect } from "react"
 import Link from "next/link"
 import { MessageCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useWorkspace } from "@/features/workspace/workspace-context"
+import { showBadge } from "@/lib/push"
 import { useUnreadChats } from "./use-chat"
 
 /** In the bar at the top of every page. */
 export function ChatButton() {
   const { basePath } = useWorkspace()
   const unread = useUnreadChats()
+  useEffect(() => showBadge(unread), [unread])
   return (
     <Button variant="ghost" size="icon" asChild className="relative">
       <Link

@@ -9,6 +9,7 @@ import {
   setUpAuthenticator,
   watchForProblems,
 } from "./helpers"
+import { tryNotifications } from "./notifications"
 
 const picture = async (page: Page, name: string) => {
   if (process.env.PICTURES)
@@ -292,6 +293,16 @@ test("two people chat, on a second device too, and the owner opens it with a rea
     await checkPage(guestPage)
     await picture(page, "chat-files")
     await picture(guestPage, "chat-files-guest")
+
+    // Somewhere else in the app, a pop-up shows the text and leads to the chat.
+    await page.goto(home)
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+    // The line to the relay opens a moment after the page.
+    await page.waitForTimeout(2_000)
+    await write(guestPage, "Yes, that price is fine")
+    await expect(page.getByText("Yes, that price is fine")).toBeVisible()
+    await page.getByRole("button", { name: "Open", exact: true }).click()
+    await expect(messages(page).getByText("Yes, that price is fine")).toBeVisible()
   }
 
   // A profile with a photo made small on the device.
@@ -427,6 +438,7 @@ test("two people chat, on a second device too, and the owner opens it with a rea
     page.getByText(/Opened a chat as super admin/).filter({ visible: true })
   ).toBeVisible()
 
+  await tryNotifications(guestPage, home)
   expect(problems).toEqual([])
   expect(guestProblems).toEqual([])
   await guestContext.close()

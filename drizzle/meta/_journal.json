@@ -505,6 +505,20 @@
       "when": 1798739142129,
       "tag": "0071_chat_files_security",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798740644173,
+      "tag": "0072_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798740647373,
+      "tag": "0073_push_security",
+      "breakpoints": true
     }
   ]
 }

@@ -528,6 +528,9 @@ type ChatFileTicket {
 type ChatHome {
   adminKey: ChatAdminKey
   chats: [ChatEntry!]!
+
+  """A login that strangers share."""
+  isDemo: Boolean!
   isOwner: Boolean!
   maySendFiles: Boolean!
   me: ChatPerson
@@ -1940,6 +1943,7 @@ type Mutation {
   removePasskey(id: ID!): Boolean!
   removePayExtra(at: PlaceInput!, id: ID!): Boolean!
   removePerson(at: PlaceInput!, userId: ID!): Boolean!
+  removePushDevice(endpoint: String!): Boolean!
 
   """Takes back a request, or a salary that no payroll has used."""
   removeSalary(at: PlaceInput!, id: ID!): Boolean!
@@ -2019,6 +2023,7 @@ type Mutation {
 
   """Leave the id out to add a unit or a work location."""
   savePlace(at: PlaceInput!, id: ID, values: ProfileDocument!): ID!
+  savePushDevice(endpoint: String!, publicKey: String!, secret: String!): Boolean!
   saveReminderSettings(active: Boolean!, at: PlaceInput!, days: [Int!]!, message: String!): Boolean!
 
   """Leave the id out to create a role."""
@@ -3029,6 +3034,10 @@ type Query {
 
   """Our bills beside what the vendors reported (GSTR-2B)."""
   purchaseMatch(at: PlaceInput!, gstin: String!, month: String!): PurchaseMatch!
+  pushDeviceKnown(endpoint: String!): Boolean!
+
+  """The public key that a browser asks for before it takes notifications."""
+  pushKey: String!
 
   """Every round of one record that the person may see, the newest first."""
   recordApprovals(at: PlaceInput!, id: ID!, kind: String!): [ApprovalRound!]!

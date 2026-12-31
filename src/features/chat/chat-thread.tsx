@@ -32,6 +32,7 @@ import {
   StartChatDocument,
 } from "@/graphql/generated/graphql"
 import { ApiError, callApi, messageOf } from "@/lib/api"
+import { clearNotices } from "@/lib/push"
 import { useApi } from "@/lib/use-api"
 import { useChange } from "@/lib/use-change"
 import { useNow } from "@/lib/use-now"
@@ -260,6 +261,8 @@ function Thread({
     callApi(MarkChatReadDocument, { at, id: chatId, to: lastOfTheirs })
       .then(() => {
         tell({ type: "progress", chat: chatId, to })
+        clearNotices(chatId).catch(() => {})
+        toast.dismiss(`chat ${chatId}`)
         return Promise.all([
           queries.invalidateQueries({ queryKey: ["ChatHome"] }),
           queries.invalidateQueries({ queryKey: ["ChatUnread"] }),

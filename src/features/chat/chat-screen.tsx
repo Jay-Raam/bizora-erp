@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import {
+  BellIcon,
   CircleUserIcon,
   EllipsisVerticalIcon,
   KeyRoundIcon,
@@ -33,6 +34,7 @@ import { DirectThread, GroupThread } from "./chat-thread"
 import { readDeviceKeys } from "./device-store"
 import { NewGroupDialog } from "./group-dialogs"
 import { MyProfileDialog } from "./my-profile"
+import { NotificationsBanner, NotificationsDialog } from "./notifications"
 import { useChatHome } from "./use-chat"
 
 /** One step after the other: the key of the super admin, the PIN of the person, then the chats. */
@@ -101,7 +103,7 @@ function Chats({
   const search = useSearchParams()
   const [personId, groupId] = [search.get("with"), search.get("group")]
   const chosen = groupId ?? personId
-  const [dialog, setDialog] = useState<"pin" | "group" | "profile" | null>(null)
+  const [dialog, setDialog] = useState<"pin" | "group" | "profile" | "bell" | null>(null)
   const close = () => setDialog(null)
   return (
     <div className="grid h-[calc(100svh-5.5rem)] min-h-96 overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-8rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
@@ -129,6 +131,11 @@ function Chats({
                 <DropdownMenuItem onSelect={() => setDialog("profile")}>
                   <CircleUserIcon /> My profile
                 </DropdownMenuItem>
+                {!home.isDemo && (
+                  <DropdownMenuItem onSelect={() => setDialog("bell")}>
+                    <BellIcon /> Notifications
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => setDialog("pin")}>
                   <KeyRoundIcon /> Change chat PIN
                 </DropdownMenuItem>
@@ -143,6 +150,7 @@ function Chats({
             </DropdownMenu>
           </div>
         </div>
+        {!home.isDemo && <NotificationsBanner />}
         <ChatList home={home} me={me} chosen={chosen} />
       </div>
       <div className={cn("min-h-0 min-w-0", !chosen && "hidden md:block")}>
@@ -171,6 +179,7 @@ function Chats({
         )}
       </div>
       <ChangePinDialog salt={salt} open={dialog === "pin"} onClose={close} />
+      <NotificationsDialog open={dialog === "bell"} onClose={close} />
       <NewGroupDialog people={home.people} open={dialog === "group"} onClose={close} />
       {home.me && (
         <MyProfileDialog person={home.me} open={dialog === "profile"} onClose={close} />

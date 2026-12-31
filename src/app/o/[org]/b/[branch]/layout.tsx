@@ -5,6 +5,7 @@ import { CommandMenu } from "@/components/shell/command-menu"
 import { SiteHeader } from "@/components/shell/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { ChatLine } from "@/features/chat/chat-line"
+import { KeepNotificationsGoing } from "@/features/chat/notifications"
 import { SetupWaiting } from "@/features/onboarding/setup-waiting"
 import { PrintedSheet } from "@/features/reports/printed-sheet"
 import { RememberPlace } from "@/features/workspace/remember-place"
@@ -40,6 +41,7 @@ export default async function WorkspaceLayout({
           </SidebarInset>
           <CommandMenu />
           <ChatLine />
+          <KeepNotificationsGoing />
           <RememberPlace />
           <PrintedSheet />
         </SidebarProvider>

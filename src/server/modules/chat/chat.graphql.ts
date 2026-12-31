@@ -121,6 +121,7 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
   fields: (t) => ({
     isOwner: t.exposeBoolean("isOwner"),
     maySendFiles: t.exposeBoolean("maySendFiles"),
+    isDemo: t.exposeBoolean("isDemo", { description: "A login that strangers share." }),
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
     me: t.expose("me", { type: PersonType, nullable: true }),

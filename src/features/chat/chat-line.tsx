@@ -1,12 +1,14 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useEffectEvent } from "react"
+import { useRouter } from "next/navigation"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { ChatLineDocument } from "@/graphql/generated/graphql"
 import { callApi } from "@/lib/api"
 import { useChatLine } from "@/stores/chat-line"
 import type { Place } from "./chat-device"
+import { popUp } from "./pop-up"
 
 type News =
   | { type: "here"; users: string[] }
@@ -26,14 +28,27 @@ const CLOSED = { isOpen: false, here: new Set<string>(), typing: new Set<string>
 
 /** Keeps the line to the relay open on every page. Draws nothing. */
 export function ChatLine() {
-  const { organisation } = useWorkspace().settings.at
+  const { basePath, settings } = useWorkspace()
+  const { organisation } = settings.at
   const queries = useQueryClient()
-  useEffect(() => keepOpen({ organisation }, queries), [organisation, queries])
+  const router = useRouter()
+  // The newest one, without opening the line again when the branch changes.
+  const open = useEffectEvent((address: string) =>
+    router.push(`${basePath}/chat?${address}`)
+  )
+  useEffect(
+    () => keepOpen({ organisation }, queries, (address) => open(address)),
+    [organisation, queries]
+  )
   return null
 }
 
 /** Opens the line again whenever it breaks, a little later each time. */
-function keepOpen(at: Place, queries: QueryClient): () => void {
+function keepOpen(
+  at: Place,
+  queries: QueryClient,
+  openChat: (address: string) => void
+): () => void {
   let stopped = false
   let line: WebSocket | null = null
   let again: ReturnType<typeof setTimeout> | undefined
@@ -69,6 +84,7 @@ function keepOpen(at: Place, queries: QueryClient): () => void {
     if (news.type === "typing") return setTyping(who, true)
     if (news.type === "news") setTyping(who, false)
     await askAgain(queries)
+    if (news.type === "news") popUp(at, news.chat, queries, openChat).catch(() => {})
     // It has arrived here now, which is the second tick on the other side.
     if (news.type === "news")
       useChatLine.getState().tell({ type: "progress", chat: news.chat, to: [news.from] })

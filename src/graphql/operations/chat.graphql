@@ -2,6 +2,7 @@ query ChatHome($at: PlaceInput!) {
   chatHome(at: $at) {
     isOwner
     maySendFiles
+    isDemo
     adminKey {
       id
       exchangeKey

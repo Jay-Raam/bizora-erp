@@ -1,0 +1,15 @@
+query PushKey {
+  pushKey
+}
+
+query PushDeviceKnown($endpoint: String!) {
+  pushDeviceKnown(endpoint: $endpoint)
+}
+
+mutation SavePushDevice($endpoint: String!, $publicKey: String!, $secret: String!) {
+  savePushDevice(endpoint: $endpoint, publicKey: $publicKey, secret: $secret)
+}
+
+mutation RemovePushDevice($endpoint: String!) {
+  removePushDevice(endpoint: $endpoint)
+}

@@ -30,6 +30,7 @@ import { limitRate } from "../../security/rate-limit"
 import type { Workspace } from "../access/workspace"
 import { keepWithMessage } from "./files.service"
 import { listPeople } from "./profiles.service"
+import { queueChatNotices } from "../push/push.service"
 import { nameOrLeft } from "../team/person-name"
 
 /**
@@ -154,6 +155,7 @@ export async function loadHome(workspace: Workspace) {
   const [mine, adminKey] = [await findMine(workspace), await currentAdminKey(workspace)]
   const about = {
     isOwner: access.isOwner,
+    isDemo: access.user.demo ?? false,
     maySendFiles: relayUrl() !== "" && !access.user.demo,
     adminKey: adminKey ?? null,
     mine: mine ?? null,
@@ -526,6 +528,7 @@ export async function sendMessage(
   if (!message) return
   if (fileId) await keepWithMessage(workspace, chatId, fileId, message.id)
   await tx.update(chats).set({ lastMessageId: message.id }).where(eq(chats.id, chatId))
+  await queueChatNotices(workspace, message.id)
 }
 
 export async function deleteMessage(workspace: Workspace, id: string) {
