@@ -1,0 +1,165 @@
+query ChatHome($at: PlaceInput!) {
+  chatHome(at: $at) {
+    isOwner
+    adminKey {
+      id
+      exchangeKey
+    }
+    mine {
+      id
+      exchangeKey
+      signingKey
+      salt
+    }
+    people {
+      id
+      name
+      ready
+      seenAt
+      online
+    }
+    chats {
+      id
+      personId
+      name
+      unread
+      last {
+        id
+        version
+        senderId
+        senderKeysId
+        signingKey
+        clientId
+        sealed
+        sentAt
+      }
+      key {
+        version
+        sealed
+        makerSigningKey
+      }
+    }
+  }
+}
+
+query ChatUnread($at: PlaceInput!) {
+  chatUnread(at: $at)
+}
+
+query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
+  chat(at: $at, id: $id, before: $before) {
+    messages {
+      id
+      version
+      senderId
+      senderKeysId
+      signingKey
+      clientId
+      sealed
+      sentAt
+    }
+    hasMore
+    keys {
+      version
+      sealed
+      makerSigningKey
+    }
+    version
+    keyFits
+    receivers {
+      userId
+      keysId
+      exchangeKey
+    }
+    others {
+      userId
+      deliveredTo
+      readTo
+    }
+  }
+}
+
+query ChatAdminKeys($at: PlaceInput!) {
+  chatAdminKeys(at: $at) {
+    id
+    exchangeKey
+    salt
+    backup
+    createdAt
+  }
+}
+
+query AllChats($at: PlaceInput!) {
+  allChats(at: $at) {
+    id
+    people
+    messages
+    lastAt
+  }
+}
+
+query OpenedChat($at: PlaceInput!, $id: ID!, $before: ID) {
+  openedChat(at: $at, id: $id, before: $before) {
+    messages {
+      id
+      version
+      senderId
+      senderKeysId
+      signingKey
+      clientId
+      sealed
+      sentAt
+    }
+    hasMore
+    people {
+      id
+      name
+    }
+    keys {
+      version
+      adminKeyId
+      sealed
+      makerSigningKey
+    }
+  }
+}
+
+mutation SaveChatKeys($at: PlaceInput!, $values: ChatKeysInput!) {
+  saveChatKeys(at: $at, values: $values)
+}
+
+mutation OpenChatBackup($at: PlaceInput!, $proof: String!) {
+  openChatBackup(at: $at, proof: $proof)
+}
+
+mutation ChangeChatPin($at: PlaceInput!, $proof: String!, $values: LockedChatKeysInput!) {
+  changeChatPin(at: $at, proof: $proof, values: $values)
+}
+
+mutation StartChat($at: PlaceInput!, $personId: ID!) {
+  startChat(at: $at, personId: $personId)
+}
+
+mutation SaveChatKey($at: PlaceInput!, $id: ID!, $values: NewChatKeyInput!) {
+  saveChatKey(at: $at, id: $id, values: $values)
+}
+
+mutation SendChatMessage($at: PlaceInput!, $id: ID!, $values: NewChatMessageInput!) {
+  sendChatMessage(at: $at, id: $id, values: $values)
+}
+
+mutation DeleteChatMessage($at: PlaceInput!, $id: ID!) {
+  deleteChatMessage(at: $at, id: $id)
+}
+
+mutation MarkChatRead($at: PlaceInput!, $id: ID!, $to: ID!) {
+  markChatRead(at: $at, id: $id, to: $to)
+}
+
+mutation SaveChatAdminKey($at: PlaceInput!, $values: ChatAdminKeyInput!) {
+  saveChatAdminKey(at: $at, values: $values)
+}
+
+mutation OpenChatAsAdmin($at: PlaceInput!, $id: ID!, $reason: String!) {
+  openChatAsAdmin(at: $at, id: $id, reason: $reason)
+}

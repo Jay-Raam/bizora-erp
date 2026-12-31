@@ -1,0 +1,397 @@
+import "server-only"
+import { z } from "zod"
+import {
+  adminKeySchema,
+  chatKeysSchema,
+  lockedKeysSchema,
+  newChatKeySchema,
+  newMessageSchema,
+  openingReasonSchema,
+} from "@/shared/chat/chat.schema"
+import { allow } from "../../graphql/access-rules"
+import { builder, check, PlaceInput } from "../../graphql/builder"
+import { inside } from "../../graphql/context"
+import * as service from "./chat.service"
+import * as superAdmin from "./super-admin.service"
+
+type Home = Awaited<ReturnType<typeof service.loadHome>>
+type Chat = Awaited<ReturnType<typeof service.loadChat>>
+type AdminKey = Awaited<ReturnType<typeof superAdmin.listAdminKeys>>[number]
+type Opened = Awaited<ReturnType<typeof superAdmin.readAsAdmin>>
+type Overview = Awaited<ReturnType<typeof superAdmin.listAllChats>>[number]
+
+const MyKeysType = builder.objectRef<NonNullable<Home["mine"]>>("MyChatKeys").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    exchangeKey: t.exposeString("exchangeKey"),
+    signingKey: t.exposeString("signingKey"),
+    salt: t.exposeString("salt"),
+  }),
+})
+const PublicAdminKeyType = builder
+  .objectRef<NonNullable<Home["adminKey"]>>("ChatAdminKey")
+  .implement({
+    fields: (t) => ({
+      id: t.exposeID("id"),
+      exchangeKey: t.exposeString("exchangeKey"),
+    }),
+  })
+const LockedAdminKeyType = builder.objectRef<AdminKey>("LockedChatAdminKey").implement({
+  description: "Only for the owner. Useless without their phrase.",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    exchangeKey: t.exposeString("exchangeKey"),
+    salt: t.exposeString("salt"),
+    backup: t.exposeString("backup"),
+    createdAt: t.expose("createdAt", { type: "DateTime" }),
+  }),
+})
+const PersonType = builder.objectRef<Home["people"][number]>("ChatPerson").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    name: t.exposeString("name"),
+    ready: t.exposeBoolean("ready", { description: "Has set a chat PIN." }),
+    seenAt: t.expose("seenAt", { type: "DateTime", nullable: true }),
+    online: t.exposeBoolean("online"),
+  }),
+})
+const MessageType = builder.objectRef<Chat["messages"][number]>("ChatMessage").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    version: t.exposeInt("version"),
+    senderId: t.exposeID("senderId"),
+    senderKeysId: t.exposeID("senderKeysId"),
+    signingKey: t.exposeString("signingKey"),
+    clientId: t.exposeID("clientId"),
+    sealed: t.exposeString("sealed", {
+      nullable: true,
+      description: "Encrypted. Empty once deleted.",
+    }),
+    sentAt: t.expose("sentAt", { type: "DateTime" }),
+  }),
+})
+const KeyType = builder.objectRef<Chat["keys"][number]>("ChatKey").implement({
+  fields: (t) => ({
+    version: t.exposeInt("version"),
+    sealed: t.exposeString("sealed"),
+    makerSigningKey: t.exposeString("makerSigningKey"),
+  }),
+})
+const EntryType = builder.objectRef<Home["chats"][number]>("ChatEntry").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    personId: t.exposeID("personId"),
+    name: t.exposeString("name"),
+    unread: t.exposeInt("unread"),
+    last: t.expose("last", { type: MessageType }),
+    key: t.expose("key", { type: KeyType, nullable: true }),
+  }),
+})
+const HomeType = builder.objectRef<Home>("ChatHome").implement({
+  fields: (t) => ({
+    isOwner: t.exposeBoolean("isOwner"),
+    adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
+    mine: t.expose("mine", { type: MyKeysType, nullable: true }),
+    people: t.expose("people", { type: [PersonType] }),
+    chats: t.expose("chats", { type: [EntryType] }),
+  }),
+})
+const ReceiverType = builder
+  .objectRef<Chat["receivers"][number]>("ChatReceiver")
+  .implement({
+    fields: (t) => ({
+      userId: t.exposeID("userId"),
+      keysId: t.exposeID("keysId"),
+      exchangeKey: t.exposeString("exchangeKey"),
+    }),
+  })
+const ProgressType = builder.objectRef<Chat["others"][number]>("ChatProgress").implement({
+  description: "How far the messages got with one other person.",
+  fields: (t) => ({
+    userId: t.exposeID("userId"),
+    deliveredTo: t.exposeID("deliveredTo", { nullable: true }),
+    readTo: t.exposeID("readTo", { nullable: true }),
+  }),
+})
+const ChatType = builder.objectRef<Chat>("Chat").implement({
+  fields: (t) => ({
+    messages: t.expose("messages", { type: [MessageType] }),
+    hasMore: t.exposeBoolean("hasMore"),
+    keys: t.expose("keys", { type: [KeyType] }),
+    version: t.exposeInt("version"),
+    keyFits: t.exposeBoolean("keyFits", {
+      description: "False when a new key is needed before the next message.",
+    }),
+    receivers: t.expose("receivers", { type: [ReceiverType] }),
+    others: t.expose("others", { type: [ProgressType] }),
+  }),
+})
+const OverviewType = builder.objectRef<Overview>("ChatOverview").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    people: t.exposeStringList("people"),
+    messages: t.exposeInt("messages"),
+    lastAt: t.expose("lastAt", { type: "DateTime" }),
+  }),
+})
+const OpenedKeyType = builder
+  .objectRef<Opened["keys"][number]>("OpenedChatKey")
+  .implement({
+    fields: (t) => ({
+      version: t.exposeInt("version"),
+      adminKeyId: t.exposeID("adminKeyId"),
+      sealed: t.exposeString("sealed"),
+      makerSigningKey: t.exposeString("makerSigningKey"),
+    }),
+  })
+const OpenedPersonType = builder
+  .objectRef<Opened["people"][number]>("OpenedChatPerson")
+  .implement({
+    fields: (t) => ({ id: t.exposeID("id"), name: t.exposeString("name") }),
+  })
+const OpenedType = builder.objectRef<Opened>("OpenedChat").implement({
+  fields: (t) => ({
+    messages: t.expose("messages", { type: [MessageType] }),
+    hasMore: t.exposeBoolean("hasMore"),
+    people: t.expose("people", { type: [OpenedPersonType] }),
+    keys: t.expose("keys", { type: [OpenedKeyType] }),
+  }),
+})
+
+const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
+  fields: (t) => ({
+    salt: t.string({ required: true }),
+    proof: t.string({ required: true }),
+    backup: t.string({ required: true }),
+  }),
+})
+const KeysInput = builder.inputType("ChatKeysInput", {
+  fields: (t) => ({
+    exchangeKey: t.string({ required: true }),
+    signingKey: t.string({ required: true }),
+    salt: t.string({ required: true }),
+    proof: t.string({ required: true }),
+    backup: t.string({ required: true }),
+  }),
+})
+const AdminKeyInput = builder.inputType("ChatAdminKeyInput", {
+  fields: (t) => ({
+    exchangeKey: t.string({ required: true }),
+    salt: t.string({ required: true }),
+    backup: t.string({ required: true }),
+  }),
+})
+const KeyCopyInput = builder.inputType("ChatKeyCopyInput", {
+  fields: (t) => ({
+    keysId: t.id({ required: true }),
+    sealed: t.string({ required: true }),
+  }),
+})
+const NewKeyInput = builder.inputType("NewChatKeyInput", {
+  fields: (t) => ({
+    version: t.int({ required: true }),
+    copies: t.field({ type: [KeyCopyInput], required: true }),
+    adminKeyId: t.id({ required: true }),
+    adminSealed: t.string({ required: true }),
+  }),
+})
+const NewMessageInput = builder.inputType("NewChatMessageInput", {
+  fields: (t) => ({
+    clientId: t.id({ required: true }),
+    version: t.int({ required: true }),
+    sealed: t.string({ required: true }),
+  }),
+})
+
+const id = z.uuid()
+const proof = lockedKeysSchema.shape.proof
+const readBefore = (before: string | null | undefined) =>
+  check(id.nullish(), before) ?? null
+
+builder.queryFields((t) => ({
+  chatHome: t.field({
+    type: HomeType,
+    description:
+      "The chats of the person. Asking also tells the others that they are here.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => service.loadHome(inside(context)),
+  }),
+  chatUnread: t.int({
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => service.countUnread(inside(context)),
+  }),
+  chat: t.field({
+    type: ChatType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      before: t.arg.id(),
+    },
+    resolve: (_, args, context) =>
+      service.loadChat(inside(context), check(id, args.id), readBefore(args.before)),
+  }),
+  chatAdminKeys: t.field({
+    type: [LockedAdminKeyType],
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => superAdmin.listAdminKeys(inside(context)),
+  }),
+  allChats: t.field({
+    type: [OverviewType],
+    description: "Only for the owner: which chats there are, not what is in them.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => superAdmin.listAllChats(inside(context)),
+  }),
+  openedChat: t.field({
+    type: OpenedType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      before: t.arg.id(),
+    },
+    resolve: (_, args, context) =>
+      superAdmin.readAsAdmin(
+        inside(context),
+        check(id, args.id),
+        readBefore(args.before)
+      ),
+  }),
+}))
+
+builder.mutationFields((t) => ({
+  saveChatKeys: t.id({
+    description:
+      "Starts the chat for this person, or starts again after a forgotten PIN.",
+    extensions: allow("member", { proof: true }),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      values: t.arg({ type: KeysInput, required: true }),
+    },
+    resolve: (_, args, context) =>
+      service.saveKeys(inside(context), check(chatKeysSchema, args.values)),
+  }),
+  openChatBackup: t.string({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      proof: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) =>
+      (await service.openBackup(inside(context), check(proof, args.proof))).backup,
+  }),
+  changeChatPin: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      proof: t.arg.string({ required: true }),
+      values: t.arg({ type: LockedKeysInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.changePin(
+        inside(context),
+        check(proof, args.proof),
+        check(lockedKeysSchema, args.values)
+      )
+      return true
+    },
+  }),
+  startChat: t.id({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      personId: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      service.startDirect(inside(context), check(id, args.personId)),
+  }),
+  saveChatKey: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      values: t.arg({ type: NewKeyInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.saveChatKey(
+        inside(context),
+        check(id, args.id),
+        check(newChatKeySchema, args.values)
+      )
+      return true
+    },
+  }),
+  sendChatMessage: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      values: t.arg({ type: NewMessageInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.sendMessage(
+        inside(context),
+        check(id, args.id),
+        check(newMessageSchema, args.values)
+      )
+      return true
+    },
+  }),
+  deleteChatMessage: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.deleteMessage(inside(context), check(id, args.id))
+      return true
+    },
+  }),
+  markChatRead: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      to: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.markRead(inside(context), check(id, args.id), check(id, args.to))
+      return true
+    },
+  }),
+  saveChatAdminKey: t.boolean({
+    description: "Only for the owner. Switches the chat on for the organisation.",
+    extensions: allow("member", { proof: true }),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      values: t.arg({ type: AdminKeyInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await superAdmin.saveAdminKey(inside(context), check(adminKeySchema, args.values))
+      return true
+    },
+  }),
+  openChatAsAdmin: t.boolean({
+    description:
+      "Only for the owner. Writes who opened which chat, and why, in the history.",
+    extensions: allow("member", { proof: true }),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      reason: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await superAdmin.openAsAdmin(
+        inside(context),
+        check(id, args.id),
+        check(openingReasonSchema, args.reason)
+      )
+      return true
+    },
+  }),
+}))

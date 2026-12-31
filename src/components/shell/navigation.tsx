@@ -5,6 +5,7 @@ import {
   CircleCheckBigIcon,
   HouseIcon,
   LandmarkIcon,
+  MessageCircleIcon,
   ReceiptTextIcon,
   Settings2Icon,
   ShoppingCartIcon,
@@ -29,6 +30,7 @@ const REPORT_RIGHTS = [...new Set(ALL_REPORTS.map((id) => reportEntry(id).right)
 export const NAVIGATION: NavigationItem[] = [
   { title: "Home", icon: HouseIcon, path: "" },
   { title: "Approvals", icon: CircleCheckBigIcon, path: "/approvals" },
+  { title: "Chat", icon: MessageCircleIcon, path: "/chat" },
   {
     title: "Sales",
     icon: ReceiptTextIcon,

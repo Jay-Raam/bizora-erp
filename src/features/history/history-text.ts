@@ -3,6 +3,8 @@ import { ALL_DOCUMENT_KINDS, DOCUMENT_KINDS } from "@/shared/trade/document-kind
 const ACTIONS: Record<string, string> = {
   "apiKey.created": "Made an access key",
   "apiKey.revoked": "Switched an access key off",
+  "chat.adminKey": "Made the super admin key of the chat",
+  "chat.opened": "Opened a chat as super admin",
   "budget.changed": "Set budgets",
   "gst.period": "Changed how often GST is filed",
   "receipt.refunded": "Refunded an advance",

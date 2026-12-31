@@ -21,6 +21,9 @@ const LIMITS = {
   secondStepUser: { limit: 10, seconds: 15 * MINUTE },
   fileUser: { limit: 300, seconds: HOUR },
   inviteUser: { limit: 50, seconds: HOUR },
+  // A chat PIN may be short. The backup it opens is only handed out after a right one.
+  chatPin: { limit: 10, seconds: HOUR },
+  chatSend: { limit: 60, seconds: MINUTE },
   apiKey: { limit: 600, seconds: MINUTE },
   // So that the app cannot be used to send mail to crowds.
   paperEmailOrg: { limit: 200, seconds: 24 * HOUR },
@@ -46,6 +49,7 @@ const tooMany = (wait: number) =>
 const EVERY_REQUEST: ReadonlySet<LimitName> = new Set([
   "requestIp",
   "requestUser",
+  "chatSend",
   "apiKey",
 ])
 const counts = new Map<string, { count: number; until: number }>()

@@ -21,12 +21,16 @@ import {
 } from "@/components/ui/sidebar"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { useWaitingApprovals } from "@/features/approvals/use-approvals"
+import { useUnreadChats } from "@/features/chat/use-chat"
 import type { NavigationItem } from "./navigation"
 import { useNavigation } from "./use-navigation"
 
 export function NavMain() {
   const navigation = useNavigation()
-  const waiting = useWaitingApprovals().approvals.length
+  const counts: Record<string, number> = {
+    "/approvals": useWaitingApprovals().approvals.length,
+    "/chat": useUnreadChats(),
+  }
   return (
     <SidebarGroup>
       <SidebarMenu>
@@ -34,11 +38,7 @@ export function NavMain() {
           item.children ? (
             <NavSection key={item.path} item={item} />
           ) : (
-            <NavLink
-              key={item.path}
-              item={item}
-              count={item.path === "/approvals" ? waiting : 0}
-            />
+            <NavLink key={item.path} item={item} count={counts[item.path] ?? 0} />
           )
         )}
       </SidebarMenu>

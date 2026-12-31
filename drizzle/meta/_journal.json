@@ -463,6 +463,20 @@
       "when": 1798727742186,
       "tag": "0065_document_extras_security",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798734211367,
+      "tag": "0066_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798734214493,
+      "tag": "0067_chat_security",
+      "breakpoints": true
     }
   ]
 }

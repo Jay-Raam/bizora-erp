@@ -1,0 +1,309 @@
+/**
+ * End-to-end encryption of the chat. Everything here runs on the person's own device, with the
+ * cryptography that is built into the browser. The server only ever gets what comes out of it.
+ *
+ * - Each person has two key pairs: one to receive keys (ECDH) and one to sign with (ECDSA).
+ * - Each chat has a key of its own (AES-256). It is sealed once for every person in the chat, and
+ *   once for the super admin. A new one is made whenever somebody joins, leaves or gets new keys.
+ * - A message is encrypted with the key of the chat and signed by who wrote it.
+ * - `context` names the place something belongs to. It cannot be opened in any other place.
+ */
+
+export type Bytes = Uint8Array<ArrayBuffer>
+/** The two public keys of a person. They are not secret. */
+export type PublicKeys = { exchangeKey: string; signingKey: string }
+/** The private keys while the chat is open. The browser uses them but never hands them out. */
+export type DeviceKeys = { exchange: CryptoKey; signing: CryptoKey }
+/** What the server keeps so that a person can go on with another device. */
+export type LockedKeys = { salt: string; proof: string; backup: string }
+
+const CURVE = "P-256"
+const EXCHANGE = { name: "ECDH", namedCurve: CURVE } as const
+const SIGNING = { name: "ECDSA", namedCurve: CURVE } as const
+const SIGNATURE = { name: "ECDSA", hash: "SHA-256" } as const
+const POINT_BYTES = 65
+const SIGNATURE_BYTES = 64
+const IV_BYTES = 12
+/** Makes each guess of a PIN slow. As OWASP advises for PBKDF2 with SHA-256. */
+const ROUNDS = 600_000
+
+const encode = (text: string): Bytes => new TextEncoder().encode(text) as Bytes
+const decode = (bytes: BufferSource) => new TextDecoder().decode(bytes)
+const random = (length: number): Bytes => crypto.getRandomValues(new Uint8Array(length))
+
+export function toBase64(bytes: ArrayBuffer | Bytes): string {
+  let text = ""
+  for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte)
+  return btoa(text)
+}
+
+export function fromBase64(text: string): Bytes {
+  const raw = atob(text)
+  const bytes = new Uint8Array(raw.length)
+  for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index)
+  return bytes
+}
+
+function join(...parts: (ArrayBuffer | Bytes)[]): Bytes {
+  const whole = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0))
+  let at = 0
+  for (const part of parts) {
+    whole.set(new Uint8Array(part), at)
+    at += part.byteLength
+  }
+  return whole
+}
+
+async function deriveKey(secret: BufferSource, info: string): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, [
+    "deriveKey",
+  ])
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: encode(info) },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  )
+}
+
+async function encryptWith(key: CryptoKey, plain: BufferSource, context: string) {
+  const iv = random(IV_BYTES)
+  const body = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: encode(context) },
+    key,
+    plain
+  )
+  return join(iv, body)
+}
+
+async function decryptWith(key: CryptoKey, sealed: Bytes, context: string) {
+  return crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: sealed.slice(0, IV_BYTES),
+      additionalData: encode(context),
+    },
+    key,
+    sealed.slice(IV_BYTES)
+  )
+}
+
+/** Puts a signature in front. The context is signed too, so nothing can be moved elsewhere. */
+async function sign(key: CryptoKey, body: Bytes, context: string): Promise<Bytes> {
+  const signature = await crypto.subtle.sign(
+    SIGNATURE,
+    key,
+    join(encode(`${context}\n`), body)
+  )
+  return join(signature, body)
+}
+
+async function readSigned(signingKey: string, signed: Bytes, context: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    fromBase64(signingKey),
+    SIGNING,
+    false,
+    ["verify"]
+  )
+  const body = signed.slice(SIGNATURE_BYTES)
+  const isGenuine = await crypto.subtle.verify(
+    SIGNATURE,
+    key,
+    signed.slice(0, SIGNATURE_BYTES),
+    join(encode(`${context}\n`), body)
+  )
+  if (!isGenuine) throw new Error("The signature is wrong")
+  return body
+}
+
+// ---------- The keys of a person ----------
+
+/** New keys. `secret` holds the private ones, only to be locked with `lockKeys` straight away. */
+export async function makeKeys(): Promise<{ publicKeys: PublicKeys; secret: Bytes }> {
+  const exchange = await crypto.subtle.generateKey(EXCHANGE, true, ["deriveBits"])
+  const signing = await crypto.subtle.generateKey(SIGNING, true, ["sign", "verify"])
+  const { subtle } = crypto
+  return {
+    publicKeys: {
+      exchangeKey: toBase64(await subtle.exportKey("raw", exchange.publicKey)),
+      signingKey: toBase64(await subtle.exportKey("raw", signing.publicKey)),
+    },
+    secret: encode(
+      JSON.stringify({
+        exchange: toBase64(await subtle.exportKey("pkcs8", exchange.privateKey)),
+        signing: toBase64(await subtle.exportKey("pkcs8", signing.privateKey)),
+      })
+    ),
+  }
+}
+
+/** Ready for use, in a form the browser never hands out again. */
+export async function readyKeys(secret: Bytes): Promise<DeviceKeys> {
+  const { exchange, signing } = JSON.parse(decode(secret)) as Record<string, string>
+  return {
+    exchange: await crypto.subtle.importKey(
+      "pkcs8",
+      fromBase64(exchange),
+      EXCHANGE,
+      false,
+      ["deriveBits"]
+    ),
+    signing: await crypto.subtle.importKey("pkcs8", fromBase64(signing), SIGNING, false, [
+      "sign",
+    ]),
+  }
+}
+
+/**
+ * One slow step makes two independent values from the PIN: `proof`, which shows the server that the
+ * PIN is right, and the key of the lock, which never leaves the device.
+ */
+async function readPin(pin: string, salt: string) {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    encode(pin.normalize("NFKC")),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  )
+  const slow = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: fromBase64(salt), iterations: ROUNDS },
+    material,
+    256
+  )
+  const forProof = await crypto.subtle.importKey("raw", slow, "HKDF", false, [
+    "deriveBits",
+  ])
+  const proof = await crypto.subtle.deriveBits(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new Uint8Array(),
+      info: encode("chat pin proof"),
+    },
+    forProof,
+    256
+  )
+  return { proof: toBase64(proof), lock: await deriveKey(slow, "chat pin lock") }
+}
+
+export const proveKnowing = async (pin: string, salt: string) =>
+  (await readPin(pin, salt)).proof
+
+export async function lockKeys(secret: Bytes, pin: string): Promise<LockedKeys> {
+  const salt = toBase64(random(16))
+  const { proof, lock } = await readPin(pin, salt)
+  return { salt, proof, backup: toBase64(await encryptWith(lock, secret, "chat backup")) }
+}
+
+/** Throws when the PIN or phrase is wrong. */
+export async function unlockKeys(
+  { salt, backup }: Pick<LockedKeys, "salt" | "backup">,
+  pin: string
+): Promise<Bytes> {
+  const { lock } = await readPin(pin, salt)
+  return new Uint8Array(await decryptWith(lock, fromBase64(backup), "chat backup"))
+}
+
+// ---------- The key of a chat ----------
+
+export const makeChatKey = () => random(32)
+
+/** Seals the key of a chat so that only the owner of `exchangeKey` can open it. */
+export async function sealChatKey(
+  chatKey: Bytes,
+  exchangeKey: string,
+  signing: CryptoKey,
+  context: string
+): Promise<string> {
+  const once = await crypto.subtle.generateKey(EXCHANGE, false, ["deriveBits"])
+  const receiver = await crypto.subtle.importKey(
+    "raw",
+    fromBase64(exchangeKey),
+    EXCHANGE,
+    false,
+    []
+  )
+  const shared = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: receiver },
+    once.privateKey,
+    256
+  )
+  const point = await crypto.subtle.exportKey("raw", once.publicKey)
+  const lock = await deriveKey(shared, `chat key ${toBase64(point)} ${exchangeKey}`)
+  const body = join(point, await encryptWith(lock, chatKey, context))
+  return toBase64(await sign(signing, body, context))
+}
+
+export async function openChatKey(
+  sealed: string,
+  mine: { exchange: CryptoKey; exchangeKey: string },
+  makerSigningKey: string,
+  context: string
+): Promise<CryptoKey> {
+  const body = await readSigned(makerSigningKey, fromBase64(sealed), context)
+  const point = body.slice(0, POINT_BYTES)
+  const sender = await crypto.subtle.importKey("raw", point, EXCHANGE, false, [])
+  const shared = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: sender },
+    mine.exchange,
+    256
+  )
+  const lock = await deriveKey(shared, `chat key ${toBase64(point)} ${mine.exchangeKey}`)
+  const chatKey = await decryptWith(lock, body.slice(POINT_BYTES), context)
+  return readyChatKey(new Uint8Array(chatKey))
+}
+
+export const readyChatKey = (chatKey: Bytes) =>
+  crypto.subtle.importKey("raw", chatKey, "AES-GCM", false, ["encrypt", "decrypt"])
+
+// ---------- Messages ----------
+
+export async function sealMessage(
+  content: unknown,
+  chatKey: CryptoKey,
+  signing: CryptoKey,
+  context: string
+): Promise<string> {
+  const body = await encryptWith(chatKey, encode(JSON.stringify(content)), context)
+  return toBase64(await sign(signing, body, context))
+}
+
+/** Throws when it was changed, moved, or not written by the owner of `signingKey`. */
+export async function openMessage(
+  sealed: string,
+  chatKey: CryptoKey,
+  signingKey: string,
+  context: string
+): Promise<unknown> {
+  const body = await readSigned(signingKey, fromBase64(sealed), context)
+  return JSON.parse(decode(await decryptWith(chatKey, body, context)))
+}
+
+/** Which copy of which key this is. The receiver is a person's keys or the super admin's. */
+export const keyContext = (chatId: string, version: number, receiverId: string) =>
+  `key|${chatId}|${version}|${receiverId}`
+
+export const messageContext = (
+  chatId: string,
+  version: number,
+  senderKeysId: string,
+  clientId: string
+) => `message|${chatId}|${version}|${senderKeysId}|${clientId}`
+
+/** Without letters and digits that look alike, because people write it down. 120 random bits. */
+const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+export const makePhrase = () =>
+  Array.from({ length: 6 }, () =>
+    Array.from(random(4), (byte) => LETTERS[byte % LETTERS.length]).join("")
+  ).join("-")
+/** Typed by hand, so small letters and missing dashes are fine. */
+export const readPhrase = (typed: string) =>
+  (
+    typed
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .match(/.{1,4}/g) ?? []
+  ).join("-")

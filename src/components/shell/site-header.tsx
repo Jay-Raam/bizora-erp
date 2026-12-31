@@ -3,6 +3,7 @@
 import { ThemeMenu } from "@/components/common/theme-menu"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { ChatButton } from "@/features/chat/chat-button"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { CommandMenuButton } from "./command-menu"
 
@@ -24,6 +25,7 @@ export function SiteHeader() {
       </p>
       <div className="ml-auto flex items-center gap-1.5">
         <CommandMenuButton />
+        <ChatButton />
         <ThemeMenu />
       </div>
     </header>

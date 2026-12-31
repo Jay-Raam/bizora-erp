@@ -2761,3 +2761,226 @@ export const bankMatchEntries = pgTable(
     }),
   ]
 )
+
+// ---------- Chat ----------
+// Messages are encrypted on the device of who writes them. The server cannot read `sealed`.
+
+/** The public keys of a person in one organisation. New ones are made when the PIN is forgotten. */
+export const chatPersonKeys = pgTable(
+  "chat_person_keys",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    exchangeKey: text("exchange_key").notNull(),
+    signingKey: text("signing_key").notNull(),
+    createdAt: createdAt(),
+    /** Old ones stay, because they show who wrote the old messages. */
+    replacedAt: moment("replaced_at"),
+  },
+  (table) => [
+    uniqueIndex("chat_person_keys_one_now")
+      .on(table.orgId, table.userId)
+      .where(sql`${table.replacedAt} is null`),
+  ]
+)
+
+/** The private keys, locked with the chat PIN. Only the person themselves reaches the row. */
+export const chatBackups = pgTable("chat_backups", {
+  keysId: uuid("keys_id")
+    .primaryKey()
+    .references(() => chatPersonKeys.id),
+  orgId: uuid("org_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  salt: text("salt").notNull(),
+  proofHash: bytes("proof_hash").notNull(),
+  sealed: bytes("sealed").notNull(),
+})
+
+/** The key that lets the super admin open any chat. The private half is locked with their phrase. */
+export const chatAdminKeys = pgTable(
+  "chat_admin_keys",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id),
+    exchangeKey: text("exchange_key").notNull(),
+    salt: text("salt").notNull(),
+    backup: text("backup").notNull(),
+    madeBy: uuid("made_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    replacedAt: moment("replaced_at"),
+  },
+  (table) => [
+    uniqueIndex("chat_admin_keys_one_now")
+      .on(table.orgId)
+      .where(sql`${table.replacedAt} is null`),
+  ]
+)
+
+export const chats = pgTable(
+  "chats",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id),
+    kind: text("kind", { enum: ["direct", "group"] }).notNull(),
+    /** Both people of a direct chat in a fixed order, so that there is only one for them. */
+    pair: text("pair"),
+    createdAt: createdAt(),
+    lastMessageId: uuid("last_message_id"),
+  },
+  (table) => [
+    unique("chats_org_id").on(table.orgId, table.id),
+    uniqueIndex("chats_pair").on(table.orgId, table.pair),
+    check(
+      "chats_direct_has_pair",
+      sql`(${table.kind} = 'direct') = (${table.pair} is not null)`
+    ),
+  ]
+)
+
+export const chatMembers = pgTable(
+  "chat_members",
+  {
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    joinedAt: moment("joined_at").notNull().defaultNow(),
+    /** The last message that reached a device of theirs, and the last one they looked at. */
+    deliveredTo: uuid("delivered_to"),
+    readTo: uuid("read_to"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chatId, table.userId] }),
+    index("chat_members_user").on(table.orgId, table.userId),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)
+
+/** One version of the key of a chat, sealed for the super admin. */
+export const chatKeys = pgTable(
+  "chat_keys",
+  {
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    version: integer("version").notNull(),
+    madeBy: uuid("made_by")
+      .notNull()
+      .references(() => chatPersonKeys.id),
+    adminKeyId: uuid("admin_key_id")
+      .notNull()
+      .references(() => chatAdminKeys.id),
+    adminSealed: text("admin_sealed").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chatId, table.version] }),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)
+
+/** The same version, sealed for one person. */
+export const chatKeyCopies = pgTable(
+  "chat_key_copies",
+  {
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    version: integer("version").notNull(),
+    keysId: uuid("keys_id")
+      .notNull()
+      .references(() => chatPersonKeys.id),
+    sealed: text("sealed").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chatId, table.version, table.keysId] }),
+    foreignKey({
+      columns: [table.chatId, table.version],
+      foreignColumns: [chatKeys.chatId, chatKeys.version],
+    }),
+  ]
+)
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    version: integer("version").notNull(),
+    senderId: uuid("sender_id")
+      .notNull()
+      .references(() => users.id),
+    senderKeysId: uuid("sender_keys_id")
+      .notNull()
+      .references(() => chatPersonKeys.id),
+    /** Made by the device, so that sending again after a lost answer does not send twice. */
+    clientId: uuid("client_id").notNull(),
+    /** Empty once deleted. */
+    sealed: text("sealed"),
+    sentAt: moment("sent_at").notNull().defaultNow(),
+    deletedAt: moment("deleted_at"),
+  },
+  (table) => [
+    unique("chat_messages_once").on(table.chatId, table.clientId),
+    index("chat_messages_chat").on(table.chatId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+    foreignKey({
+      columns: [table.chatId, table.version],
+      foreignColumns: [chatKeys.chatId, chatKeys.version],
+    }),
+  ]
+)
+
+export const chatSeen = pgTable(
+  "chat_seen",
+  {
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    seenAt: moment("seen_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
+)
+
+/** Each time the super admin opened a chat, and why. It is open for half an hour. Add-only. */
+export const chatOpenings = pgTable(
+  "chat_openings",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    openedBy: uuid("opened_by")
+      .notNull()
+      .references(() => users.id),
+    reason: text("reason").notNull(),
+    openedAt: moment("opened_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("chat_openings_person").on(table.openedBy, table.chatId),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)

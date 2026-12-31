@@ -479,6 +479,108 @@ enum CashFlow {
 """Text, a whole number or nothing, in a report. Only for reading."""
 scalar Cell
 
+type Chat {
+  hasMore: Boolean!
+
+  """False when a new key is needed before the next message."""
+  keyFits: Boolean!
+  keys: [ChatKey!]!
+  messages: [ChatMessage!]!
+  others: [ChatProgress!]!
+  receivers: [ChatReceiver!]!
+  version: Int!
+}
+
+type ChatAdminKey {
+  exchangeKey: String!
+  id: ID!
+}
+
+input ChatAdminKeyInput {
+  backup: String!
+  exchangeKey: String!
+  salt: String!
+}
+
+type ChatEntry {
+  id: ID!
+  key: ChatKey
+  last: ChatMessage!
+  name: String!
+  personId: ID!
+  unread: Int!
+}
+
+type ChatHome {
+  adminKey: ChatAdminKey
+  chats: [ChatEntry!]!
+  isOwner: Boolean!
+  mine: MyChatKeys
+  people: [ChatPerson!]!
+}
+
+type ChatKey {
+  makerSigningKey: String!
+  sealed: String!
+  version: Int!
+}
+
+input ChatKeyCopyInput {
+  keysId: ID!
+  sealed: String!
+}
+
+input ChatKeysInput {
+  backup: String!
+  exchangeKey: String!
+  proof: String!
+  salt: String!
+  signingKey: String!
+}
+
+type ChatMessage {
+  clientId: ID!
+  id: ID!
+
+  """Encrypted. Empty once deleted."""
+  sealed: String
+  senderId: ID!
+  senderKeysId: ID!
+  sentAt: DateTime!
+  signingKey: String!
+  version: Int!
+}
+
+type ChatOverview {
+  id: ID!
+  lastAt: DateTime!
+  messages: Int!
+  people: [String!]!
+}
+
+type ChatPerson {
+  id: ID!
+  name: String!
+  online: Boolean!
+
+  """Has set a chat PIN."""
+  ready: Boolean!
+  seenAt: DateTime
+}
+
+"""How far the messages got with one other person."""
+type ChatProgress {
+  deliveredTo: ID
+  readTo: ID
+  userId: ID!
+}
+
+type ChatReceiver {
+  exchangeKey: String!
+  keysId: ID!
+  userId: ID!
+}
+
 enum CheckLevel {
   error
   warning
@@ -1512,6 +1614,21 @@ type LoadedLines {
   statementId: ID
 }
 
+"""Only for the owner. Useless without their phrase."""
+type LockedChatAdminKey {
+  backup: String!
+  createdAt: DateTime!
+  exchangeKey: String!
+  id: ID!
+  salt: String!
+}
+
+input LockedChatKeysInput {
+  backup: String!
+  proof: String!
+  salt: String!
+}
+
 enum MatchResult {
   different
   onlyBooks
@@ -1607,6 +1724,7 @@ type Mutation {
   cancelRefund(at: PlaceInput!, id: ID!): Boolean!
   cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
   cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
+  changeChatPin(at: PlaceInput!, proof: String!, values: LockedChatKeysInput!): Boolean!
   changePassword(next: String!): Boolean!
   changePerson(at: PlaceInput!, id: ID!, values: PersonInput!): Boolean!
 
@@ -1642,6 +1760,7 @@ type Mutation {
   createOrganisation(branch: BranchInput!, organisation: NewOrganisationInput!): String!
   decideApproval(approve: Boolean!, at: PlaceInput!, comment: String!, id: ID!): Boolean!
   deleteApprovalRule(at: PlaceInput!, id: ID!): Boolean!
+  deleteChatMessage(at: PlaceInput!, id: ID!): Boolean!
   deleteRole(at: PlaceInput!, id: ID!): Boolean!
   discardDocument(at: PlaceInput!, id: ID!): Boolean!
   discardJournal(at: PlaceInput!, id: ID!): Boolean!
@@ -1716,6 +1835,7 @@ type Mutation {
   For the bank, PF or ESI. A mutation, because each time is in the history.
   """
   makePayFile(at: PlaceInput!, kind: PayFileKind!, runId: ID!): PayFile!
+  markChatRead(at: PlaceInput!, id: ID!, to: ID!): Boolean!
 
   """Locks the month. The filing itself happens on the government's portal."""
   markReturnFiled(at: PlaceInput!, filedOn: Day!, form: GstForm!, gstin: String!, month: String!, opening: TaxesInput, reference: String!): Boolean!
@@ -1724,6 +1844,12 @@ type Mutation {
 
   """Another branch, department, job or manager from a day on."""
   moveEmployee(at: PlaceInput!, id: ID!, values: MoveInput!): Boolean!
+
+  """
+  Only for the owner. Writes who opened which chat, and why, in the history.
+  """
+  openChatAsAdmin(at: PlaceInput!, id: ID!, reason: String!): Boolean!
+  openChatBackup(at: PlaceInput!, proof: String!): String!
   payExpense(at: PlaceInput!, date: Day!, id: ID!, paidFromId: ID!): Boolean!
 
   """Takes the authenticator code, or the password when no app is set up."""
@@ -1794,6 +1920,15 @@ type Mutation {
   saveApprovalRule(active: Boolean!, at: PlaceInput!, conditions: RuleDocument!, id: ID, kind: String!, name: String!, steps: RuleDocument!): ID!
   saveBudget(at: PlaceInput!, branchId: ID!, lines: [BudgetAmount!]!, month: String!, restOfYear: Boolean!): Boolean!
 
+  """Only for the owner. Switches the chat on for the organisation."""
+  saveChatAdminKey(at: PlaceInput!, values: ChatAdminKeyInput!): Boolean!
+  saveChatKey(at: PlaceInput!, id: ID!, values: NewChatKeyInput!): Boolean!
+
+  """
+  Starts the chat for this person, or starts again after a forgotten PIN.
+  """
+  saveChatKeys(at: PlaceInput!, values: ChatKeysInput!): ID!
+
   """Leave the id out for a new contact."""
   saveContact(at: PlaceInput!, id: ID, values: ContactInput!): ID!
   saveDepartment(at: PlaceInput!, id: ID, name: String!): ID!
@@ -1831,6 +1966,7 @@ type Mutation {
 
   """Keeps the documents of a GSTR-2B file, some hundred at a time."""
   saveVendorReports(at: PlaceInput!, gstin: String!, isFirst: Boolean!, month: String!, reports: [VendorReportInput!]!): Boolean!
+  sendChatMessage(at: PlaceInput!, id: ID!, values: NewChatMessageInput!): Boolean!
 
   """Emails the customer of an invoice that is not paid yet."""
   sendPaymentReminder(at: PlaceInput!, id: ID!, message: String!, to: String!): Boolean!
@@ -1875,6 +2011,7 @@ type Mutation {
   """Returns true when the authenticator app is still needed."""
   signInWithPassword(email: String!, password: String!): Boolean!
   signOut: Boolean!
+  startChat(at: PlaceInput!, personId: ID!): ID!
   startMfaSetup: MfaSetup!
   startPasskey: String!
 
@@ -1920,6 +2057,13 @@ type Mutation {
   writeBankEntry(accountId: ID!, at: PlaceInput!, lineId: ID!, values: BankEntryInput!): Boolean!
 }
 
+type MyChatKeys {
+  exchangeKey: String!
+  id: ID!
+  salt: String!
+  signingKey: String!
+}
+
 type MyPasskey {
   createdAt: DateTime!
   id: ID!
@@ -1960,6 +2104,19 @@ type MyToday {
 
   """Minutes after midnight."""
   startsAt: Int!
+}
+
+input NewChatKeyInput {
+  adminKeyId: ID!
+  adminSealed: String!
+  copies: [ChatKeyCopyInput!]!
+  version: Int!
+}
+
+input NewChatMessageInput {
+  clientId: ID!
+  sealed: String!
+  version: Int!
 }
 
 input NewEmployeeInput {
@@ -2035,6 +2192,25 @@ type OpenDocument {
 type OpenPoint {
   employeeId: ID
   text: String!
+}
+
+type OpenedChat {
+  hasMore: Boolean!
+  keys: [OpenedChatKey!]!
+  messages: [ChatMessage!]!
+  people: [OpenedChatPerson!]!
+}
+
+type OpenedChatKey {
+  adminKeyId: ID!
+  makerSigningKey: String!
+  sealed: String!
+  version: Int!
+}
+
+type OpenedChatPerson {
+  id: ID!
+  name: String!
 }
 
 type Organisation {
@@ -2607,6 +2783,9 @@ type Query {
   accounts(at: PlaceInput!, on: Day!): [Account!]!
   adjustment(at: PlaceInput!, id: ID!): Adjustment!
   adjustments(after: String, at: PlaceInput!, first: Int, search: String, sort: AdjustmentSort): AdjustmentPage!
+
+  """Only for the owner: which chats there are, not what is in them."""
+  allChats(at: PlaceInput!): [ChatOverview!]!
   apiKeys(at: PlaceInput!): [ApiKey!]!
   approval(at: PlaceInput!, id: ID!): Approval!
 
@@ -2633,6 +2812,14 @@ type Query {
   bankStatements(accountId: ID!, at: PlaceInput!): [BankStatement!]!
   bankSuggestions(accountId: ID!, at: PlaceInput!): BankSuggestionList!
   budget(at: PlaceInput!, branchId: ID!, month: String!): [BudgetLine!]!
+  chat(at: PlaceInput!, before: ID, id: ID!): Chat!
+  chatAdminKeys(at: PlaceInput!): [LockedChatAdminKey!]!
+
+  """
+  The chats of the person. Asking also tells the others that they are here.
+  """
+  chatHome(at: PlaceInput!): ChatHome!
+  chatUnread(at: PlaceInput!): Int!
   closings(at: PlaceInput!): [Closing!]!
 
   """Names only, for choosing a stand-in or an approver."""
@@ -2734,6 +2921,7 @@ type Query {
   """Open invoices or bills of one contact, the oldest first."""
   openDocuments(at: PlaceInput!, contactId: ID!, kind: PaymentKind!): [OpenDocument!]!
   openInvites(at: PlaceInput!): [Invite!]!
+  openedChat(at: PlaceInput!, before: ID, id: ID!): OpenedChat!
   organisation(at: PlaceInput!): Organisation!
   organisationProfile(at: PlaceInput!): OrganisationProfile!
   organisationRequest(id: ID!): OrganisationRequest!

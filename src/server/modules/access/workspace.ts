@@ -19,6 +19,8 @@ export type Workspace = {
   scope: "all" | string[]
   /** The person entered their password or app code in the last few minutes. */
   proved: boolean
+  /** They signed in with an authenticator app or a passkey as well. */
+  mfa: boolean
 }
 
 /** One right, any one of several, or simply belonging to the organisation. */
@@ -52,7 +54,14 @@ export async function inWorkspace<Result>(
     await tx.execute(sql`
       select set_config('app.org_id', ${access.organisation.id}, true),
              set_config('app.branch_ids', ${scope === "all" ? "all" : scope.join(",")}, true)`)
-    return work({ tx, access, client, scope, proved: provedRecently(session) })
+    return work({
+      tx,
+      access,
+      client,
+      scope,
+      proved: provedRecently(session),
+      mfa: session.mfaAt !== null,
+    })
   })
 }
 
@@ -72,7 +81,7 @@ export async function asPerson<Result>(
       select set_config('app.org_id', ${access.organisation.id}, true),
              set_config('app.branch_ids', ${branchId}, true)`)
     const client = { ip: null, userAgent: null }
-    return work({ tx, access, client, scope: [branchId], proved: false })
+    return work({ tx, access, client, scope: [branchId], proved: false, mfa: false })
   })
 }
 
@@ -132,7 +141,7 @@ export async function asSystem<Result>(
       set_config('app.org_id', ${organisationId}, true), set_config('app.branch_ids', 'all', true)`)
     const access = await loadOrganisation(tx, organisationId)
     const client = { ip: null, userAgent: null }
-    return work({ tx, access, client, scope: "all", proved: false })
+    return work({ tx, access, client, scope: "all", proved: false, mfa: false })
   })
 }
 
