@@ -1995,6 +1995,9 @@ type Mutation {
   reverseJournal(at: PlaceInput!, date: Day!, id: ID!): ID!
   revokeApiKey(at: PlaceInput!, id: ID!): Boolean!
 
+  """Shows a notification of the call on phones where the app is closed."""
+  ringPerson(at: PlaceInput!, id: ID!, video: Boolean!): Boolean!
+
   """Checks the rows of a spreadsheet, and saves all of them or none."""
   runImport(accountId: ID, at: PlaceInput!, branchId: ID, date: Day, kind: ImportKind!, save: Boolean!, table: [ImportLine!]!): ImportReport!
 

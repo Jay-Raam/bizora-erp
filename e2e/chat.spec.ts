@@ -9,6 +9,7 @@ import {
   setUpAuthenticator,
   watchForProblems,
 } from "./helpers"
+import { tryCalls } from "./calls"
 import { tryCommunity } from "./community"
 import { tryNotifications } from "./notifications"
 
@@ -22,7 +23,11 @@ const picture = async (page: Page, name: string) => {
 // A microphone that beeps, and nobody who has to allow it.
 test.use({
   launchOptions: {
-    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
   },
 })
 
@@ -439,6 +444,7 @@ test("two people chat, on a second device too, and the owner opens it with a rea
     page.getByText(/Opened a chat as super admin/).filter({ visible: true })
   ).toBeVisible()
 
+  if (process.env.RELAY_URL) await tryCalls(page, guestPage, home)
   await tryCommunity(page, guestPage, home)
   await tryNotifications(guestPage, home)
   expect(problems).toEqual([])

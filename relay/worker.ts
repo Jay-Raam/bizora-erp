@@ -4,6 +4,9 @@
  * chat. Messages themselves never pass, not even encrypted: the app fetches them from its own
  * server, which checks the rights each time.
  *
+ * To start a call, two devices tell each other how to connect. That passes too, encrypted and
+ * signed on the devices. The call itself then goes from one to the other, not through here.
+ *
  * It also keeps the files of the chat, each encrypted on the device that sent it. Their names, types
  * and keys are not here.
  *
@@ -42,6 +45,8 @@ type Env = {
 declare const WebSocketPair: new () => { 0: WebSocket; 1: Line }
 declare const WebSocketRequestResponsePair: new (ask: string, answer: string) => unknown
 
+/** Version, key, call and the encrypted part. Nothing here can be read. */
+const SEALED = /^\d{1,6}\.[0-9a-f-]{36}\.[0-9a-f-]{36}\.[A-Za-z0-9+/=]{100,22000}$/
 const USER = "x-relay-user"
 const SIZE = "x-relay-size"
 const PIECE = 1_800_000
@@ -232,7 +237,8 @@ export class Room {
 
     const note = readNote(data)
     if (!note) return
-    const text = JSON.stringify({ type: note.type, chat: note.chat, from: guest.user })
+    const { type, chat, sealed } = note
+    const text = JSON.stringify({ type, chat, from: guest.user, sealed })
     // Who sent it is added here, so nobody can type in the name of somebody else.
     for (const user of new Set([
       ...note.to,
@@ -281,13 +287,17 @@ function send(line: Line, text: string) {
 export function readNote(data: string | ArrayBuffer) {
   if (typeof data !== "string" || data.length > 25_000) return null
   try {
-    const { type, chat, to } = JSON.parse(data) as Record<string, unknown>
-    if (type !== "typing" && type !== "news" && type !== "progress") return null
+    const { type, chat, to, sealed } = JSON.parse(data) as Record<string, unknown>
+    if (type !== "typing" && type !== "news" && type !== "progress" && type !== "call")
+      return null
     if (typeof chat !== "string" || !ID.test(chat)) return null
     if (!Array.isArray(to) || to.length > MOST_PEOPLE) return null
     if (!to.every((user): user is string => typeof user === "string" && ID.test(user)))
       return null
-    return { type, chat, to }
+    // Only the setup of a call carries anything, and only in this form.
+    if (type !== "call") return { type, chat, to }
+    if (to.length > 1 || typeof sealed !== "string" || !SEALED.test(sealed)) return null
+    return { type, chat, to, sealed }
   } catch {
     return null
   }

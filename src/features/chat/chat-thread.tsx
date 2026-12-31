@@ -46,6 +46,7 @@ import { dayOf, formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
 import { describeAvailability } from "./availability"
 import type { Attached } from "./attachments"
+import { CallButtons } from "./calls/call-buttons"
 import { sendFile, sendPhoto, sendVoice, type Recording } from "./chat-files"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
 import {
@@ -421,6 +422,7 @@ function Thread({
         status={status}
         onInfo={isGroup || person ? () => setShowsInfo(true) : undefined}
       >
+        {person?.ready && !home.isDemo && <CallButtons person={person} inChat={inChat} />}
         {entry && (
           <ThreadMenu entry={entry} onSearch={() => setSearch((old) => old ?? "")} />
         )}

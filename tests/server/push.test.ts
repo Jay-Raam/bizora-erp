@@ -256,3 +256,35 @@ describe("what travels to the browser", () => {
     expect(plain.toString()).toContain('{"title":"Anu"}')
   })
 })
+
+describe("a call", () => {
+  it("rings the other person only, and needs a chat of the two", async () => {
+    const RING = `mutation($at: PlaceInput!, $id: ID!, $video: Boolean!) { ringPerson(at: $at, id: $id, video: $video) }`
+    const [dina, esha] = await Promise.all(
+      ["Dina", "Esha"].map(
+        async (name) => new Device(await join(place, "Viewer", "chennai", name), place.at)
+      )
+    )
+    await Promise.all([dina, esha].map((one) => one.setPin("48201736")))
+    const tablet = newBrowser()
+    await esha.person.browser.do(SAVE, tablet.values)
+    const own = await dina.do<string>(START, { personId: esha.person.id })
+    await dina.do(RING, { id: own, video: true })
+    const [notice] = await send(tablet)
+    expect(notice.notice).toMatchObject({
+      title: "Dina",
+      body: "Incoming video call",
+      tag: `call-${own}`,
+      path: `/o/${place.slug}/b/all/chat?with=${dina.person.id}`,
+    })
+    expect(await anu.codeOf(RING, { id: own, video: false })).toBe("NOT_FOUND")
+    await esha.do(ARRANGE, { id: own, pinned: false, muted: true })
+    await dina.do(RING, { id: own, video: false })
+    expect(await send(tablet)).toEqual([])
+    await authDatabase()
+      .update(users)
+      .set({ demo: true })
+      .where(eq(users.id, dina.person.id))
+    expect(await dina.codeOf(RING, { id: own, video: false })).toBe("NOT_ALLOWED")
+  })
+})

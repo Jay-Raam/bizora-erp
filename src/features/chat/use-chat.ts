@@ -40,6 +40,14 @@ export function useIsOnline(person: Home["people"][number] | null | undefined): 
   return isOpen ? here.has(person.id) : person.online
 }
 
+/** Somebody on the phone, for their photo. The list may not be loaded on this page. */
+export function useCaller(personId: string) {
+  const { at } = useWorkspace().settings
+  return useApi(ChatHomeDocument, { at }).data?.chatHome.people.find(
+    (person) => person.id === personId
+  )
+}
+
 /** Who is typing in this chat now. */
 export function useTyping(chatId: string | undefined): string[] {
   const typing = useChatLine((line) => line.typing)

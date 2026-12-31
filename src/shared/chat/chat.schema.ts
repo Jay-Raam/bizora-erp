@@ -80,6 +80,14 @@ export const messageContentSchema = z
       .object({ author: z.string().max(200), text: z.string().max(200) })
       .optional(),
     file: sentFileSchema.optional(),
+    /** Written by the device that called, when the call is over. */
+    call: z
+      .object({
+        video: z.boolean(),
+        /** Empty when nobody answered. */
+        seconds: z.int().min(0).max(86_400).nullable(),
+      })
+      .optional(),
     /** A record of Bizora. Each reader sees of it what their own role allows. */
     record: z
       .object({
@@ -89,7 +97,7 @@ export const messageContentSchema = z
       })
       .optional(),
   })
-  .refine(({ text, file, record }) => text !== "" || file || record)
+  .refine(({ text, file, record, call }) => text !== "" || file || record || call)
 export type MessageContent = z.infer<typeof messageContentSchema>
 
 // ---------- Groups ----------
@@ -157,3 +165,45 @@ export const availabilitySchema = z.object({
 /** What somebody shows to everybody is erased after this. */
 export const STATUS_HOURS = 24
 export const LONGEST_STATUS = 500
+
+// ---------- Calls ----------
+
+const device = { by: z.uuid() }
+/**
+ * What two devices say to each other to set up a call. Each comes signed by the person, so nobody in
+ * between can put themselves into the call. `by` is the window that speaks: one person may have the
+ * app open twice.
+ */
+export const callSignalSchema = z.discriminatedUnion("type", [
+  z.object({ ...device, type: z.literal("ring"), video: z.boolean(), at: z.number() }),
+  z.object({ ...device, type: z.literal("accept") }),
+  z.object({ ...device, type: z.literal("decline"), busy: z.boolean() }),
+  z.object({ ...device, type: z.literal("offer"), sdp: z.string().max(14_000) }),
+  z.object({ ...device, type: z.literal("answer"), sdp: z.string().max(14_000) }),
+  z.object({
+    ...device,
+    type: z.literal("ways"),
+    /** Addresses at which this device may be reached. */
+    candidates: z
+      .array(
+        z.object({
+          candidate: z.string().max(500),
+          sdpMid: z.string().max(20).nullable(),
+          sdpMLineIndex: z.int().min(0).max(20).nullable(),
+        })
+      )
+      .max(30),
+  }),
+  z.object({
+    ...device,
+    type: z.literal("state"),
+    muted: z.boolean(),
+    shows: z.enum(["nothing", "camera", "screen"]),
+  }),
+  z.object({ ...device, type: z.literal("end") }),
+])
+export type CallSignal = z.infer<typeof callSignalSchema>
+type Unsigned<Signal> = Signal extends unknown ? Omit<Signal, "by"> : never
+export type NewCallSignal = Unsigned<CallSignal>
+/** After this nobody rings any more. */
+export const RING_SECONDS = 45

@@ -41,6 +41,7 @@ import { AppError, notFound } from "../../errors"
 import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
 import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
+import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { listStatuses, syncCommunity } from "./community.service"
 import { keepWithMessage } from "./files.service"
@@ -581,6 +582,15 @@ export async function sendMessage(
   if (fileId) await keepWithMessage(workspace, chatId, fileId, message.id)
   await tx.update(chats).set({ lastMessageId: message.id }).where(eq(chats.id, chatId))
   await queueChatNotices(workspace, message.id)
+}
+
+/** Rings a phone on which the app is closed. The call itself needs nothing from the server. */
+export async function ringPerson(workspace: Workspace, chatId: string, video: boolean) {
+  refuseDemo(workspace.access.user, "call anybody")
+  await limitRate("chatCall", meOf(workspace))
+  const { kind } = await findChat(workspace, chatId)
+  if (kind !== "direct") throw notFound("The chat")
+  await workspace.tx.execute(sql`select queue_call_notice(${chatId}, ${video})`)
 }
 
 export async function deleteMessage(workspace: Workspace, id: string) {

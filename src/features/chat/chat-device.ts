@@ -155,7 +155,7 @@ const isAboutTheKey = (error: unknown) =>
  * Runs `work` with the key that everybody in the chat has now. Somebody may join, leave or change
  * their keys at the same moment. The server then refuses, and this looks again.
  */
-async function withFittingKey<Result>(
+export async function withFittingKey<Result>(
   { at, chatId, adminKey, me }: InChat,
   work: (version: number, key: CryptoKey) => Promise<Result>
 ): Promise<Result> {

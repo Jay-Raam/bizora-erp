@@ -25,6 +25,9 @@ async function show({ title, body, path, tag, badge }) {
     body,
     tag,
     renotify: true,
+    // A call stays on the screen until somebody answers or it is over.
+    requireInteraction: tag.startsWith("call"),
+    vibrate: tag.startsWith("call") ? [400, 200, 400, 200, 400] : undefined,
     icon: "/icons/icon-192.png",
     data: { path },
   })

@@ -48,7 +48,13 @@ describe("a ticket for the relay", () => {
   })
 })
 
+const SETUP = `3.${ANU}.${ROOM}.${"A".repeat(400)}`
+
 describe("what passes through the relay", () => {
+  it("carries the setup of a call as it is, encrypted", () => {
+    const call = { type: "call", chat: ROOM, to: [BALA], sealed: SETUP }
+    expect(readNote(JSON.stringify(call))).toEqual(call)
+  })
   it("is a few fixed words, never a text", () => {
     expect(
       readNote(JSON.stringify({ type: "news", chat: ROOM, to: [BALA], text: "Hello" }))
@@ -60,6 +66,10 @@ describe("what passes through the relay", () => {
       JSON.stringify({ type: "news", chat: ROOM, to: ["everybody"] }),
       JSON.stringify({ type: "news", chat: ROOM, to: Array(501).fill(BALA) }),
       new ArrayBuffer(8),
+      // A call without its encrypted part, with a readable one, or to many at once.
+      JSON.stringify({ type: "call", chat: ROOM, to: [BALA] }),
+      JSON.stringify({ type: "call", chat: ROOM, to: [BALA], sealed: "Hello Bala" }),
+      JSON.stringify({ type: "call", chat: ROOM, to: [ANU, BALA], sealed: SETUP }),
     ])
       expect(readNote(wrong)).toBeNull()
   })

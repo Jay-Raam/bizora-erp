@@ -23,6 +23,8 @@ const LIMITS = {
   inviteUser: { limit: 50, seconds: HOUR },
   // A chat PIN may be short. The backup it opens is only handed out after a right one.
   chatPin: { limit: 10, seconds: HOUR },
+  // Rings a phone that is locked.
+  chatCall: { limit: 30, seconds: HOUR },
   chatFile: { limit: 120, seconds: HOUR },
   chatSend: { limit: 60, seconds: MINUTE },
   apiKey: { limit: 600, seconds: MINUTE },

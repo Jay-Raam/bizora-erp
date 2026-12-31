@@ -11,8 +11,16 @@ export function describeOpened(opened: Opened | undefined): string {
   return "This message could not be opened"
 }
 
+function describeCall({ video, seconds }: NonNullable<MessageContent["call"]>) {
+  const kind = video ? "video call" : "voice call"
+  if (seconds === null) return `Missed ${kind}`
+  const minutes = Math.floor(seconds / 60)
+  return `${video ? "Video call" : "Voice call"}, ${minutes}:${String(seconds % 60).padStart(2, "0")}`
+}
+
 /** A message in one line: its text, or what it carries. */
-export function describeContent({ text, file, record }: MessageContent): string {
+export function describeContent({ text, file, record, call }: MessageContent): string {
+  if (call) return describeCall(call)
   if (record && !text) return `${DOCUMENT_KINDS[record.kind].label} ${record.number}`
   if (!file) return text
   if (file.seconds !== undefined) return "Voice note"

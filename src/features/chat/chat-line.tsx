@@ -7,6 +7,7 @@ import { useWorkspace } from "@/features/workspace/workspace-context"
 import { ChatLineDocument } from "@/graphql/generated/graphql"
 import { callApi } from "@/lib/api"
 import { useChatLine } from "@/stores/chat-line"
+import { hearCall } from "./calls/incoming"
 import type { Place } from "./chat-device"
 import { popUp } from "./pop-up"
 
@@ -14,6 +15,7 @@ type News =
   | { type: "here"; users: string[] }
   | { type: "came" | "left"; user: string }
   | { type: "typing" | "news" | "progress"; chat: string; from: string }
+  | { type: "call"; chat: string; from: string; sealed: string }
 
 const TYPING_LASTS = 5_000
 const FIRST_WAIT = 1_000
@@ -80,6 +82,11 @@ function keepOpen(
         else next.delete(news.user)
         return { here: next }
       })
+    if (news.type === "call")
+      return hearCall(at, news, queries, (chat, person) => {
+        useChatLine.getState().tell({ type: "news", chat, to: [person] })
+        void askAgain(queries)
+      })
     const who = `${news.chat} ${news.from}`
     if (news.type === "typing") return setTyping(who, true)
     if (news.type === "news") setTyping(who, false)
@@ -119,7 +126,7 @@ function keepOpen(
     }
     socket.onmessage = ({ data }) => {
       heard = true
-      if (data !== "pong") void hear(JSON.parse(data as string) as News)
+      if (data !== "pong") hear(JSON.parse(data as string) as News).catch(() => {})
     }
     socket.onclose = () => {
       clearInterval(pings)

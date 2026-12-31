@@ -314,3 +314,7 @@ mutation SwitchCommunity($at: PlaceInput!, $on: Boolean!) {
 mutation SetAvailability($at: PlaceInput!, $availability: String!, $minutes: Int) {
   setAvailability(at: $at, availability: $availability, minutes: $minutes)
 }
+
+mutation RingPerson($at: PlaceInput!, $id: ID!, $video: Boolean!) {
+  ringPerson(at: $at, id: $id, video: $video)
+}

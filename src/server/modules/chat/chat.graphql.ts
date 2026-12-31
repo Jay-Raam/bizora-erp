@@ -482,6 +482,19 @@ builder.mutationFields((t) => ({
       return true
     },
   }),
+  ringPerson: t.boolean({
+    description: "Shows a notification of the call on phones where the app is closed.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      video: t.arg.boolean({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.ringPerson(inside(context), check(id, args.id), args.video)
+      return true
+    },
+  }),
   editChatMessage: t.boolean({
     extensions: allow("member"),
     args: {

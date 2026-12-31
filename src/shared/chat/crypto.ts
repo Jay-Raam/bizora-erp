@@ -318,6 +318,13 @@ export const reactionContext = (
   messageId: string
 ) => `reaction|${chatId}|${version}|${keysId}|${messageId}`
 
+export const callContext = (
+  chatId: string,
+  version: number,
+  keysId: string,
+  callId: string
+) => `call|${chatId}|${version}|${keysId}|${callId}`
+
 /**
  * Sixty digits that are the same for two people who have the real keys of each other. When they
  * compare them face to face, they know that nobody stands in between.

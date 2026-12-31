@@ -5,8 +5,10 @@ import {
   ClockIcon,
   CopyIcon,
   PencilIcon,
+  PhoneIcon,
   ReplyIcon,
   Trash2Icon,
+  VideoIcon,
 } from "lucide-react"
 import { useState } from "react"
 import { cn } from "cn"
@@ -33,7 +35,7 @@ import { REACTIONS, type MessageContent, type Reaction } from "@/shared/chat/cha
 import { formatClock } from "@/shared/moments"
 import type { Opened } from "./chat-device"
 import { FilePart, RecordPart } from "./message-parts"
-import { describeOpened } from "./message-text"
+import { describeContent, describeOpened } from "./message-text"
 
 export type Tick = "sent" | "delivered" | "read"
 
@@ -77,6 +79,16 @@ function Text({ content }: { content: MessageContent }) {
         </div>
       )}
       {content.file && <FilePart file={content.file} />}
+      {content.call && (
+        <p className="flex items-center gap-2 font-medium">
+          {content.call.video ? (
+            <VideoIcon className="size-4" />
+          ) : (
+            <PhoneIcon className="size-4" />
+          )}
+          {describeContent(content)}
+        </p>
+      )}
       {content.record && <RecordPart record={content.record} />}
       {content.text && <p className="break-words whitespace-pre-wrap">{content.text}</p>}
     </>
