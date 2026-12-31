@@ -30,6 +30,8 @@ export function describeNote(
   switch (note.kind) {
     case "created":
       return `${who} made the group "${note.name}"`
+    case "opened":
+      return `"${note.name}" was opened`
     case "renamed":
       return `${who} renamed the group to "${note.name}"`
     case "added":

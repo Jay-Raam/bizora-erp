@@ -24,17 +24,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { NewAdminKey } from "./admin-key"
-import type { Home, Me } from "./chat-device"
+import type { Entry, Home, Me } from "./chat-device"
 import { ChatList } from "./chat-list"
 import { EncryptionNote } from "./encryption-note"
 import { ChangePinDialog, ChatStep, EnterPin, NewPin } from "./chat-pin"
 import { DirectThread, GroupThread } from "./chat-thread"
+import { CommunityList } from "./community-list"
 import { readDeviceKeys } from "./device-store"
 import { NewGroupDialog } from "./group-dialogs"
 import { MyProfileDialog } from "./my-profile"
 import { NotificationsBanner, NotificationsDialog } from "./notifications"
+import { StatusList } from "./status-list"
+import { StatusViewer } from "./status-viewer"
 import { useChatHome } from "./use-chat"
 
 /** One step after the other: the key of the super admin, the PIN of the person, then the chats. */
@@ -102,7 +106,23 @@ function Chats({
   const { basePath } = useWorkspace()
   const search = useSearchParams()
   const [personId, groupId] = [search.get("with"), search.get("group")]
-  const chosen = groupId ?? personId
+  const statusId = search.get("status")
+  const chosen = groupId ?? personId ?? statusId
+  const own = home.chats.filter(({ kind }) => kind === "direct" || kind === "group")
+  const community = home.chats.filter(
+    ({ kind }) => kind === "place" || kind === "channel"
+  )
+  const asked = search.get("tab")
+  const [tab, setTab] = useState(() =>
+    statusId || asked === "status"
+      ? "status"
+      : asked === "community" || community.some((chat) => chat.id === groupId)
+        ? "community"
+        : "chats"
+  )
+  const newIn = (chats: Entry[]) =>
+    chats.reduce((sum, chat) => sum + (chat.muted ? 0 : chat.unread), 0)
+  const newStatuses = home.statuses.filter((status) => status.unseen > 0).length
   const [dialog, setDialog] = useState<"pin" | "group" | "profile" | "bell" | null>(null)
   const close = () => setDialog(null)
   return (
@@ -151,10 +171,39 @@ function Chats({
           </div>
         </div>
         {!home.isDemo && <NotificationsBanner />}
-        <ChatList home={home} me={me} chosen={chosen} />
+        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
+          <TabsList className="mx-3 mt-2 w-auto">
+            <Tab value="chats" count={newIn(own)}>
+              Chats
+            </Tab>
+            <Tab value="status" count={newStatuses}>
+              Status
+            </Tab>
+            <Tab value="community" count={newIn(community)}>
+              Community
+            </Tab>
+          </TabsList>
+          <TabsContent value="chats" className="flex min-h-0 flex-col">
+            <ChatList home={home} me={me} chats={own} chosen={chosen} />
+          </TabsContent>
+          <TabsContent value="status" className="flex min-h-0 flex-col">
+            <StatusList home={home} me={me} adminKey={adminKey} chosen={chosen} />
+          </TabsContent>
+          <TabsContent value="community" className="flex min-h-0 flex-col">
+            <CommunityList home={home} me={me} chats={community} chosen={chosen} />
+          </TabsContent>
+        </Tabs>
       </div>
       <div className={cn("min-h-0 min-w-0", !chosen && "hidden md:block")}>
-        {groupId ? (
+        {statusId && !groupId && !personId ? (
+          <StatusViewer
+            key={statusId}
+            chatId={statusId}
+            home={home}
+            me={me}
+            adminKey={adminKey}
+          />
+        ) : groupId ? (
           <GroupThread
             key={groupId}
             groupId={groupId}
@@ -185,5 +234,27 @@ function Chats({
         <MyProfileDialog person={home.me} open={dialog === "profile"} onClose={close} />
       )}
     </div>
+  )
+}
+
+function Tab({
+  value,
+  count,
+  children,
+}: {
+  value: string
+  count: number
+  children: React.ReactNode
+}) {
+  return (
+    <TabsTrigger value={value} className="px-2">
+      {children}
+      {count > 0 && (
+        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] font-medium text-primary-foreground">
+          {count}
+          <span className="sr-only"> new</span>
+        </span>
+      )}
+    </TabsTrigger>
   )
 }

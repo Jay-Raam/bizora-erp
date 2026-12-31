@@ -1,6 +1,7 @@
 import "server-only"
 import { logger } from "../logger"
 import { attendToApprovals } from "../modules/approvals/time-limits"
+import { eraseOldStatuses } from "../modules/chat/community.service"
 import { eraseLeftoverFiles } from "../modules/chat/files.service"
 import { doDailyWork } from "../modules/employees/daily-work"
 import { removeOldEmails, sendWaitingEmails } from "../modules/mail/send-waiting"
@@ -24,6 +25,8 @@ export async function doWaitingWork(): Promise<void> {
     lastLook = Date.now()
     // Before the emails, because a reminder is one.
     await trying("approvals", attendToApprovals)
+    // First the messages, then the files that belonged to them.
+    await trying("old statuses", eraseOldStatuses)
     await trying("chat files", eraseLeftoverFiles)
   }
   await trying("notifications", sendWaitingNotices)
@@ -34,6 +37,7 @@ export async function doEverythingDue(): Promise<void> {
   await trying("people", doDailyWork)
   await trying("repeating invoices", makeDueInvoices)
   await trying("payment reminders", sendDueReminders)
+  await trying("old statuses", eraseOldStatuses)
   await trying("chat files", eraseLeftoverFiles)
   await trying("approvals", attendToApprovals)
   await trying("email", sendEmails)

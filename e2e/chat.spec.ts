@@ -9,6 +9,7 @@ import {
   setUpAuthenticator,
   watchForProblems,
 } from "./helpers"
+import { tryCommunity } from "./community"
 import { tryNotifications } from "./notifications"
 
 const picture = async (page: Page, name: string) => {
@@ -106,7 +107,7 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   browser,
 }) => {
   // One long story of three devices.
-  test.setTimeout(300_000)
+  test.setTimeout(420_000)
   const problems = watchForProblems(page)
   await becomeOwner(page, browser, "Nila Owner", newEmail("owner"))
   const company = `Chat ${randomBytes(4).toString("hex")}`
@@ -438,6 +439,7 @@ test("two people chat, on a second device too, and the owner opens it with a rea
     page.getByText(/Opened a chat as super admin/).filter({ visible: true })
   ).toBeVisible()
 
+  await tryCommunity(page, guestPage, home)
   await tryNotifications(guestPage, home)
   expect(problems).toEqual([])
   expect(guestProblems).toEqual([])

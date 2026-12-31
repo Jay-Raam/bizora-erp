@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   aboutSchema,
   adminKeySchema,
+  availabilitySchema,
   chatKeysSchema,
   lockedKeysSchema,
   newChatKeySchema,
@@ -18,6 +19,7 @@ import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import * as service from "./chat.service"
+import * as community from "./community.service"
 import * as files from "./files.service"
 import * as groups from "./groups.service"
 import * as profiles from "./profiles.service"
@@ -70,6 +72,8 @@ const PersonType = builder.objectRef<NonNullable<Home["me"]>>("ChatPerson").impl
     job: t.exposeString("job"),
     department: t.exposeString("department"),
     branch: t.exposeString("branch"),
+    availability: t.exposeString("availability"),
+    availableAgain: t.expose("availableAgain", { type: "DateTime", nullable: true }),
   }),
 })
 const NoteType = builder.objectRef<ChatNote>("ChatNote").implement({
@@ -109,12 +113,25 @@ const EntryType = builder.objectRef<Home["chats"][number]>("ChatEntry").implemen
     id: t.exposeID("id"),
     kind: t.exposeString("kind"),
     personId: t.exposeID("personId", { nullable: true }),
+    isNew: t.exposeBoolean("isNew", {
+      description: "Nothing was written since this person came in.",
+    }),
     pinned: t.exposeBoolean("pinned"),
     muted: t.exposeBoolean("muted"),
     name: t.exposeString("name"),
     unread: t.exposeInt("unread"),
     last: t.expose("last", { type: MessageType }),
     key: t.expose("key", { type: KeyType, nullable: true }),
+  }),
+})
+const StatusType = builder.objectRef<Home["statuses"][number]>("ChatStatus").implement({
+  description: "What one person shows of the last day.",
+  fields: (t) => ({
+    chatId: t.exposeID("chatId"),
+    personId: t.exposeID("personId"),
+    posts: t.exposeInt("posts"),
+    unseen: t.exposeInt("unseen"),
+    lastAt: t.expose("lastAt", { type: "DateTime" }),
   }),
 })
 const HomeType = builder.objectRef<Home>("ChatHome").implement({
@@ -127,6 +144,8 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
     me: t.expose("me", { type: PersonType, nullable: true }),
     people: t.expose("people", { type: [PersonType] }),
     chats: t.expose("chats", { type: [EntryType] }),
+    statuses: t.expose("statuses", { type: [StatusType] }),
+    hasCommunity: t.exposeBoolean("hasCommunity"),
   }),
 })
 const ReceiverType = builder
@@ -173,6 +192,7 @@ const ChatType = builder.objectRef<Chat>("Chat").implement({
     members: t.expose("members", { type: [MemberType] }),
     reactions: t.expose("reactions", { type: [ReactionType] }),
     iAmAdmin: t.exposeBoolean("iAmAdmin"),
+    mayWrite: t.exposeBoolean("mayWrite"),
   }),
 })
 const OverviewType = builder.objectRef<Overview>("ChatOverview").implement({
@@ -505,6 +525,39 @@ builder.mutationFields((t) => ({
     },
     resolve: async (_, { pinned, muted, ...args }, context) => {
       await service.arrangeChat(inside(context), check(id, args.id), { pinned, muted })
+      return true
+    },
+  }),
+  startStatus: t.id({
+    description: "The chat in which this person shows their day.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => community.myStatusChat(inside(context)),
+  }),
+  switchCommunity: t.boolean({
+    description: "Only for the owner.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      on: t.arg.boolean({ required: true }),
+    },
+    resolve: async (_, { on }, context) => {
+      await community.switchCommunity(inside(context), on)
+      return true
+    },
+  }),
+  setAvailability: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      availability: t.arg.string({ required: true }),
+      minutes: t.arg.int(),
+    },
+    resolve: async (_, { availability, minutes }, context) => {
+      await community.setAvailability(
+        inside(context),
+        check(availabilitySchema, { availability, minutes: minutes ?? null })
+      )
       return true
     },
   }),

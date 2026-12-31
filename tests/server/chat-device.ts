@@ -17,10 +17,10 @@ import type { Person } from "./browser"
 /** Does in tests what the chat page does on somebody's device. */
 
 export const HOME = `query($at: PlaceInput!) { chatHome(at: $at) { isOwner adminKey { id exchangeKey } mine { id salt }
-  people { id name ready seenAt about photo job department branch } me { id about photo } chats { id kind personId name pinned muted unread last { id sealed note { kind } } } } }`
+  people { id name ready seenAt about photo job department branch } me { id about photo } hasCommunity statuses { chatId personId posts unseen } chats { id kind personId name isNew pinned muted unread last { id sealed note { kind } } } } }`
 export const CHAT = `query($at: PlaceInput!, $id: ID!) { chat(at: $at, id: $id) {
   messages { id note { kind person name } version senderId senderKeysId signingKey clientId sealed editedAt } version keyFits
-  keys { version sealed makerSigningKey } receivers { userId keysId exchangeKey signingKey } members { userId isAdmin deliveredTo readTo } reactions { messageId userId keysId version sealed signingKey } iAmAdmin } }`
+  keys { version sealed makerSigningKey } receivers { userId keysId exchangeKey signingKey } members { userId isAdmin deliveredTo readTo } reactions { messageId userId keysId version sealed signingKey } iAmAdmin mayWrite } }`
 export const SAVE_KEYS = `mutation($at: PlaceInput!, $values: ChatKeysInput!) { saveChatKeys(at: $at, values: $values) }`
 export const BACKUP = `mutation($at: PlaceInput!, $proof: String!) { openChatBackup(at: $at, proof: $proof) }`
 export const CHANGE_PIN = `mutation($at: PlaceInput!, $proof: String!, $values: LockedChatKeysInput!) { changeChatPin(at: $at, proof: $proof, values: $values) }`
@@ -70,8 +70,11 @@ export type Chat = {
     signingKey: string
   }[]
   iAmAdmin: boolean
+  mayWrite: boolean
 }
 export type Home = {
+  hasCommunity: boolean
+  statuses: { chatId: string; personId: string; posts: number; unseen: number }[]
   adminKey: { id: string; exchangeKey: string } | null
   mine: { id: string; salt: string } | null
   people: {
@@ -86,6 +89,7 @@ export type Home = {
     id: string
     kind: string
     personId: string | null
+    isNew: boolean
     pinned: boolean
     muted: boolean
     name: string

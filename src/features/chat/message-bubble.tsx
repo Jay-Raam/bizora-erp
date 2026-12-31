@@ -94,7 +94,8 @@ const REACTION_NAMES: Record<Reaction, string> = {
 
 type Actions = {
   onReact: (emoji: Reaction) => void
-  onReply: () => void
+  /** Not where this person may only read. */
+  onReply?: () => void
   /** Only for a while after sending. */
   onEdit?: () => void
   onDelete: () => void
@@ -175,9 +176,11 @@ export function MessageBubble({
               ))}
             </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={actions.onReply}>
-              <ReplyIcon /> Reply
-            </DropdownMenuItem>
+            {actions.onReply && (
+              <DropdownMenuItem onSelect={actions.onReply}>
+                <ReplyIcon /> Reply
+              </DropdownMenuItem>
+            )}
             {text !== "" && (
               <DropdownMenuItem
                 onSelect={() =>

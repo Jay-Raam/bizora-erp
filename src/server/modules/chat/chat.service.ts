@@ -1,7 +1,21 @@
 import "server-only"
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm"
 import {
   EDIT_MINUTES,
+  STATUS_HOURS,
   type ChatKeysValues,
   type LockedKeysValues,
   type NewChatKey,
@@ -28,6 +42,7 @@ import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
 import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
 import type { Workspace } from "../access/workspace"
+import { listStatuses, syncCommunity } from "./community.service"
 import { keepWithMessage } from "./files.service"
 import { listPeople } from "./profiles.service"
 import { queueChatNotices } from "../push/push.service"
@@ -160,9 +175,18 @@ export async function loadHome(workspace: Workspace) {
     adminKey: adminKey ?? null,
     mine: mine ?? null,
   }
-  if (!mine || !adminKey) return { ...about, me: null, people: [], chats: [] }
+  if (!mine || !adminKey)
+    return {
+      ...about,
+      me: null,
+      people: [],
+      chats: [],
+      statuses: [],
+      hasCommunity: false,
+    }
 
   await noteThatIAmHere(workspace)
+  const hasCommunity = await syncCommunity(workspace)
   const people = await listPeople(workspace)
 
   // Direct chats have one other person. Their name stays when they leave the team, as "left".
@@ -177,6 +201,8 @@ export async function loadHome(workspace: Workspace) {
       pinned: sql<boolean>`${chatMembers.pinnedAt} is not null`,
       muted: chatMembers.muted,
       unread: unreadOf(workspace),
+      /** Nothing was written since this person came in, so the last message is not for them. */
+      isNew: sql<boolean>`${chatMessages.sentAt} < ${chatMembers.joinedAt}`,
       last: messageFields,
     })
     .from(chats)
@@ -187,7 +213,7 @@ export async function loadHome(workspace: Workspace) {
     .innerJoin(chatMessages, eq(chatMessages.id, chats.lastMessageId))
     .leftJoin(chatPersonKeys, eq(chatPersonKeys.id, chatMessages.senderKeysId))
     .leftJoin(users, and(eq(chats.kind, "direct"), eq(users.id, other)))
-    .where(eq(chats.orgId, orgOf(workspace)))
+    .where(and(eq(chats.orgId, orgOf(workspace)), ne(chats.kind, "status")))
     .orderBy(sql`${chatMembers.pinnedAt} is null`, desc(chats.lastMessageId))
     .limit(500)
   const keys = await keysFor(
@@ -197,6 +223,8 @@ export async function loadHome(workspace: Workspace) {
   )
   return {
     ...about,
+    hasCommunity,
+    statuses: await listStatuses(workspace),
     me: people.find((person) => person.id === meOf(workspace)) ?? null,
     people: people.filter((person) => person.id !== meOf(workspace)),
     chats: list.map((chat) => ({
@@ -214,6 +242,7 @@ const unreadOf = (
 ) => sql<number>`(select count(*)::int from chat_messages g
   where g.chat_id = chat_members.chat_id and g.sender_id <> ${meOf(workspace)}
     and g.deleted_at is null and g.note is null and g.sent_at >= chat_members.joined_at
+    and not exists (select 1 from chats s where s.id = g.chat_id and s.kind = 'status')
     and (chat_members.read_to is null or g.id > chat_members.read_to))`
 
 /** The address of the relay with a ticket for it, when there is one. */
@@ -407,7 +436,12 @@ export async function loadChat(
   const { kind, joinedAt } = await findChat(workspace, chatId)
   const mine = await findMine(workspace)
   const { receivers, version, fits } = await findKeyState(workspace, chatId)
-  const messages = await loadMessages(workspace, chatId, before, joinedAt)
+  const messages = await loadMessages(
+    workspace,
+    chatId,
+    before,
+    kind === "status" ? laterOf(joinedAt, aDayAgo()) : joinedAt
+  )
   return {
     messages,
     hasMore: messages.length === PAGE,
@@ -419,7 +453,9 @@ export async function loadChat(
       workspace,
       messages.map((message) => message.id)
     ),
-    iAmAdmin: kind === "group" && (await isGroupAdmin(workspace, chatId)),
+    iAmAdmin:
+      (kind === "group" || kind === "channel") && (await isGroupAdmin(workspace, chatId)),
+    mayWrite: await mayWrite(workspace, chatId),
     members: await workspace.tx
       .select({
         userId: chatMembers.userId,
@@ -438,6 +474,17 @@ export async function loadChat(
       .where(eq(chatMembers.chatId, chatId))
       .orderBy(desc(chatMembers.isAdmin), asc(chatMembers.joinedAt)),
   }
+}
+
+const aDayAgo = () => new Date(Date.now() - STATUS_HOURS * 60 * 60_000)
+const laterOf = (a: Date, b: Date) => (a > b ? a : b)
+
+/** In announcements only some people write, and in a status only its owner. */
+async function mayWrite({ tx }: Workspace, chatId: string) {
+  const { rows } = await tx.execute<{ yes: boolean }>(
+    sql`select app_may_write(${chatId}) as yes`
+  )
+  return rows[0].yes
 }
 
 async function isGroupAdmin({ tx }: Workspace, chatId: string) {
@@ -509,8 +556,13 @@ export async function sendMessage(
 ) {
   const { tx } = workspace
   const { mine, receivers } = await needFittingKey(workspace, chatId, version)
+  if (!(await mayWrite(workspace, chatId)))
+    throw new AppError("NOT_ALLOWED", "Only chosen people write here.")
   if (receivers.length < 2)
-    throw new AppError("CONFLICT", "There is nobody left in this chat to write to.")
+    throw new AppError(
+      "CONFLICT",
+      "There is nobody here who could read it. The others need a chat PIN first."
+    )
   const [message] = await tx
     .insert(chatMessages)
     .values({

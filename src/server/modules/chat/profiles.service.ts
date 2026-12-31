@@ -1,7 +1,7 @@
 import "server-only"
 import { and, asc, eq, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
-import { ONLINE_SECONDS, PHOTO_SIZE } from "@/shared/chat/chat.schema"
+import { ONLINE_SECONDS, PHOTO_SIZE, type Availability } from "@/shared/chat/chat.schema"
 import { LARGEST_IMAGE } from "@/shared/documents/branding"
 import { findFileType } from "@/shared/people/files"
 import {
@@ -22,6 +22,14 @@ const contextOf = (orgId: string, userId: string) => `chat-photo:${orgId}:${user
 /** A small file can hold a picture that fills the memory. */
 const MOST_DOTS = 40_000_000
 
+const isOver = sql`${chatProfiles.availableAgain} <= now()`
+const availabilityNow = {
+  availability: sql<Availability>`case when ${isOver} then '' else coalesce(${chatProfiles.availability}, '') end`,
+  availableAgain: sql<
+    string | null
+  >`case when ${isOver} then null else ${chatProfiles.availableAgain} end`,
+}
+
 /** Everybody in the team, also the person who asks. */
 export async function listPeople({ tx, access }: Workspace) {
   const people = await tx
@@ -33,6 +41,7 @@ export async function listPeople({ tx, access }: Workspace) {
       online: sql<boolean>`coalesce(${chatSeen.seenAt} > now() - make_interval(secs => ${ONLINE_SECONDS}), false)`,
       about: sql<string>`coalesce(${chatProfiles.about}, '')`,
       photo: chatProfiles.photoVersion,
+      ...availabilityNow,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
@@ -66,11 +75,12 @@ export async function listPeople({ tx, access }: Workspace) {
   const places = new Map(rows.map((row) => [row.user_id, row]))
   return people.map((person) => {
     const { job = "", department = "", branch = "" } = places.get(person.id) ?? {}
-    return { ...person, job, department, branch }
+    const availableAgain = person.availableAgain ? new Date(person.availableAgain) : null
+    return { ...person, availableAgain, job, department, branch }
   })
 }
 
-const save = (
+export const saveProfile = (
   { tx, access }: Workspace,
   values: Partial<typeof chatProfiles.$inferInsert>
 ) =>
@@ -84,14 +94,15 @@ const save = (
 
 export async function saveAbout(workspace: Workspace, about: string) {
   refuseDemo(workspace.access.user, "change its profile")
-  await save(workspace, { about })
+  await saveProfile(workspace, { about })
 }
 
 /** Drawn again as a small square, which also leaves out where a photo was taken. */
 export async function savePhoto(workspace: Workspace, content: Uint8Array | null) {
   const { access } = workspace
   refuseDemo(access.user, "change its profile")
-  if (!content) return void (await save(workspace, { photo: null, photoVersion: null }))
+  if (!content)
+    return void (await saveProfile(workspace, { photo: null, photoVersion: null }))
   if (content.byteLength > LARGEST_IMAGE)
     throw new AppError("INVALID", "A picture can have 2 MB at most.", "file")
   const type = findFileType(content)
@@ -110,7 +121,7 @@ export async function savePhoto(workspace: Workspace, content: Uint8Array | null
         "file"
       )
     })
-  await save(workspace, {
+  await saveProfile(workspace, {
     photo: encrypt(photo, contextOf(access.organisation.id, access.user.id)),
     photoVersion: crypto.randomUUID(),
   })

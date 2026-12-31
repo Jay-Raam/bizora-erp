@@ -4,6 +4,8 @@ const ACTIONS: Record<string, string> = {
   "apiKey.created": "Made an access key",
   "apiKey.revoked": "Switched an access key off",
   "chat.adminKey": "Made the super admin key of the chat",
+  "chat.communityOn": "Switched the community on",
+  "chat.communityOff": "Switched the community off",
   "chat.opened": "Opened a chat as super admin",
   "budget.changed": "Set budgets",
   "gst.period": "Changed how often GST is filed",

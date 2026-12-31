@@ -5,6 +5,7 @@ import { removeOldEmails, sendWaitingEmails } from "@/server/modules/mail/send-w
 import { doDailyWork } from "@/server/modules/employees/daily-work"
 import { attendToApprovals } from "@/server/modules/approvals/time-limits"
 import { createTransport } from "@/server/modules/mail/transport"
+import { eraseOldStatuses } from "@/server/modules/chat/community.service"
 import { eraseLeftoverFiles } from "@/server/modules/chat/files.service"
 import { sendWaitingNotices } from "@/server/modules/push/push.service"
 import { sendDueReminders } from "@/server/modules/reminders/reminders.service"
@@ -58,6 +59,7 @@ async function main() {
     }),
     repeat("approvals", PAUSE_BETWEEN_DEADLINES, async () => {
       await attendToApprovals()
+      await eraseOldStatuses()
       await eraseLeftoverFiles()
       return 0
     }),

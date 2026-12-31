@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { asSystem } from "@/server/modules/access/workspace"
 import { endAccessOfLeavers } from "@/server/modules/employees/daily-work"
-import { giveLeaveDue } from "@/server/modules/leave/balances.service"
+import { balancesOf, giveLeaveDue } from "@/server/modules/leave/balances.service"
 import { addDays, addMonths, endOfMonth, startOfMonth } from "@/shared/dates"
 import { momentOf } from "@/shared/people/clock"
 import {
@@ -70,8 +70,45 @@ const employee = (name: string, more: object = {}) => ({
   joinedOn: "2020-01-01",
   ...more,
 })
-const add = (name: string, more: object = {}) =>
-  hr.browser.do<string>(ADD, { at: place.at, values: employee(name, more) })
+const THIS_YEAR = Number(TODAY.slice(0, 4))
+/** The year of the finished month. In January and February that is the last one. */
+const YEAR = Number(month.slice(0, 4))
+
+const findOrgId = async () => {
+  let id = ""
+  await superuser(async (client) => {
+    const { rows } = await client.query(`select id from organisations where slug = $1`, [
+      place.slug,
+    ])
+    id = rows[0].id
+  })
+  return id
+}
+
+/** Somebody who had leave last year as well, as if the company had used the app then. */
+async function add(name: string, more: object = {}) {
+  const id = await hr.browser.do<string>(ADD, {
+    at: place.at,
+    values: employee(name, more),
+  })
+  const orgId = await findOrgId()
+  await superuser((client) =>
+    client.query(
+      `insert into leave_entries (org_id, employee_id, leave_type_id, year, kind, half_days, period)
+       select org_id, $2, id, $3, 'given', 24, 'last year' from leave_types
+       where org_id = $1 and name in ('Casual leave', 'Sick leave')`,
+      [orgId, id, THIS_YEAR - 1]
+    )
+  )
+  return id
+}
+/** What the pages show for this year, for any year. */
+const balanceIn = async (employeeId: string, name: string, year = YEAR) =>
+  asSystem(await findOrgId(), async (workspace) =>
+    (await balancesOf(workspace, [employeeId], year))
+      .get(employeeId)!
+      .find((entry) => entry.name === name)!
+  )
 const send = (person: Person, query: string, variables: object = {}) =>
   person.browser.send(query, { at: place.at, ...variables })
 
@@ -341,14 +378,14 @@ describe("leave", () => {
       values: await leave("Casual leave", monday(), monday(1)),
     })
     expect(asked.data?.askForLeave).toMatchObject({ status: "approval" })
-    expect(await balanceOf(divya, "Casual leave")).toMatchObject({
+    expect(await balanceIn(ids.divya, "Casual leave")).toMatchObject({
       given: 24,
       waiting: 4,
       left: 20,
     })
     expect((await decide(divya, "Casual leave of Divya")).error?.code).toBe("NOT_ALLOWED")
     expect((await decide(manager, "Casual leave of Divya")).error).toBeUndefined()
-    expect(await balanceOf(divya, "Casual leave")).toMatchObject({
+    expect(await balanceIn(ids.divya, "Casual leave")).toMatchObject({
       taken: 4,
       waiting: 0,
       left: 20,
@@ -364,7 +401,10 @@ describe("leave", () => {
     expect(
       (await decide(place.owner, "Casual leave of Mani", false)).error
     ).toBeUndefined()
-    expect(await balanceOf(manager, "Casual leave")).toMatchObject({ taken: 0, left: 24 })
+    expect(await balanceIn(ids.manager, "Casual leave")).toMatchObject({
+      taken: 0,
+      left: 24,
+    })
   })
 
   it("plans leave of next year, and tells the manager what will be left then", async () => {
@@ -403,11 +443,7 @@ describe("leave", () => {
       values: await leave("Sick leave", monday(), monday(), "first"),
     })
     expect(half.error).toBeUndefined()
-    const balances = await hr.browser.do<{ name: string; taken: number }[]>(BALANCES, {
-      at: place.at,
-      employeeId: ids.selvi,
-    })
-    expect(balances.find((entry) => entry.name === "Sick leave")!.taken).toBe(3)
+    expect((await balanceIn(ids.selvi, "Sick leave")).taken).toBe(3)
     const none = await send(hr, ENTER, {
       employeeId: ids.selvi,
       values: await leave("Sick leave", friday),
@@ -422,33 +458,31 @@ describe("leave", () => {
 
   it("never gives the last days twice, however fast somebody asks", async () => {
     const id = await add("Quick Quintus")
-    const start = nextWeek()
+    // Four weeks of one year, whenever this runs.
+    let start = `${THIS_YEAR - 1}-06-01`
+    while (weekday(start) !== 1) start = addDays(start, 1)
     const replies = await Promise.all(
       Array.from({ length: 4 }, async (_, week) =>
         send(hr, ENTER, {
           employeeId: id,
           values: await leave(
             "Casual leave",
-            addDays(start, -140 + week * 7),
-            addDays(start, -140 + week * 7 + 4)
+            addDays(start, week * 7),
+            addDays(start, week * 7 + 4)
           ),
         })
       )
     )
     // Twelve days are enough for two weeks of five or six working days, not for three.
     expect(replies.filter((reply) => !reply.error)).toHaveLength(2)
-    const casual = (
-      await hr.browser.do<{ name: string; left: number }[]>(BALANCES, {
-        at: place.at,
-        employeeId: id,
-      })
-    ).find((entry) => entry.name === "Casual leave")!
+    const casual = await balanceIn(id, "Casual leave", THIS_YEAR - 1)
     expect(casual.left).toBeGreaterThanOrEqual(0)
   })
 
   it("gives cancelled and refused leave back", async () => {
-    const before = await balanceOf(divya, "Sick leave")
     const day = nextWeek()
+    const sickLeave = () => balanceIn(ids.divya, "Sick leave", Number(day.slice(0, 4)))
+    const before = await sickLeave()
     const ask = async () =>
       (await send(divya, ASK, { values: await leave("Sick leave", day) })).data!
         .askForLeave as { id: string }
@@ -460,7 +494,7 @@ describe("leave", () => {
     const second = await ask()
     await decide(manager, "Sick leave of Divya")
     expect((await send(divya, CANCEL, { id: second.id })).error).toBeUndefined()
-    expect(await balanceOf(divya, "Sick leave")).toEqual(before)
+    expect(await sickLeave()).toEqual(before)
     await superuser(async (client) => {
       const { rows } = await client.query(
         `select id from leave_requests where status = 'approved' and employee_id = $1`,
@@ -595,7 +629,7 @@ describe("attendance", () => {
 
   it("names what is still open before a month can be closed", async () => {
     const asked = (
-      await send(divya, ASK, { values: await leave("Earned leave", monday(8)) })
+      await send(divya, ASK, { values: await leave("Casual leave", monday(8)) })
     ).data!.askForLeave as { id: string }
     const points = await hr.browser.do<{ text: string }[]>(POINTS, {
       at: place.at,

@@ -44,6 +44,7 @@ import {
 import { formatDate, todayInIndia } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
+import { describeAvailability } from "./availability"
 import type { Attached } from "./attachments"
 import { sendFile, sendPhoto, sendVoice, type Recording } from "./chat-files"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
@@ -141,6 +142,7 @@ const Middle = ({ children }: { children: React.ReactNode }) => (
 function Header({
   person,
   title,
+  kind,
   status,
   onInfo,
   children,
@@ -148,6 +150,7 @@ function Header({
   /** Empty for a group, and for somebody who left. */
   person: Person | null
   title?: string
+  kind?: string
   status?: string
   onInfo?: () => void
   children?: React.ReactNode
@@ -157,13 +160,14 @@ function Header({
   const name = title ?? person?.name ?? "Someone who left"
   const words =
     status ??
-    (online
-      ? "Online"
-      : person?.seenAt
-        ? `Last seen ${formatMoment(person.seenAt)}`
-        : title
-          ? ""
-          : "Offline")
+    ((person && describeAvailability(person)) ||
+      (online
+        ? "Online"
+        : person?.seenAt
+          ? `Last seen ${formatMoment(person.seenAt)}`
+          : title
+            ? ""
+            : "Offline"))
   return (
     <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5 md:px-4">
       <Button variant="ghost" size="icon" asChild className="-ml-1 md:hidden">
@@ -171,7 +175,7 @@ function Header({
           <ArrowLeftIcon />
         </Link>
       </Button>
-      {title ? <GroupAvatar /> : <PersonAvatar person={person} />}
+      {title ? <GroupAvatar kind={kind} /> : <PersonAvatar person={person} />}
       <div className="ml-1 min-w-0 flex-1">
         <h2 className="truncate font-medium">{name}</h2>
         <p className="truncate text-xs text-muted-foreground" aria-live="polite">
@@ -201,7 +205,7 @@ function Thread({
   chatId,
   entry,
   person,
-  closed,
+  closed: whyClosed,
   home,
   me,
   adminKey,
@@ -224,7 +228,7 @@ function Thread({
   const [editing, setEditing] = useState<{ message: Message; text: string } | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const [showsInfo, setShowsInfo] = useState(false)
-  const isGroup = entry?.kind === "group"
+  const isGroup = entry !== undefined && entry.kind !== "direct"
   const myId = home.me?.id ?? ""
 
   const query = useInfiniteQuery({
@@ -235,6 +239,11 @@ function Thread({
     getNextPageParam: (page) => (page.hasMore ? page.messages.at(-1)!.id : null),
     refetchInterval: useNewsEvery(),
   })
+  const closed =
+    whyClosed ??
+    (query.data?.pages[0]?.mayWrite === false
+      ? "Only chosen people write here. You can react to what they write."
+      : null)
   const { hasNextPage, isFetching, fetchNextPage } = query
   const pages = query.data?.pages ?? []
   const [first] = pages
@@ -408,6 +417,7 @@ function Thread({
       <Header
         person={person}
         title={isGroup ? entry.name : undefined}
+        kind={entry?.kind}
         status={status}
         onInfo={isGroup || person ? () => setShowsInfo(true) : undefined}
       >
@@ -505,11 +515,14 @@ function Thread({
                         }))}
                       actions={{
                         onReact: (emoji) => react(message.id, emoji),
-                        onReply: () =>
-                          setReplyTo({
-                            author: nameOf(message.senderId),
-                            text: describeOpened(content).slice(0, 200),
-                          }),
+                        onReply:
+                          closed !== null
+                            ? undefined
+                            : () =>
+                                setReplyTo({
+                                  author: nameOf(message.senderId),
+                                  text: describeOpened(content).slice(0, 200),
+                                }),
                         onEdit: mayEdit(message)
                           ? () => setEditing({ message, text: textOf(message) })
                           : undefined,

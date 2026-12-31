@@ -1,4 +1,4 @@
-import { UsersIcon } from "lucide-react"
+import { Building2Icon, MegaphoneIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useWorkspace } from "@/features/workspace/workspace-context"
@@ -45,10 +45,24 @@ export function PersonAvatar({
   )
 }
 
-export const GroupAvatar = ({ className }: { className?: string }) => (
-  <Avatar size={className ? "default" : "lg"} className={cn("text-sm", className)}>
-    <AvatarFallback className="bg-secondary text-secondary-foreground">
-      <UsersIcon className="size-1/2" />
-    </AvatarFallback>
-  </Avatar>
-)
+const GROUP_ICONS: Record<string, LucideIcon> = {
+  channel: MegaphoneIcon,
+  place: Building2Icon,
+}
+
+export function GroupAvatar({
+  kind = "group",
+  className,
+}: {
+  kind?: string
+  className?: string
+}) {
+  const Icon = GROUP_ICONS[kind] ?? UsersIcon
+  return (
+    <Avatar size={className ? "default" : "lg"} className={cn("text-sm", className)}>
+      <AvatarFallback className="bg-secondary text-secondary-foreground">
+        <Icon className="size-1/2" />
+      </AvatarFallback>
+    </Avatar>
+  )
+}

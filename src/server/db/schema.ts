@@ -38,7 +38,7 @@ import type {
   PaymentDetails,
 } from "@/shared/documents/document-settings.schema"
 import type { MonthRules, PayRuleValues } from "@/shared/payroll/rules.schema"
-import type { ChatNote } from "@/shared/chat/chat.schema"
+import { AVAILABILITIES, type ChatNote } from "../../shared/chat/chat.schema"
 import type { ApprovalCondition, ApprovalStep } from "@/shared/approvals/approval.schema"
 
 /**
@@ -2833,7 +2833,17 @@ export const chats = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id),
-    kind: text("kind", { enum: ["direct", "group"] }).notNull(),
+    /**
+     * "place" is the group of a branch or a department, "channel" the announcements of the company,
+     * and "status" what one person shows to everybody for a day.
+     */
+    kind: text("kind", {
+      enum: ["direct", "group", "place", "channel", "status"],
+    }).notNull(),
+    /** The branch, department, organisation or person that such a chat belongs to. */
+    source: uuid("source"),
+    syncedAt: moment("synced_at"),
+    closedAt: moment("closed_at"),
     /** Both people of a direct chat in a fixed order, so that there is only one for them. */
     pair: text("pair"),
     /** Only of a group. The server can read it, unlike the messages. */
@@ -2844,6 +2854,7 @@ export const chats = pgTable(
   (table) => [
     unique("chats_org_id").on(table.orgId, table.id),
     uniqueIndex("chats_pair").on(table.orgId, table.pair),
+    uniqueIndex("chats_source").on(table.orgId, table.kind, table.source),
     check(
       "chats_direct_has_pair",
       sql`(${table.kind} = 'direct') = (${table.pair} is not null)`
@@ -3066,6 +3077,9 @@ export const chatProfiles = pgTable(
     /** Encrypted with the key of the server. The version is part of its address. */
     photo: bytes("photo"),
     photoVersion: uuid("photo_version"),
+    availability: text("availability", { enum: AVAILABILITIES }).notNull().default(""),
+    /** From then on it counts as empty again. */
+    availableAgain: moment("available_again"),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
 )

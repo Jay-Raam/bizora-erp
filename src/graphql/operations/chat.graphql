@@ -1,5 +1,13 @@
 query ChatHome($at: PlaceInput!) {
   chatHome(at: $at) {
+    hasCommunity
+    statuses {
+      chatId
+      personId
+      posts
+      unseen
+      lastAt
+    }
     isOwner
     maySendFiles
     isDemo
@@ -24,6 +32,8 @@ query ChatHome($at: PlaceInput!) {
       job
       department
       branch
+      availability
+      availableAgain
     }
     people {
       id
@@ -36,12 +46,15 @@ query ChatHome($at: PlaceInput!) {
       job
       department
       branch
+      availability
+      availableAgain
     }
     chats {
       id
       kind
       personId
       name
+      isNew
       pinned
       muted
       unread
@@ -121,6 +134,7 @@ query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
       signingKey
     }
     iAmAdmin
+    mayWrite
   }
 }
 
@@ -287,4 +301,16 @@ mutation StartChatFile($at: PlaceInput!, $chatId: ID!, $bytes: Int!) {
     address
     ticket
   }
+}
+
+mutation StartStatus($at: PlaceInput!) {
+  startStatus(at: $at)
+}
+
+mutation SwitchCommunity($at: PlaceInput!, $on: Boolean!) {
+  switchCommunity(at: $at, on: $on)
+}
+
+mutation SetAvailability($at: PlaceInput!, $availability: String!, $minutes: Int) {
+  setAvailability(at: $at, availability: $availability, minutes: $minutes)
 }

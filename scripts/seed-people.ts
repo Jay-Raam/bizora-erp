@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { employees } from "@/server/db/schema"
+import { employees, leaveEntries } from "@/server/db/schema"
 import { inWorkspace, type Workspace } from "@/server/modules/access/workspace"
 import { importPunches } from "@/server/modules/attendance/attendance.service"
 import {
@@ -152,6 +152,18 @@ export async function addPeople(owner: Session, divya: Session) {
       (entry) => entry.name === "Sick leave"
     )!
     const day = nextWorkingDay(addDays(FIRST_DAY, 9))
+    // At the start of a year that day is in the last one, when nobody was in the app yet.
+    const year = Number(day.slice(0, 4))
+    if (year < Number(TODAY.slice(0, 4)))
+      await workspace.tx.insert(leaveEntries).values({
+        orgId: workspace.access.organisation.id,
+        employeeId: ids.get("Kavya Rao")!,
+        leaveTypeId: type.id,
+        year,
+        kind: "given",
+        halfDays: 24,
+        period: String(year),
+      })
     await requestLeave(workspace, ids.get("Kavya Rao")!, {
       leaveTypeId: type.id,
       from: day,

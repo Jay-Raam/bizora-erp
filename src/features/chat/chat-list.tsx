@@ -14,18 +14,20 @@ import { useOpened, useTyping } from "./use-chat"
 export function ChatList({
   home,
   me,
+  chats: all,
   chosen,
 }: {
   home: Home
   me: Me
+  /** Without those of the community. */
+  chats: Entry[]
   /** The person or the group that is open. */
   chosen: string | null
 }) {
   const [search, setSearch] = useState("")
   const matches = ({ name }: { name: string }) =>
     name.toLowerCase().includes(search.trim().toLowerCase())
-  const personOf = (id: string | null) => home.people.find((person) => person.id === id)
-  const chats = home.chats.filter(matches)
+  const chats = all.filter(matches)
   const others = home.people.filter(
     (person) => matches(person) && !home.chats.some((chat) => chat.personId === person.id)
   )
@@ -49,21 +51,7 @@ export function ChatList({
         <ul>
           {chats.map((chat) => (
             <li key={chat.id}>
-              <Row
-                address={chat.personId ? `with=${chat.personId}` : `group=${chat.id}`}
-                name={chat.name}
-                avatar={
-                  chat.personId ? (
-                    <PersonAvatar person={personOf(chat.personId)} name={chat.name} />
-                  ) : (
-                    <GroupAvatar />
-                  )
-                }
-                isChosen={(chat.personId ?? chat.id) === chosen}
-                chat={chat}
-              >
-                <LastMessage chat={chat} me={me} home={home} />
-              </Row>
+              <EntryRow chat={chat} home={home} me={me} chosen={chosen} />
             </li>
           ))}
         </ul>
@@ -100,6 +88,39 @@ export function ChatList({
   )
 }
 
+/** One chat in a list, with its last message. */
+export function EntryRow({
+  chat,
+  home,
+  me,
+  chosen,
+}: {
+  chat: Entry
+  home: Home
+  me: Me
+  chosen: string | null
+}) {
+  const { id, personId, name, kind } = chat
+  const person = home.people.find((one) => one.id === personId)
+  return (
+    <Row
+      address={personId ? `with=${personId}` : `group=${id}`}
+      name={name}
+      avatar={
+        personId ? (
+          <PersonAvatar person={person} name={name} />
+        ) : (
+          <GroupAvatar kind={kind} />
+        )
+      }
+      isChosen={(personId ?? id) === chosen}
+      chat={chat}
+    >
+      <LastMessage chat={chat} me={me} home={home} />
+    </Row>
+  )
+}
+
 function shortTime(iso: string) {
   const day = dayOf(iso)
   return day === todayInIndia() ? formatClock(iso) : formatDayMonth(day)
@@ -115,12 +136,13 @@ function LastMessage({ chat, me, home }: { chat: Entry; me: Me; home: Home }) {
       ? user.name
       : (home.people.find((person) => person.id === id)?.name ?? "Someone who left")
   if (typing.length > 0)
-    return chat.kind === "group" ? `${nameOf(typing[0])} is typing…` : "typing…"
+    return chat.kind !== "direct" ? `${nameOf(typing[0])} is typing…` : "typing…"
+  if (chat.isNew) return "Nothing new since you joined"
   if (last.note) return describeNote(last, nameOf)
   const author =
     last.senderId === home.me?.id
       ? "You: "
-      : chat.kind === "group"
+      : chat.kind !== "direct"
         ? `${nameOf(last.senderId)}: `
         : ""
   return author + describeOpened(opened[last.id])

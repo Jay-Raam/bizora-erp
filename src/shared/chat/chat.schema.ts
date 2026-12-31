@@ -107,6 +107,7 @@ export const groupPeopleSchema = z
 
 export const NOTE_KINDS = [
   "created",
+  "opened",
   "renamed",
   "added",
   "removed",
@@ -139,3 +140,20 @@ export const sealedAgainSchema = z.object({
   sealed: newMessageSchema.shape.sealed,
 })
 export type SealedAgain = z.infer<typeof sealedAgainSchema>
+
+// ---------- Status ----------
+
+export const AVAILABILITIES = ["", "available", "busy", "meeting", "away"] as const
+export type Availability = (typeof AVAILABILITIES)[number]
+export const availabilitySchema = z.object({
+  availability: z.enum(AVAILABILITIES),
+  /** For so many minutes. Empty until it is changed. */
+  minutes: z
+    .int()
+    .min(5)
+    .max(24 * 60)
+    .nullable(),
+})
+/** What somebody shows to everybody is erased after this. */
+export const STATUS_HOURS = 24
+export const LONGEST_STATUS = 500

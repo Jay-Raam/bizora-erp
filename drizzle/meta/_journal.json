@@ -519,6 +519,20 @@
       "when": 1798740647373,
       "tag": "0073_push_security",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798742110854,
+      "tag": "0074_chat_community",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798742114363,
+      "tag": "0075_chat_community_security",
+      "breakpoints": true
     }
   ]
 }

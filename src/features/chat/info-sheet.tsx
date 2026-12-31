@@ -38,6 +38,7 @@ import { useRefresh } from "@/lib/use-change"
 import { securityCode, type PublicKeys } from "@/shared/chat/crypto"
 import { formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
+import { describeAvailability } from "./availability"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
 import type { Chat, Entry, Person } from "./chat-device"
 import { AddPeopleDialog } from "./group-dialogs"
@@ -74,6 +75,9 @@ export function PersonSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-6 text-sm">
+          {describeAvailability(person) && (
+            <p className="text-center font-medium">{describeAvailability(person)}</p>
+          )}
           {person.about && <p className="text-center break-words">{person.about}</p>}
           {facts.length > 0 && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t pt-4">
@@ -143,6 +147,8 @@ export function GroupSheet({
   const tell = useChatLine((line) => line.tell)
   const [adding, setAdding] = useState(false)
   const members = chat?.members ?? []
+  /** Made by people. The others are of the community. */
+  const isOwnGroup = entry.kind === "group"
   const ids = members.map((member) => member.userId)
   const change = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<unknown>; done: string }) => run(),
@@ -166,7 +172,7 @@ export function GroupSheet({
     change.mutate({
       run: () =>
         callApi(SetChatGroupAdminDocument, { at, id: entry.id, personId, isAdmin }),
-      done: isAdmin ? "Made an admin" : "No admin any more",
+      done: "Saved",
     })
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -176,10 +182,11 @@ export function GroupSheet({
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <SheetHeader className="items-center pt-10 text-center">
-          <GroupAvatar className="size-20" />
+          <GroupAvatar kind={entry.kind} className="size-20" />
           <SheetTitle className="mt-3 text-xl break-words">{entry.name}</SheetTitle>
           <SheetDescription>
             {members.length} {members.length === 1 ? "person" : "people"}
+            {entry.kind !== "group" && ". Who is here follows your team by itself."}
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-6 text-sm">
@@ -199,7 +206,7 @@ export function GroupSheet({
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-medium">People</h3>
-              {chat?.iAmAdmin && (
+              {chat?.iAmAdmin && isOwnGroup && (
                 <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                   <UserPlusIcon /> Add people
                 </Button>
@@ -220,7 +227,9 @@ export function GroupSheet({
                       </span>
                       {person && <PlaceOf person={person} />}
                     </span>
-                    {isAdmin && <Badge variant="secondary">Admin</Badge>}
+                    {isAdmin && (
+                      <Badge variant="secondary">{isOwnGroup ? "Admin" : "Writes"}</Badge>
+                    )}
                     {!isMe && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -243,14 +252,22 @@ export function GroupSheet({
                               <DropdownMenuItem
                                 onSelect={() => setAdmin(userId, !isAdmin)}
                               >
-                                {isAdmin ? "Take admin away" : "Make admin"}
+                                {isOwnGroup
+                                  ? isAdmin
+                                    ? "Take admin away"
+                                    : "Make admin"
+                                  : isAdmin
+                                    ? "No longer writes here"
+                                    : "May write here"}
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() => take(userId, `${name} was taken out`)}
-                              >
-                                Take out of the group
-                              </DropdownMenuItem>
+                              {isOwnGroup && (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onSelect={() => take(userId, `${name} was taken out`)}
+                                >
+                                  Take out of the group
+                                </DropdownMenuItem>
+                              )}
                             </>
                           )}
                         </DropdownMenuContent>
@@ -261,18 +278,20 @@ export function GroupSheet({
               })}
             </ul>
           </section>
-          <ConfirmButton
-            variant="outline"
-            className="self-start"
-            label="Leave group"
-            title={`Leave ${entry.name}?`}
-            description="The group goes out of your list, also its old messages. An admin can add you again."
-            confirmLabel="Leave group"
-            disabled={change.isPending}
-            onConfirm={() =>
-              take(myId, "You left the group", () => router.push(`${basePath}/chat`))
-            }
-          />
+          {isOwnGroup && (
+            <ConfirmButton
+              variant="outline"
+              className="self-start"
+              label="Leave group"
+              title={`Leave ${entry.name}?`}
+              description="The group goes out of your list, also its old messages. An admin can add you again."
+              confirmLabel="Leave group"
+              disabled={change.isPending}
+              onConfirm={() =>
+                take(myId, "You left the group", () => router.push(`${basePath}/chat`))
+              }
+            />
+          )}
         </div>
         <AddPeopleDialog
           chatId={entry.id}
