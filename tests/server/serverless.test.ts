@@ -3,6 +3,7 @@ import { getConfig } from "@/server/config"
 import { handleCron } from "@/server/http/cron-handler"
 import { readClient } from "@/server/http/request"
 import { createTransport } from "@/server/modules/mail/transport"
+import { sha256 } from "@/server/security/crypto"
 import { limitRate } from "@/server/security/rate-limit"
 import { getRedis } from "@/server/security/redis"
 import { APP, lastEmail, newEmail, register } from "./browser"
@@ -43,16 +44,18 @@ describe("on Vercel", () => {
   })
   it("counts every request without Redis, and tries of passwords with it", async () => {
     const redis = await getRedis()
-    const keys = async (name: string) => (await redis.keys(`limit:${name}:*`)).length
-    const before = await keys("requestUser")
-    for (let count = 0; count < 600; count++) await limitRate("requestUser", "one person")
-    await expect(limitRate("requestUser", "one person")).rejects.toThrow(/Too many tries/)
-    await limitRate("requestUser", "somebody else")
-    expect(await keys("requestUser")).toBe(before)
+    // Only its own entries: other tests count in the same Redis at the same time.
+    const isCounted = async (name: string, subject: string) =>
+      (await redis.exists(`limit:${name}:${sha256(subject).toString("base64url")}`)) === 1
+    const [person, other, email] = [newEmail("one"), newEmail("two"), newEmail()]
+    for (let count = 0; count < 600; count++) await limitRate("requestUser", person)
+    await expect(limitRate("requestUser", person)).rejects.toThrow(/Too many tries/)
+    await limitRate("requestUser", other)
+    expect(await isCounted("requestUser", person)).toBe(false)
 
-    const tries = await keys("passwordForEmail")
-    await limitRate("passwordForEmail", newEmail())
-    expect(await keys("passwordForEmail")).toBe(tries + 1)
+    expect(await isCounted("passwordForEmail", email)).toBe(false)
+    await limitRate("passwordForEmail", email)
+    expect(await isCounted("passwordForEmail", email)).toBe(true)
   })
   it("takes the address that Vercel sets, and not one that a visitor made up", () => {
     const headers = new Headers({
