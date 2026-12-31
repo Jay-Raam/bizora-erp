@@ -4,6 +4,9 @@
  * chat. Messages themselves never pass, not even encrypted: the app fetches them from its own
  * server, which checks the rights each time.
  *
+ * It also keeps the files of the chat, each encrypted on the device that sent it. Their names, types
+ * and keys are not here.
+ *
  * Each organisation has a room of its own. The ticket to it is signed by the app's server. Here is
  * only the public half of that key, so this program holds no secret.
  */
@@ -17,20 +20,31 @@ type State = {
   acceptWebSocket(line: WebSocket, tags: string[]): void
   getWebSockets(tag?: string): Line[]
   setWebSocketAutoResponse(pair: unknown): void
+  storage: {
+    sql: {
+      exec(query: string, ...values: unknown[]): { toArray(): { data: ArrayBuffer }[] }
+    }
+    transactionSync(work: () => void): void
+    deleteAll(): Promise<void>
+  }
+}
+type Rooms = {
+  idFromName(name: string): unknown
+  get(id: unknown, options: object): { fetch(request: Request): Promise<Response> }
 }
 type Env = {
   /** The address of the app. Pages of other sites are turned away. */
   APP_URL: string
   TICKET_KEY: string
-  ROOMS: {
-    idFromName(name: string): unknown
-    get(id: unknown, options: object): { fetch(request: Request): Promise<Response> }
-  }
+  ROOMS: Rooms
+  VAULTS: Rooms
 }
 declare const WebSocketPair: new () => { 0: WebSocket; 1: Line }
 declare const WebSocketRequestResponsePair: new (ask: string, answer: string) => unknown
 
 const USER = "x-relay-user"
+const SIZE = "x-relay-size"
+const PIECE = 1_800_000
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** After this the app brings a new ticket, so nobody stays long after leaving the team. */
 const LONGEST_VISIT = 60 * 60_000
@@ -39,6 +53,8 @@ const MOST_PEOPLE = 500
 
 const relay = {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).pathname.startsWith("/file/"))
+      return handleFile(request, env)
     if (request.headers.get("Upgrade") !== "websocket")
       return new Response("The relay of Bizora", { status: 426 })
     if (request.headers.get("Origin") !== env.APP_URL)
@@ -62,8 +78,8 @@ const decode = (text: string) =>
     letter.charCodeAt(0)
   )
 
-/** The room and the person, when the server of the app signed it less than a minute ago. */
-export async function readTicket(ticket: string, publicKey: string) {
+/** What the ticket says, when the server of the app signed it and it is still good. */
+async function readSigned(ticket: string, publicKey: string) {
   try {
     const [body, signature] = ticket.split(".")
     const key = await crypto.subtle.importKey(
@@ -76,11 +92,107 @@ export async function readTicket(ticket: string, publicKey: string) {
     const signed = new TextEncoder().encode(body)
     if (!(await crypto.subtle.verify("Ed25519", key, decode(signature), signed)))
       return null
-    const { room, user, until } = JSON.parse(new TextDecoder().decode(decode(body)))
-    if (!ID.test(room) || !ID.test(user) || !(until > Date.now())) return null
-    return { room: room as string, user: user as string }
+    const content = JSON.parse(new TextDecoder().decode(decode(body))) as Record<
+      string,
+      unknown
+    >
+    return Number(content.until) > Date.now() ? content : null
   } catch {
     return null
+  }
+}
+
+/** The room and the person, when the server of the app signed it less than a minute ago. */
+export async function readTicket(ticket: string, publicKey: string) {
+  const { room, user } = (await readSigned(ticket, publicKey)) ?? {}
+  return isId(room) && isId(user) ? { room, user } : null
+}
+
+/** What may be done with which file. A ticket for the room is of no use here, nor the other way. */
+export async function readFileTicket(ticket: string, publicKey: string) {
+  const { action, file, bytes } = (await readSigned(ticket, publicKey)) ?? {}
+  return isId(file) && (action === "put" || action === "get" || action === "delete")
+    ? { action, file, bytes: Number(bytes) }
+    : null
+}
+
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && ID.test(value)
+
+async function handleFile(request: Request, env: Env): Promise<Response> {
+  const allow = {
+    "Access-Control-Allow-Origin": env.APP_URL,
+    "Access-Control-Allow-Methods": "GET, PUT",
+    "Access-Control-Allow-Headers": "authorization",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  }
+  const answer = (status: number) => new Response(null, { status, headers: allow })
+  if (request.method === "OPTIONS") return answer(204)
+  const id = new URL(request.url).pathname.slice("/file/".length)
+  const ticket = await readFileTicket(
+    request.headers.get("Authorization") ?? "",
+    env.TICKET_KEY
+  )
+  if (!ticket || ticket.file !== id || ticket.action !== request.method.toLowerCase())
+    return answer(401)
+  const headers = new Headers(request.headers)
+  headers.set(SIZE, String(ticket.bytes))
+  const vault = env.VAULTS.get(env.VAULTS.idFromName(id), { locationHint: "apac" })
+  const reply = await vault.fetch(new Request(request, { headers }))
+  const all = new Headers(reply.headers)
+  for (const [name, value] of Object.entries(allow)) all.set(name, value)
+  return new Response(reply.body, { status: reply.status, headers: all })
+}
+
+/** One encrypted file, in pieces, because a row can hold two million bytes at most. */
+export class Vault {
+  constructor(private readonly state: State) {}
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.method === "PUT") return this.keep(request)
+    if (request.method === "DELETE") {
+      await this.state.storage.deleteAll()
+      return new Response(null, { status: 204 })
+    }
+    const pieces = this.pieces()
+    if (pieces.length === 0) return new Response(null, { status: 404 })
+    return new Response(new Blob(pieces), {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Cache-Control": "private, no-store",
+      },
+    })
+  }
+
+  private async keep(request: Request) {
+    // Exactly the size that the server of the app counted, and only once.
+    const size = Number(request.headers.get(SIZE))
+    if (Number(request.headers.get("Content-Length") ?? size) !== size)
+      return new Response(null, { status: 413 })
+    const content = await request.arrayBuffer()
+    if (content.byteLength !== size) return new Response(null, { status: 413 })
+    if (this.pieces().length > 0) return new Response(null, { status: 409 })
+    const { sql, transactionSync } = this.state.storage
+    transactionSync.call(this.state.storage, () => {
+      sql.exec(
+        "create table if not exists pieces (n integer primary key, data blob not null)"
+      )
+      for (let at = 0; at < size; at += PIECE)
+        sql.exec("insert into pieces (data) values (?)", content.slice(at, at + PIECE))
+    })
+    return new Response(null, { status: 201 })
+  }
+
+  private pieces(): ArrayBuffer[] {
+    const { sql } = this.state.storage
+    // Asking for a file that is not there must not make anything.
+    const known = sql.exec("select 1 as data from sqlite_master where name = 'pieces'")
+    if (known.toArray().length === 0) return []
+    return sql
+      .exec("select data from pieces order by n")
+      .toArray()
+      .map((row) => row.data)
   }
 }
 

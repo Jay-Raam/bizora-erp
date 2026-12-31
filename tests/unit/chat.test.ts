@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { chatPinSchema } from "@/shared/chat/chat.schema"
+import { chatFileType, safeChatName, SEAL_BYTES } from "@/shared/chat/files"
 import {
   fromBase64,
   keyContext,
@@ -9,11 +10,13 @@ import {
   makePhrase,
   messageContext,
   openChatKey,
+  openFile,
   openMessage,
   proveKnowing,
   readPhrase,
   readyChatKey,
   sealChatKey,
+  sealFile,
   sealMessage,
   toBase64,
   unlockKeys,
@@ -129,5 +132,34 @@ describe("the phrase of the super admin", () => {
     expect(phrase).toMatch(/^([A-Z2-9]{4}-){5}[A-Z2-9]{4}$/)
     expect(makePhrase()).not.toBe(phrase)
     expect(readPhrase(` ${phrase.toLowerCase().replaceAll("-", " ")} `)).toBe(phrase)
+  })
+})
+
+describe("a file", () => {
+  it("opens with its key only, and only as the file it is", async () => {
+    const content = new TextEncoder().encode("Salary list, December")
+    const { key, sealed } = await sealFile("file-1", content)
+    expect(Buffer.from(sealed).includes("Salary")).toBe(false)
+    expect(sealed.length).toBe(content.length + SEAL_BYTES)
+    expect(new TextDecoder().decode(await openFile("file-1", key, sealed))).toBe(
+      "Salary list, December"
+    )
+    await expect(openFile("file-2", key, sealed)).rejects.toThrow()
+    const { key: other } = await sealFile("file-1", content)
+    await expect(openFile("file-1", other, sealed)).rejects.toThrow()
+  })
+  it("has a harmless type and name", () => {
+    for (const bad of [
+      "run.exe",
+      "page.html",
+      "drawing.svg",
+      "script.js",
+      "none",
+      "a.pdf.bat",
+    ])
+      expect(chatFileType(bad), bad).toBeNull()
+    expect(chatFileType("Photo.JPEG")).toBe("jpg")
+    expect(safeChatName("..\\bill\u202Efdp.exe", "pdf")).toBe(".. bill fdp.pdf")
+    expect(safeChatName("", "zip")).toBe("File.zip")
   })
 })

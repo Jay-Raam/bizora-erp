@@ -24,9 +24,20 @@ export const relayPublicKey = () =>
     .subarray(-32)
     .toString("base64url")
 
+const signed = (content: object) => {
+  const body = Buffer.from(JSON.stringify(content)).toString("base64url")
+  return `${body}.${sign(null, Buffer.from(body), signingKey()).toString("base64url")}`
+}
+
+export type FileAction = "put" | "get" | "delete"
+/** An upload of a large file on a slow phone starts late, so it gets a little longer. */
+const FILE_LASTS = 5 * 60_000
+
+/** Allows one thing with one file. Only the server decides who gets it. */
+export const makeFileTicket = (action: FileAction, file: string, bytes = 0) =>
+  signed({ action, file, bytes, until: Date.now() + FILE_LASTS })
+
 /** Lets one person into the room of one organisation, within the next minute. */
 export function makeRelayTicket(room: string, user: string): string {
-  const until = Date.now() + LASTS
-  const body = Buffer.from(JSON.stringify({ room, user, until })).toString("base64url")
-  return `${body}.${sign(null, Buffer.from(body), signingKey()).toString("base64url")}`
+  return signed({ room, user, until: Date.now() + LASTS })
 }

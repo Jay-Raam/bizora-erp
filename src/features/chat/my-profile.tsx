@@ -20,40 +20,13 @@ import {
   RemoveChatPhotoDocument,
   SaveChatAboutDocument,
 } from "@/graphql/generated/graphql"
-import { ApiError, callApi, messageOf } from "@/lib/api"
+import { callApi, messageOf } from "@/lib/api"
 import { sendRequest, toForm } from "@/lib/send-form"
 import { useChange, useRefresh } from "@/lib/use-change"
+import { PHOTO_SIZE } from "@/shared/chat/chat.schema"
 import { PersonAvatar } from "./chat-avatar"
 import type { Person } from "./chat-device"
-
-/** Made small here, because photos of a phone are larger than an upload may be. */
-async function makeSmall(file: File): Promise<Blob> {
-  const size = 512
-  const picture = await createImageBitmap(file).catch(() => null)
-  if (!picture)
-    throw new ApiError("This picture cannot be read. Choose a PNG or JPG.", "INVALID")
-  const side = Math.min(picture.width, picture.height)
-  const canvas = document.createElement("canvas")
-  canvas.width = canvas.height = size
-  canvas
-    .getContext("2d")!
-    .drawImage(
-      picture,
-      (picture.width - side) / 2,
-      (picture.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      size,
-      size
-    )
-  const small = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.9)
-  )
-  if (!small) throw new ApiError("This picture cannot be used.", "INVALID")
-  return small
-}
+import { makeSquare } from "./pictures"
 
 export function MyProfileDialog({
   person,
@@ -86,7 +59,8 @@ function ProfileForm({ person, onClose }: { person: Person; onClose: () => void 
   const [about, setAbout] = useState(person.about)
   const upload = useMutation({
     mutationFn: async (file: File) => {
-      const small = await makeSmall(file)
+      // Made small here, because photos of a phone are larger than an upload may be.
+      const small = await makeSquare(file, 2 * PHOTO_SIZE)
       await sendRequest("/api/chat/photo", () =>
         toForm({ organisation: at.organisation, file: small })
       )

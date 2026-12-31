@@ -32,6 +32,7 @@ import {
 import { REACTIONS, type MessageContent, type Reaction } from "@/shared/chat/chat.schema"
 import { formatClock } from "@/shared/moments"
 import type { Opened } from "./chat-device"
+import { FilePart, RecordPart } from "./message-parts"
 import { describeOpened } from "./message-text"
 
 export type Tick = "sent" | "delivered" | "read"
@@ -75,7 +76,9 @@ function Text({ content }: { content: MessageContent }) {
           <p className="line-clamp-2 break-words">{content.replyTo.text}</p>
         </div>
       )}
-      <p className="break-words whitespace-pre-wrap">{content.text}</p>
+      {content.file && <FilePart file={content.file} />}
+      {content.record && <RecordPart record={content.record} />}
+      {content.text && <p className="break-words whitespace-pre-wrap">{content.text}</p>}
     </>
   )
 }
@@ -175,16 +178,18 @@ export function MessageBubble({
             <DropdownMenuItem onSelect={actions.onReply}>
               <ReplyIcon /> Reply
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                navigator.clipboard.writeText(text).then(
-                  () => toast.success("Copied"),
-                  () => toast.error("Could not copy")
-                )
-              }
-            >
-              <CopyIcon /> Copy
-            </DropdownMenuItem>
+            {text !== "" && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  navigator.clipboard.writeText(text).then(
+                    () => toast.success("Copied"),
+                    () => toast.error("Could not copy")
+                  )
+                }
+              >
+                <CopyIcon /> Copy
+              </DropdownMenuItem>
+            )}
             {actions.onEdit && (
               <DropdownMenuItem onSelect={actions.onEdit}>
                 <PencilIcon /> Change
@@ -206,8 +211,8 @@ export function MessageBubble({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this message for everyone?</AlertDialogTitle>
             <AlertDialogDescription>
-              The text is removed and cannot be brought back. Everybody in the chat sees
-              that a message was deleted.
+              It is removed and cannot be brought back, also its file. Everybody in the
+              chat sees that a message was deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -258,18 +263,18 @@ function Reactions({
 
 /** On its way, or not sent. */
 export function WaitingBubble({
-  content,
+  words,
   failed,
   onRetry,
 }: {
-  content: MessageContent
+  words: string
   failed: string | null
   onRetry: () => void
 }) {
   return (
     <>
       <Shell isMine>
-        <Text content={content} />
+        <p className="break-words whitespace-pre-wrap">{words}</p>
         <p className="mt-0.5 flex justify-end opacity-80">
           <span role="img" aria-label="Sending">
             <ClockIcon className="size-3.5" />

@@ -259,6 +259,24 @@ export async function openChatKey(
 export const readyChatKey = (chatKey: Bytes) =>
   crypto.subtle.importKey("raw", chatKey, "AES-GCM", false, ["encrypt", "decrypt"])
 
+// ---------- Files ----------
+
+const fileContext = (fileId: string) => `file|${fileId}`
+
+/** Encrypts a file with a key of its own, which then travels inside the message. */
+export async function sealFile(fileId: string, content: BufferSource) {
+  const raw = random(32)
+  const key = await readyChatKey(raw)
+  return {
+    key: toBase64(raw),
+    sealed: await encryptWith(key, content, fileContext(fileId)),
+  }
+}
+
+/** Throws when the file was changed or is another one. */
+export const openFile = async (fileId: string, key: string, sealed: Bytes) =>
+  decryptWith(await readyChatKey(fromBase64(key)), sealed, fileContext(fileId))
+
 // ---------- Messages ----------
 
 export async function sealMessage(

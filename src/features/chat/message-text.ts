@@ -1,12 +1,23 @@
+import type { MessageContent } from "@/shared/chat/chat.schema"
+import { DOCUMENT_KINDS } from "@/shared/trade/document-kinds"
 import type { Message, Opened } from "./chat-device"
 
 /** What to show in place of a text that is not there. */
 export function describeOpened(opened: Opened | undefined): string {
   if (!opened) return "…"
-  if (opened.state === "open") return opened.content.text
+  if (opened.state === "open") return describeContent(opened.content)
   if (opened.state === "deleted") return "This message was deleted"
   if (opened.state === "closed") return "Sent before your chat PIN was made"
   return "This message could not be opened"
+}
+
+/** A message in one line: its text, or what it carries. */
+export function describeContent({ text, file, record }: MessageContent): string {
+  if (record && !text) return `${DOCUMENT_KINDS[record.kind].label} ${record.number}`
+  if (!file) return text
+  if (file.seconds !== undefined) return "Voice note"
+  const name = file.photo ? "Photo" : file.name
+  return text ? `${name}: ${text}` : name
 }
 
 /** What happened to a group, as a sentence. */

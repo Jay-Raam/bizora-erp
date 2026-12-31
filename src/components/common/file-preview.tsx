@@ -29,12 +29,7 @@ export function FilePreview({ address, label }: { address: string; label: string
     <div className="flex flex-col items-start gap-2">
       {query.isPending && <Skeleton className="h-64 w-full" />}
       {query.isError && <p className="text-sm text-destructive">{query.error.message}</p>}
-      {query.data?.type.startsWith("image/") && (
-        <Picture file={query.data} label={label} />
-      )}
-      {query.data?.type === "application/pdf" && (
-        <Pages key={address} file={query.data} label={label} />
-      )}
+      {query.data && <ShownFile key={address} file={query.data} label={label} />}
       <Button variant="outline" size="sm" asChild>
         <a href={address} download>
           <DownloadIcon /> Download
@@ -42,6 +37,13 @@ export function FilePreview({ address, label }: { address: string; label: string
       </Button>
     </div>
   )
+}
+
+/** A photo or PDF that is here already. Shows nothing for other files. */
+export function ShownFile({ file, label }: { file: Blob; label: string }) {
+  if (file.type.startsWith("image/")) return <Picture file={file} label={label} />
+  if (file.type === "application/pdf") return <Pages file={file} label={label} />
+  return null
 }
 
 function Picture({ file, label }: { file: Blob; label: string }) {

@@ -6,3 +6,6 @@ export function relayUrl(): string {
     throw new Error("RELAY_URL has to look like wss://relay.example.com")
   return url
 }
+
+/** Where the encrypted files of the chat are. Empty without a relay. */
+export const relayFiles = () => relayUrl().replace(/^ws/, "http")

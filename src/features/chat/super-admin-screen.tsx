@@ -25,12 +25,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AllChatsDocument,
   ChatAdminKeysDocument,
+  ChatSpaceDocument,
   OpenChatAsAdminDocument,
   OpenedChatDocument,
   type AllChatsQuery,
@@ -38,6 +40,7 @@ import {
 } from "@/graphql/generated/graphql"
 import { ApiError, callApi, messageOf } from "@/lib/api"
 import { useApi } from "@/lib/use-api"
+import { CHAT_SPACE, formatBytes } from "@/shared/chat/files"
 import { openingReasonSchema } from "@/shared/chat/chat.schema"
 import {
   keyContext,
@@ -105,6 +108,7 @@ export function SuperAdminScreen() {
           ))}
         </DividedList>
       )}
+      <SpaceUsed />
       <section className="flex flex-col items-start gap-3 border-t pt-6 text-sm">
         <h2 className="text-lg font-semibold tracking-tight">Secret phrase</h2>
         <p className="text-muted-foreground">
@@ -131,6 +135,22 @@ export function SuperAdminScreen() {
         </SheetContent>
       </Sheet>
     </div>
+  )
+}
+
+function SpaceUsed() {
+  const { at } = useWorkspace().settings
+  const used = useApi(ChatSpaceDocument, { at }).data?.chatSpace
+  if (used === undefined) return null
+  return (
+    <section className="flex flex-col gap-3 border-t pt-6 text-sm">
+      <h2 className="text-lg font-semibold tracking-tight">Files</h2>
+      <Progress aria-label="Space used" value={(used / CHAT_SPACE) * 100} />
+      <p className="text-muted-foreground">
+        Photos, files and voice notes take {used === 0 ? "no space" : formatBytes(used)}{" "}
+        of {formatBytes(CHAT_SPACE)}. Deleting a message frees the space of its file.
+      </p>
+    </section>
   )
 }
 

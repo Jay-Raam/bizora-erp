@@ -28,6 +28,7 @@ import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
 import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
 import type { Workspace } from "../access/workspace"
+import { keepWithMessage } from "./files.service"
 import { listPeople } from "./profiles.service"
 import { nameOrLeft } from "../team/person-name"
 
@@ -153,6 +154,7 @@ export async function loadHome(workspace: Workspace) {
   const [mine, adminKey] = [await findMine(workspace), await currentAdminKey(workspace)]
   const about = {
     isOwner: access.isOwner,
+    maySendFiles: relayUrl() !== "" && !access.user.demo,
     adminKey: adminKey ?? null,
     mine: mine ?? null,
   }
@@ -501,7 +503,7 @@ async function needFittingKey(workspace: Workspace, chatId: string, version: num
 export async function sendMessage(
   workspace: Workspace,
   chatId: string,
-  { clientId, version, sealed }: NewMessage
+  { clientId, version, sealed, fileId }: NewMessage
 ) {
   const { tx } = workspace
   const { mine, receivers } = await needFittingKey(workspace, chatId, version)
@@ -522,6 +524,7 @@ export async function sendMessage(
     .returning({ id: chatMessages.id })
   // The same message once more, because the first answer got lost on the way.
   if (!message) return
+  if (fileId) await keepWithMessage(workspace, chatId, fileId, message.id)
   await tx.update(chats).set({ lastMessageId: message.id }).where(eq(chats.id, chatId))
 }
 

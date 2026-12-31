@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 import {
   becomeOwner,
@@ -14,6 +15,89 @@ const picture = async (page: Page, name: string) => {
     await page.screenshot({
       path: `${process.env.PICTURES}/${test.info().project.name}-${name}.png`,
     })
+}
+
+// A microphone that beeps, and nobody who has to allow it.
+test.use({
+  launchOptions: {
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  },
+})
+
+/** Asks the API as the page does. Making a quote by hand is what trade.spec.ts tests. */
+async function makeQuote(page: Page, home: string): Promise<string> {
+  const documents = JSON.parse(
+    readFileSync("src/graphql/generated/persisted-documents.json", "utf8")
+  ) as Record<string, string>
+  const at = { organisation: /\/o\/([^/]+)/.exec(home)![1] }
+  const ask = async (name: string, variables: object) => {
+    const [hash] = Object.entries(documents).find(([, text]) =>
+      new RegExp(`(query|mutation) ${name}\\b`).test(text)
+    )!
+    const reply = await page.evaluate(
+      async (body) => {
+        const answer = await fetch("/api/graphql", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-keel-request": "1" },
+          body,
+        })
+        return answer.json()
+      },
+      JSON.stringify({
+        variables: { at, ...variables },
+        extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
+      })
+    )
+    if (reply.errors) throw new Error(`${name}: ${JSON.stringify(reply.errors)}`)
+    return Object.values(reply.data)[0] as never
+  }
+  const day = new Date(Date.now() + 5.5 * 60 * 60_000).toISOString().slice(0, 10)
+  const organisation = (await ask("OrganisationSettings", {})) as {
+    branches: { id: string }[]
+  }
+  const contactId = await ask("SaveContact", {
+    id: null,
+    values: {
+      isCustomer: true,
+      isVendor: false,
+      name: "Shelf Buyer",
+      gstin: "",
+      stateCode: "33",
+      address: "",
+      phone: "",
+      email: "",
+      termsDays: 0,
+    },
+  })
+  const id = await ask("SaveDocument", {
+    kind: "quote",
+    id: null,
+    values: {
+      branchId: organisation.branches[0].id,
+      contactId,
+      date: day,
+      dueDate: day,
+      placeOfSupply: "33",
+      reference: "",
+      reverseCharge: false,
+      notes: "",
+      shipToId: null,
+      lines: [
+        {
+          itemId: null,
+          accountId: null,
+          description: "Shelf",
+          hsn: "",
+          quantity: 1000,
+          rate: 450_000,
+          discount: 0,
+          gstRate: 0,
+        },
+      ],
+    },
+  })
+  await ask("SubmitDocument", { id })
+  return ((await ask("Document", { id })) as { number: string }).number
 }
 
 test("two people chat, on a second device too, and the owner opens it with a reason", async ({
@@ -141,6 +225,75 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await checkPage(page)
   await picture(page, "chat-list")
 
+  /** Files need the relay, so this runs where one does. */
+  const sendEverything = async () => {
+    const open = async (who: Page, name: string) => {
+      await who.goto(`${home}/chat`)
+      await who.locator("a[href*='?with=']").filter({ hasText: name }).click()
+    }
+    await open(page, "Guna Guest")
+    await open(guestPage, "Nila Owner")
+
+    await page.getByLabel("Photos to send").setInputFiles("public/icons/icon-512.png")
+    await page.getByLabel("Files to send").setInputFiles([
+      {
+        name: "Stock list.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("Saree,48\nDhoti,120\n"),
+      },
+      {
+        name: "virus.exe",
+        mimeType: "application/x-msdownload",
+        buffer: Buffer.from("MZ"),
+      },
+    ])
+    await expect(page.getByText("virus.exe cannot be sent")).toBeVisible()
+    await write(page, "For the new shelf")
+    await expect(messages(guestPage).getByText("For the new shelf")).toBeVisible()
+    await messages(guestPage)
+      .getByRole("button", { name: /^Open photo/ })
+      .click()
+    const shown = guestPage.getByRole("dialog").getByRole("img", { name: "icon-512.jpg" })
+    await expect(shown).toBeVisible()
+    expect(await shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(
+      512
+    )
+    await checkPage(guestPage)
+    await guestPage.keyboard.press("Escape")
+    const saving = guestPage.waitForEvent("download")
+    await messages(guestPage)
+      .getByRole("button", { name: "Download Stock list.csv" })
+      .click()
+    const saved = await saving
+    expect(saved.suggestedFilename()).toBe("Stock list.csv")
+    expect(readFileSync(await saved.path(), "utf8")).toBe("Saree,48\nDhoti,120\n")
+
+    await page.getByRole("button", { name: "Record a voice note" }).click()
+    await expect(page.getByText("Recording 0:02")).toBeVisible()
+    await page.getByRole("button", { name: "Send voice note" }).click()
+    await messages(guestPage).getByRole("button", { name: "Play voice note" }).click()
+    await expect(
+      messages(guestPage).getByRole("button", { name: "Pause voice note" })
+    ).toBeVisible()
+
+    const number = await makeQuote(page, home)
+    await open(page, "Guna Guest")
+    await page.getByRole("button", { name: "Attach" }).click()
+    await page.getByRole("menuitem", { name: "Bill or invoice" }).click()
+    await dialog.getByLabel("What to send").click()
+    await page.getByRole("option", { name: "Quote", exact: true }).click()
+    await checkPage(page)
+    await dialog.getByRole("button", { name: new RegExp(number) }).click()
+    await write(page, "Can we do this price?")
+    const card = messages(guestPage).getByText(`Quote ${number}`)
+    await expect(card).toBeVisible()
+    await expect(messages(guestPage).getByText("Shelf Buyer")).toBeVisible()
+    await checkPage(page)
+    await checkPage(guestPage)
+    await picture(page, "chat-files")
+    await picture(guestPage, "chat-files-guest")
+  }
+
   // A profile with a photo made small on the device.
   await page.getByRole("button", { name: "Chat settings" }).click()
   await page.getByRole("menuitem", { name: "My profile" }).click()
@@ -235,6 +388,7 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await page.getByRole("link", { name: /Diwali sale.*Pinned/ }).click()
   await expect(messages(page).getByText("Guna Guest left the group")).toBeVisible()
 
+  if (process.env.RELAY_URL) await sendEverything()
   // Another device of the guest asks for the PIN, and then has the old messages.
   const cookies = await guestContext.cookies()
   const phone = await browser.newContext(test.info().project.use)

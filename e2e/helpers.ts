@@ -15,16 +15,20 @@ export const newEmail = (name: string) =>
 export async function readCode(email: string): Promise<string> {
   let code: string | undefined
   await expect
-    .poll(() => {
-      const names = readdirSync(MAIL).filter((name) => name.endsWith(`-${email}.txt`))
-      for (const file of names.map((name) => path.join(MAIL, name))) {
-        code = /^\d{6}$/m.exec(readFileSync(file, "utf8"))?.[0]
-        if (!code) continue
-        rmSync(file)
-        return true
-      }
-      return false
-    })
+    .poll(
+      () => {
+        const names = readdirSync(MAIL).filter((name) => name.endsWith(`-${email}.txt`))
+        for (const file of names.map((name) => path.join(MAIL, name))) {
+          code = /^\d{6}$/m.exec(readFileSync(file, "utf8"))?.[0]
+          if (!code) continue
+          rmSync(file)
+          return true
+        }
+        return false
+      },
+      // The background process sends it, and shares a slow machine with two browsers on GitHub.
+      { timeout: 45_000 }
+    )
     .toBe(true)
   return code!
 }

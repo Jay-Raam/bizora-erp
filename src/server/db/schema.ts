@@ -2997,6 +2997,34 @@ export const chatOpenings = pgTable(
   ]
 )
 
+/** A file on the relay. Its name and type are not here: they are inside the encrypted message. */
+export const chatFiles = pgTable(
+  "chat_files",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    uploadedBy: uuid("uploaded_by")
+      .notNull()
+      .references(() => users.id),
+    /** Empty while it is being sent. What stays so for a day is erased. */
+    messageId: uuid("message_id").references(() => chatMessages.id),
+    bytes: integer("bytes").notNull(),
+    createdAt: createdAt(),
+    erasedAt: moment("erased_at"),
+  },
+  (table) => [
+    index("chat_files_message").on(table.messageId),
+    index("chat_files_kept")
+      .on(table.orgId)
+      .where(sql`${table.erasedAt} is null`),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)
+
 /** One reaction of a person to a message, encrypted like the message. */
 export const chatReactions = pgTable(
   "chat_reactions",

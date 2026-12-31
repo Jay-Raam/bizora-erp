@@ -516,10 +516,20 @@ type ChatEntry {
   unread: Int!
 }
 
+"""
+Allows one thing with one encrypted file on the relay, for a few minutes.
+"""
+type ChatFileTicket {
+  address: String!
+  id: ID!
+  ticket: String!
+}
+
 type ChatHome {
   adminKey: ChatAdminKey
   chats: [ChatEntry!]!
   isOwner: Boolean!
+  maySendFiles: Boolean!
   me: ChatPerson
   mine: MyChatKeys
   people: [ChatPerson!]!
@@ -2065,6 +2075,7 @@ type Mutation {
   signInWithPassword(email: String!, password: String!): Boolean!
   signOut: Boolean!
   startChat(at: PlaceInput!, personId: ID!): ID!
+  startChatFile(at: PlaceInput!, bytes: Int!, chatId: ID!): ChatFileTicket!
   startMfaSetup: MfaSetup!
   startPasskey: String!
 
@@ -2171,6 +2182,7 @@ input NewChatKeyInput {
 
 input NewChatMessageInput {
   clientId: ID!
+  fileId: ID
   sealed: String!
   version: Int!
 }
@@ -2870,6 +2882,7 @@ type Query {
   budget(at: PlaceInput!, branchId: ID!, month: String!): [BudgetLine!]!
   chat(at: PlaceInput!, before: ID, id: ID!): Chat!
   chatAdminKeys(at: PlaceInput!): [LockedChatAdminKey!]!
+  chatFile(at: PlaceInput!, id: ID!): ChatFileTicket!
 
   """
   The chats of the person. Asking also tells the others that they are here.
@@ -2878,6 +2891,9 @@ type Query {
 
   """How to reach the relay, which tells at once when something is new."""
   chatLine(at: PlaceInput!): ChatLine
+
+  """How many bytes the files of the chat take."""
+  chatSpace(at: PlaceInput!): Paise!
   chatUnread(at: PlaceInput!): Int!
   closings(at: PlaceInput!): [Closing!]!
 

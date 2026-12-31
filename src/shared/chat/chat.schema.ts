@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { ALL_DOCUMENT_KINDS } from "../trade/document-kinds"
+import { sentFileSchema } from "./files"
 
 export const LONGEST_MESSAGE = 4000
 /** Somebody whose chat asked for news this recently is online. */
@@ -55,6 +57,8 @@ export const newMessageSchema = z.object({
   version: z.int().min(1),
   // A long message in Tamil takes three bytes for each letter, and a third more as text.
   sealed: base64(100, 40_000),
+  /** Of the file that is in the message, so that it goes when the message is deleted. */
+  fileId: z.uuid().nullish(),
 })
 export type NewMessage = z.infer<typeof newMessageSchema>
 export type NewChatKey = z.infer<typeof newChatKeySchema>
@@ -69,12 +73,23 @@ export const openingReasonSchema = z
   .max(500, "Use 500 letters at most.")
 
 /** What is inside an encrypted message. Checked after opening, because another device wrote it. */
-export const messageContentSchema = z.object({
-  text: z.string().min(1).max(LONGEST_MESSAGE),
-  replyTo: z
-    .object({ author: z.string().max(200), text: z.string().max(200) })
-    .optional(),
-})
+export const messageContentSchema = z
+  .object({
+    text: z.string().max(LONGEST_MESSAGE),
+    replyTo: z
+      .object({ author: z.string().max(200), text: z.string().max(200) })
+      .optional(),
+    file: sentFileSchema.optional(),
+    /** A record of Bizora. Each reader sees of it what their own role allows. */
+    record: z
+      .object({
+        kind: z.enum(ALL_DOCUMENT_KINDS),
+        id: z.uuid(),
+        number: z.string().max(60),
+      })
+      .optional(),
+  })
+  .refine(({ text, file, record }) => text !== "" || file || record)
 export type MessageContent = z.infer<typeof messageContentSchema>
 
 // ---------- Groups ----------

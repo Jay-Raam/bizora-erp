@@ -43,6 +43,8 @@ import {
 import { formatDate, todayInIndia } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
+import type { Attached } from "./attachments"
+import { sendFile, sendPhoto, sendVoice, type Recording } from "./chat-files"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
 import {
   changeContent,
@@ -59,7 +61,7 @@ import { Composer } from "./composer"
 import { EncryptionNote } from "./encryption-note"
 import { GroupSheet, PersonSheet } from "./info-sheet"
 import { MessageBubble, WaitingBubble, type Tick } from "./message-bubble"
-import { describeNote, describeOpened } from "./message-text"
+import { describeContent, describeNote, describeOpened } from "./message-text"
 import { useIsOnline, useNewsEvery, useOpened, useReactions, useTyping } from "./use-chat"
 
 type Common = {
@@ -185,7 +187,14 @@ function Header({
   )
 }
 
-type Waiting = { clientId: string; content: MessageContent; failed: string | null }
+type Waiting = {
+  clientId: string
+  /** Shown until it has arrived. */
+  words: string
+  /** Sends the file first, when there is one. */
+  prepare: () => Promise<MessageContent>
+  failed: string | null
+}
 
 function Thread({
   chatId,
@@ -277,8 +286,8 @@ function Thread({
   const send = useMutation({
     // One after the other, so that they arrive in the order they were written.
     scope: { id: chatId },
-    mutationFn: ({ clientId, content }: Waiting) =>
-      sendContent(inChat, clientId, content),
+    mutationFn: async ({ clientId, prepare }: Waiting) =>
+      sendContent(inChat, clientId, await prepare()),
     onSuccess: () => {
       tell({ type: "news", chat: chatId, to })
       return loadAgain()
@@ -312,23 +321,44 @@ function Thread({
     )
     change.mutate(() => sendReaction(inChat, messageId, isSame ? null : emoji))
   }
-  const submit = (text: string) => {
+  const sendOne = (words: string, prepare: () => Promise<MessageContent>) =>
+    start({ clientId: crypto.randomUUID(), words, prepare, failed: null })
+  const submit = (text: string, attached: Attached[]) => {
     if (editing) {
       const { message } = editing
       const before = opened[message.id]
-      const replied = before?.state === "open" ? before.content.replyTo : undefined
-      change.mutate(() =>
-        changeContent(inChat, message, { text, ...(replied && { replyTo: replied }) })
-      )
+      if (before?.state !== "open") return
+      change.mutate(() => changeContent(inChat, message, { ...before.content, text }))
       setEditing(null)
       return
     }
-    start({
-      clientId: crypto.randomUUID(),
-      content: { text, ...(replyTo && { replyTo }) },
-      failed: null,
+    const about = replyTo && { replyTo }
+    if (attached.length === 0) sendOne(text, async () => ({ text, ...about }))
+    // One message for each. The text goes with the first.
+    attached.forEach((one, index) => {
+      const words = index === 0 ? text : ""
+      const rest = { text: words, ...(index === 0 && about) }
+      if (one.kind === "record") {
+        const { record } = one
+        return sendOne(describeContent({ text: words, record }), async () => ({
+          ...rest,
+          record,
+        }))
+      }
+      const { file } = one
+      const upload = once(() =>
+        one.kind === "photo" ? sendPhoto(at, chatId, file) : sendFile(at, chatId, file)
+      )
+      sendOne([file.name, words].filter(Boolean).join("\n"), async () => ({
+        ...rest,
+        file: await upload(),
+      }))
     })
     setReplyTo(undefined)
+  }
+  const sayVoice = (recording: Recording) => {
+    const upload = once(() => sendVoice(at, chatId, recording))
+    sendOne("Voice note", async () => ({ text: "", file: await upload() }))
   }
 
   const arrived = new Set(messages.map((message) => message.clientId))
@@ -347,6 +377,7 @@ function Thread({
             : "sent"
   const mayEdit = (message: Message) =>
     message.senderId === myId &&
+    textOf(message) !== "" &&
     now - Date.parse(message.sentAt) < (EDIT_MINUTES - 1) * 60_000
   const textOf = (message: Message) => {
     const one = opened[message.id]
@@ -354,7 +385,10 @@ function Thread({
   }
   const shown = isSearching
     ? messages.filter((message) =>
-        textOf(message).toLowerCase().includes(search.trim().toLowerCase())
+        [textOf(message), describeOpened(opened[message.id])]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase())
       )
     : messages
 
@@ -494,7 +528,7 @@ function Thread({
               stillWaiting.map((one) => (
                 <WaitingBubble
                   key={one.clientId}
-                  content={one.content}
+                  words={one.words}
                   failed={one.failed}
                   onRetry={() => start({ ...one, failed: null })}
                 />
@@ -523,6 +557,8 @@ function Thread({
           }}
           onTyping={() => tell({ type: "typing", chat: chatId, to })}
           onSend={submit}
+          onVoice={sayVoice}
+          maySendFiles={home.maySendFiles}
         />
       ) : (
         <p className="border-t p-4 text-center text-sm text-muted-foreground">{closed}</p>
@@ -550,6 +586,12 @@ function Thread({
       )}
     </div>
   )
+}
+
+/** Trying again does not send a file twice that arrived already. */
+function once<Value>(work: () => Promise<Value>): () => Promise<Value> {
+  let done: Value | undefined
+  return async () => (done ??= await work())
 }
 
 const whyNotSent = (error: unknown) =>

@@ -1,6 +1,7 @@
 query ChatHome($at: PlaceInput!) {
   chatHome(at: $at) {
     isOwner
+    maySendFiles
     adminKey {
       id
       exchangeKey
@@ -265,4 +266,24 @@ mutation SaveChatAbout($at: PlaceInput!, $about: String!) {
 
 mutation RemoveChatPhoto($at: PlaceInput!) {
   removeChatPhoto(at: $at)
+}
+
+query ChatFile($at: PlaceInput!, $id: ID!) {
+  chatFile(at: $at, id: $id) {
+    id
+    address
+    ticket
+  }
+}
+
+query ChatSpace($at: PlaceInput!) {
+  chatSpace(at: $at)
+}
+
+mutation StartChatFile($at: PlaceInput!, $chatId: ID!, $bytes: Int!) {
+  startChatFile(at: $at, chatId: $chatId, bytes: $bytes) {
+    id
+    address
+    ticket
+  }
 }

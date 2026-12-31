@@ -13,10 +13,12 @@ import {
   sealedAgainSchema,
   type ChatNote,
 } from "@/shared/chat/chat.schema"
+import { LARGEST_CHAT_FILE, SEAL_BYTES } from "@/shared/chat/files"
 import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import * as service from "./chat.service"
+import * as files from "./files.service"
 import * as groups from "./groups.service"
 import * as profiles from "./profiles.service"
 import * as superAdmin from "./super-admin.service"
@@ -118,6 +120,7 @@ const EntryType = builder.objectRef<Home["chats"][number]>("ChatEntry").implemen
 const HomeType = builder.objectRef<Home>("ChatHome").implement({
   fields: (t) => ({
     isOwner: t.exposeBoolean("isOwner"),
+    maySendFiles: t.exposeBoolean("maySendFiles"),
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
     me: t.expose("me", { type: PersonType, nullable: true }),
@@ -213,6 +216,17 @@ const LineType = builder.objectRef<Line>("ChatLine").implement({
   }),
 })
 
+type FileTicket = Awaited<ReturnType<typeof files.openFile>>
+const FileTicketType = builder.objectRef<FileTicket>("ChatFileTicket").implement({
+  description:
+    "Allows one thing with one encrypted file on the relay, for a few minutes.",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    address: t.exposeString("address"),
+    ticket: t.exposeString("ticket"),
+  }),
+})
+
 const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
   fields: (t) => ({
     salt: t.string({ required: true }),
@@ -255,6 +269,7 @@ const NewMessageInput = builder.inputType("NewChatMessageInput", {
     clientId: t.id({ required: true }),
     version: t.int({ required: true }),
     sealed: t.string({ required: true }),
+    fileId: t.id(),
   }),
 })
 
@@ -266,6 +281,10 @@ const SealedInput = builder.inputType("SealedAgainInput", {
 })
 
 const id = z.uuid()
+const sealedBytes = z
+  .int()
+  .min(SEAL_BYTES + 1, "The file is empty.")
+  .max(LARGEST_CHAT_FILE + SEAL_BYTES, "A file can have 10 MB at most.")
 const proof = lockedKeysSchema.shape.proof
 const readBefore = (before: string | null | undefined) =>
   check(id.nullish(), before) ?? null
@@ -283,6 +302,22 @@ builder.queryFields((t) => ({
     extensions: allow("member"),
     args: { at: t.arg({ type: PlaceInput, required: true }) },
     resolve: (_, _args, context) => service.countUnread(inside(context)),
+  }),
+  chatFile: t.field({
+    type: FileTicketType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) => files.openFile(inside(context), check(id, args.id)),
+  }),
+  chatSpace: t.field({
+    type: "Paise",
+    description: "How many bytes the files of the chat take.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => files.spaceUsed(inside(context)),
   }),
   chatLine: t.field({
     type: LineType,
@@ -394,6 +429,21 @@ builder.mutationFields((t) => ({
       )
       return true
     },
+  }),
+  startChatFile: t.field({
+    type: FileTicketType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      chatId: t.arg.id({ required: true }),
+      bytes: t.arg.int({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      files.startFile(
+        inside(context),
+        check(id, args.chatId),
+        check(sealedBytes, args.bytes)
+      ),
   }),
   sendChatMessage: t.boolean({
     extensions: allow("member"),

@@ -1,17 +1,23 @@
 import { useState } from "react"
-import { CheckIcon, SendHorizontalIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+import { CheckIcon, MicIcon, SendHorizontalIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { LONGEST_MESSAGE } from "@/shared/chat/chat.schema"
+import { AttachedList, AttachMenu, takeFiles, type Attached } from "./attachments"
+import type { Recording } from "./chat-files"
+import { VoiceRecorder } from "./voice"
 
 /** Where a message is written. With `startWith` it changes one that was sent already. */
 export function Composer({
   to,
   startWith,
   about,
+  maySendFiles,
   onCancel,
   onTyping,
   onSend,
+  onVoice,
 }: {
   to: string
   startWith?: string
@@ -19,14 +25,21 @@ export function Composer({
   about?: { title: string; text: string }
   onCancel: () => void
   onTyping: () => void
-  onSend: (text: string) => void
+  onSend: (text: string, attached: Attached[]) => void
+  onVoice: (recording: Recording) => void
+  maySendFiles: boolean
 }) {
   const [text, setText] = useState(startWith ?? "")
   const [toldAt, setToldAt] = useState(-3_000)
+  const [attached, setAttached] = useState<Attached[]>([])
+  const [isRecording, setIsRecording] = useState(false)
   const isChange = startWith !== undefined
+  const isEmpty = text.trim() === "" && attached.length === 0
+  const attach = (more: Attached[]) => setAttached((all) => [...all, ...more])
   const submit = () => {
-    if (text.trim() === "") return
-    onSend(text.trim())
+    if (isEmpty) return
+    onSend(text.trim(), attached)
+    setAttached([])
     setText("")
     setToldAt(-3_000)
   }
@@ -55,40 +68,82 @@ export function Composer({
           </Button>
         </div>
       )}
-      <div className="flex items-end gap-2">
-        <Textarea
-          aria-label={isChange ? "Changed message" : `Message to ${to}`}
-          placeholder="Write a message"
-          rows={1}
-          autoFocus={isChange}
-          maxLength={LONGEST_MESSAGE}
-          className="max-h-40 min-h-9 flex-1 resize-none py-1.5"
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value)
-            // The other side shows it for five seconds.
-            if (event.target.value === "" || event.timeStamp - toldAt < 3_000) return
-            setToldAt(event.timeStamp)
-            onTyping()
+      <AttachedList
+        attached={attached}
+        onRemove={(id) => setAttached((all) => all.filter((one) => one.id !== id))}
+      />
+      {isRecording ? (
+        <VoiceRecorder
+          onSend={(recording) => {
+            setIsRecording(false)
+            onVoice(recording)
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && about) return onCancel()
-            // Shift and Enter starts a new line. While a word is being composed, Enter ends it.
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-              return
-            event.preventDefault()
-            submit()
+          onCancel={() => setIsRecording(false)}
+          onProblem={(words) => {
+            setIsRecording(false)
+            toast.error(words)
           }}
         />
-        <Button
-          type="submit"
-          size="icon-lg"
-          aria-label={isChange ? "Save change" : "Send"}
-          disabled={text.trim() === ""}
-        >
-          {isChange ? <CheckIcon /> : <SendHorizontalIcon />}
-        </Button>
-      </div>
+      ) : (
+        <div className="flex items-end gap-2">
+          {!isChange && <AttachMenu maySendFiles={maySendFiles} onAttach={attach} />}
+          <Textarea
+            aria-label={isChange ? "Changed message" : `Message to ${to}`}
+            placeholder="Write a message"
+            rows={1}
+            autoFocus={isChange}
+            maxLength={LONGEST_MESSAGE}
+            className="max-h-40 min-h-9 flex-1 resize-none py-1.5"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              // The other side shows it for five seconds.
+              if (event.target.value === "" || event.timeStamp - toldAt < 3_000) return
+              setToldAt(event.timeStamp)
+              onTyping()
+            }}
+            onPaste={(event) => {
+              const pictures = [...event.clipboardData.files].filter((file) =>
+                file.type.startsWith("image/")
+              )
+              if (!maySendFiles || isChange || pictures.length === 0) return
+              event.preventDefault()
+              attach(takeFiles(pictures, true))
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && about) return onCancel()
+              // Shift and Enter starts a new line. While a word is being composed, Enter ends it.
+              if (
+                event.key !== "Enter" ||
+                event.shiftKey ||
+                event.nativeEvent.isComposing
+              )
+                return
+              event.preventDefault()
+              submit()
+            }}
+          />
+          {isEmpty && !isChange && maySendFiles ? (
+            <Button
+              type="button"
+              size="icon-lg"
+              aria-label="Record a voice note"
+              onClick={() => setIsRecording(true)}
+            >
+              <MicIcon />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon-lg"
+              aria-label={isChange ? "Save change" : "Send"}
+              disabled={isChange ? text.trim() === "" : isEmpty}
+            >
+              {isChange ? <CheckIcon /> : <SendHorizontalIcon />}
+            </Button>
+          )}
+        </div>
+      )}
     </form>
   )
 }
