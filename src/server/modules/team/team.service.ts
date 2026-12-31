@@ -17,6 +17,7 @@ import {
 } from "../../graphql/pages"
 import { limitRate } from "../../security/rate-limit"
 import { loadPermissions } from "../access/access"
+import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { recordHistory } from "../history/record"
 import { queueCompanyEmails } from "../mail/company-email"
@@ -115,6 +116,7 @@ export async function invitePerson(
   values: { email: string; roleId: string; branchId: string | null }
 ) {
   const { tx, access } = workspace
+  refuseDemo(access.user, "invite people")
   await limitRate("inviteUser", access.user.id)
   const { role, branch } = await checkMayAssign(
     workspace,

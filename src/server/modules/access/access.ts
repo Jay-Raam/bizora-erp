@@ -37,7 +37,7 @@ type Grant = {
 /** What one person may do in one organisation. Loaded fresh for every request. */
 export class Access {
   constructor(
-    readonly user: { id: string; name: string; email: string },
+    readonly user: { id: string; name: string; email: string; demo?: boolean },
     readonly organisation: Organisation,
     readonly isOwner: boolean,
     /** Only the branches this person has a role in. */
@@ -131,7 +131,7 @@ export async function loadAccess(
       organisation: organisations,
       logo: organisationImages.version,
       isOwner: memberships.isOwner,
-      user: { id: users.id, name: users.name, email: users.email },
+      user: { id: users.id, name: users.name, email: users.email, demo: users.demo },
     })
     .from(memberships)
     .innerJoin(organisations, eq(organisations.id, memberships.orgId))

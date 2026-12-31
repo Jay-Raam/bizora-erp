@@ -68,6 +68,8 @@ export const users = pgTable(
     mfaEnabledAt: moment("mfa_enabled_at"),
     /** The last 30-second step used, so a code cannot be used twice. */
     mfaLastStep: bigint("mfa_last_step", { mode: "number" }).notNull().default(0),
+    /** A login that strangers share. See modules/access/demo.ts. */
+    demo: boolean("demo").notNull().default(false),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1348,6 +1350,93 @@ export const expenseBills = pgTable(
     }),
   ]
 )
+
+/** Photos and PDFs kept with a document, such as the vendor's own bill. Encrypted. */
+export const documentFiles = pgTable(
+  "document_files",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    name: text("name").notNull(),
+    type: text("type", { enum: FILE_TYPES }).notNull(),
+    bytes: integer("bytes").notNull(),
+    sealed: bytes("sealed").notNull(),
+    addedBy: uuid("added_by")
+      .notNull()
+      .references(() => users.id),
+    addedAt: moment("added_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("document_files_document").on(table.documentId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+  ]
+)
+
+/** What people say to each other about a document. Add-only. */
+export const documentComments = pgTable(
+  "document_comments",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("document_comments_document").on(table.documentId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+  ]
+)
+
+/** Each time a customer was asked to pay an invoice. Add-only. */
+export const paymentReminders = pgTable(
+  "payment_reminders",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    sentTo: text("sent_to").notNull(),
+    automatic: boolean("automatic").notNull(),
+    sentBy: uuid("sent_by")
+      .notNull()
+      .references(() => users.id),
+    sentAt: moment("sent_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("payment_reminders_document").on(table.documentId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+  ]
+)
+
+export const reminderSettings = pgTable("reminder_settings", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organisations.id),
+  active: boolean("active").notNull(),
+  /** Days after the last day to pay. Before it is below zero. */
+  days: integer("days").array().notNull(),
+  message: text("message").notNull(),
+  /** They go out in this person's name, and stop when the person may no longer send invoices. */
+  savedBy: uuid("saved_by")
+    .notNull()
+    .references(() => users.id),
+})
 
 export const documentLines = pgTable(
   "document_lines",

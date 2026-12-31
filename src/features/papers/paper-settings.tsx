@@ -30,6 +30,7 @@ import {
 } from "@/shared/documents/document-settings.schema"
 import { ImageField } from "./image-field"
 import { PaymentDetailsForm } from "./payment-details-form"
+import { ReminderSettingsForm } from "./reminder-settings"
 import { pictureOf, useDocumentSettings, type Settings } from "./use-document-settings"
 
 const LOGOS = IMAGE_KINDS.filter((kind) => kind !== "signature")
@@ -66,6 +67,12 @@ export function PaperSettingsPage() {
         hint="Printed on invoices, so that customers can pay."
       >
         <PaymentDetailsForm payment={settings.payment} />
+      </Section>
+      <Section
+        title="Payment reminders"
+        hint="Asks customers for the money of invoices that are not paid."
+      >
+        <ReminderSettingsForm />
       </Section>
       <Section
         title="Text and color"

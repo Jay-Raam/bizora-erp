@@ -33,6 +33,7 @@ import { CreditsPanel } from "./credits-panel"
 import { RecordApproval } from "@/features/approvals/record-approval"
 import { isApprovalKind } from "@/shared/approvals/approval.schema"
 import { DocumentActions } from "./document-actions"
+import { DocumentExtras } from "./document-extras"
 import { DocumentStatusBadge, DueDate } from "./document-status"
 import { PAYMENTS } from "./kinds"
 
@@ -69,6 +70,7 @@ export function DocumentPage({ kind, id }: { kind: DocumentKind; id: string }) {
       <Lines document={document} />
       <CreditsPanel document={document} />
       <Money document={document} />
+      <DocumentExtras document={document} />
       <RecordHistory entityType={document.kind} entityId={document.id} />
     </div>
   )

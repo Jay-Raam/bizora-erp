@@ -52,6 +52,18 @@ export type EmailMessage =
       /** The PDF, as text. */
       file: { name: string; content: string }
     } & FromCompany)
+  | ({
+      kind: "payment-reminder"
+      to: string
+      customer: string
+      number: string
+      open: string
+      dueDate: string
+      late: boolean
+      message: string
+      howToPay: string[]
+      replyTo: string
+    } & FromCompany)
   | { kind: "request-received"; to: string; company: string; from: string }
   | { kind: "request-approved"; to: string; company: string }
   | { kind: "request-rejected"; to: string; company: string; reason: string }

@@ -449,6 +449,20 @@
       "when": 1798550723593,
       "tag": "0063_approval_lock_security",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798727739216,
+      "tag": "0064_document_extras",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798727742186,
+      "tag": "0065_document_extras_security",
+      "breakpoints": true
     }
   ]
 }

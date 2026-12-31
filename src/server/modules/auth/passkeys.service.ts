@@ -25,6 +25,7 @@ import {
   listPasskeys,
   notePasskeyUse,
 } from "./passkeys.repository"
+import { refuseDemo } from "../access/demo"
 
 const MOST_PASSKEYS = 10
 const ANSWER_WITHIN_SECONDS = 5 * 60
@@ -64,6 +65,7 @@ function answerOf<Response extends { id: string }>(text: string): Response {
 
 export async function startPasskey(session: Session): Promise<string> {
   const user = await getUser(session.userId)
+  refuseDemo(user, "add a passkey")
   const existing = await listPasskeys(user.id)
   if (existing.length >= MOST_PASSKEYS)
     throw new AppError("CONFLICT", "Remove a passkey first. Ten is the most.")
@@ -93,6 +95,7 @@ export async function finishPasskey(
   name: string,
   client: Client
 ) {
+  refuseDemo(await getUser(session.userId), "add a passkey")
   const expectedChallenge = await take(registerKey(session.id))
   const { origin, id } = site()
   const result = await verifyRegistrationResponse({

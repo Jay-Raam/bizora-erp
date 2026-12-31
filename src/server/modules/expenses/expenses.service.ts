@@ -1,4 +1,5 @@
 import "server-only"
+import { refuseDemo } from "../access/demo"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { formatDate, todayInIndia } from "@/shared/dates"
@@ -267,6 +268,7 @@ export async function addBill(
   if (!type)
     throw new AppError("INVALID", "Only PDF, JPG and PNG files can be kept here.", "file")
   const { tx, access } = workspace
+  refuseDemo(access.user, "attach files")
   const expense = await lockExpense(workspace, expenseId)
   const isOwn = expense.createdBy === access.user.id
   const mayForOthers =

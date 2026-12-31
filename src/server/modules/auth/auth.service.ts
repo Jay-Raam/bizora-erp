@@ -1,4 +1,5 @@
 import "server-only"
+import { refuseDemo } from "../access/demo"
 import type { CompanyValues } from "@/shared/onboarding/company.schema"
 import { sql } from "drizzle-orm"
 import { APP_NAME } from "@/shared/app"
@@ -209,6 +210,7 @@ export async function changePassword(session: Session, next: string, client: Cli
 }
 
 async function refuseOldPassword(user: User, password: string) {
+  refuseDemo(user, "change the password")
   const hashes = [user.passwordHash, ...(await oldPasswords(user.id))]
   for (const hash of hashes) {
     if (await verifyPassword(password, hash))
@@ -246,6 +248,7 @@ export async function proveIdentity(session: Session, answer: string, client: Cl
 
 export async function startMfaSetup(session: Session) {
   const user = await getUser(session.userId)
+  refuseDemo(user, "add an authenticator app")
   if (user.mfaEnabledAt)
     throw new AppError("CONFLICT", "Your authenticator app is already on.")
   const secret = createTotpSecret()

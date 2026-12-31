@@ -1,0 +1,53 @@
+query DocumentExtras($at: PlaceInput!, $id: ID!) {
+  documentExtras(at: $at, id: $id) {
+    mayAddFiles
+    files {
+      id
+      name
+      addedBy
+      addedAt
+      mayRemove
+    }
+    comments {
+      id
+      text
+      author
+      at
+    }
+    reminders {
+      id
+      to
+      at
+      automatic
+    }
+  }
+}
+query ReminderSettings($at: PlaceInput!) {
+  reminderSettings(at: $at) {
+    active
+    days
+    message
+  }
+}
+mutation AddDocumentComment($at: PlaceInput!, $id: ID!, $text: String!) {
+  addDocumentComment(at: $at, id: $id, text: $text)
+}
+mutation RemoveDocumentFile($at: PlaceInput!, $id: ID!, $fileId: ID!) {
+  removeDocumentFile(at: $at, id: $id, fileId: $fileId)
+}
+mutation SendPaymentReminder(
+  $at: PlaceInput!
+  $id: ID!
+  $to: String!
+  $message: String!
+) {
+  sendPaymentReminder(at: $at, id: $id, to: $to, message: $message)
+}
+mutation SaveReminderSettings(
+  $at: PlaceInput!
+  $active: Boolean!
+  $days: [Int!]!
+  $message: String!
+) {
+  saveReminderSettings(at: $at, active: $active, days: $days, message: $message)
+}

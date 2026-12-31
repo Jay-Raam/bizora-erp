@@ -17,6 +17,7 @@
     "jobs": "tsx --conditions=react-server src/jobs/index.ts",
     "test:browser": "playwright test",
     "demo:setup": "tsx scripts/demo-setup.ts",
+    "demo:people": "tsx --env-file=.env.vercel --conditions=react-server scripts/demo-people.ts",
     "demo:own": "tsx --env-file=.env.vercel --conditions=react-server scripts/demo-own.ts",
     "check:data": "tsx scripts/check-data.ts",
     "package": "tsx scripts/package.ts",

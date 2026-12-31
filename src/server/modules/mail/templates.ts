@@ -35,10 +35,13 @@ export function writeEmail(
     code,
     "organisation" in message ? { name: message.organisation, logo: message.logo } : null
   )
-  if (message.kind !== "paper") return email
+  if (message.kind !== "paper" && message.kind !== "payment-reminder") return email
+  // An answer reaches the person who asked.
+  const replyTo = { name: message.organisation, address: message.replyTo }
+  if (message.kind === "payment-reminder") return { ...email, replyTo }
   return {
     ...email,
-    replyTo: { name: message.organisation, address: message.replyTo },
+    replyTo,
     attachments: [
       ...(email.attachments ?? []),
       {
@@ -152,6 +155,16 @@ function wordsOf(message: EmailMessage, accountExists: boolean, appUrl: string):
       return words(`${message.what} ${message.number}`, [
         ...message.message.split(/\n+/).filter(Boolean),
         `${message.what} ${message.number} for ${message.amount} from ${message.organisation} is attached.`,
+      ])
+    case "payment-reminder":
+      return words(`Payment of invoice ${message.number}`, [
+        `Dear ${message.customer},`,
+        message.late
+          ? `Invoice ${message.number} was due on ${message.dueDate}. ${message.open} is still open.`
+          : `Invoice ${message.number} is due on ${message.dueDate}. ${message.open} is open.`,
+        ...message.message.split(/\n+/).filter(Boolean),
+        ...message.howToPay,
+        `If you have paid already, please ignore this. ${message.organisation}`,
       ])
     case "invite":
       return words(`You are invited to ${message.organisation}`, [

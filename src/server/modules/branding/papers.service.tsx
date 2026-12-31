@@ -8,6 +8,7 @@ import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds
 import { AppError, notAllowed } from "../../errors"
 import { renderPdf } from "../../pdf/render"
 import { titleOf, TradeDocumentPage, type TradePaper } from "../../pdf/trade-document"
+import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { getDocument } from "../documents/document-list.service"
 import { findEinvoice } from "../einvoice/einvoice.service"
@@ -87,6 +88,7 @@ const withoutColor = async (picture: Picture): Promise<Picture> => ({
 export function checkMaySend(workspace: Workspace, { document }: TradePaper) {
   const kind = document.kind as DocumentKind
   if (!workspace.access.can(`${kind}.add`, document.branchId)) throw notAllowed()
+  refuseDemo(workspace.access.user, "send emails")
   // A bill is our copy of the vendor's own paper.
   if (kind === "bill")
     throw new AppError("CONFLICT", "A bill came from the vendor. It is not sent back.")

@@ -673,6 +673,28 @@ type DocumentAmounts {
   taxable: Paise!
 }
 
+type DocumentComment {
+  at: DateTime!
+  author: String!
+  id: ID!
+  text: String!
+}
+
+type DocumentExtras {
+  comments: [DocumentComment!]!
+  files: [DocumentFile!]!
+  mayAddFiles: Boolean!
+  reminders: [PaymentReminder!]!
+}
+
+type DocumentFile {
+  addedAt: DateTime!
+  addedBy: String!
+  id: ID!
+  mayRemove: Boolean!
+  name: String!
+}
+
 input DocumentInput {
   branchId: ID!
   contactId: ID!
@@ -1559,6 +1581,7 @@ type Mutation {
 
   """Returns the address of the new branch."""
   addBranch(at: PlaceInput!, values: BranchInput!): String!
+  addDocumentComment(at: PlaceInput!, id: ID!, text: String!): Boolean!
   addEmployee(at: PlaceInput!, values: NewEmployeeInput!): ID!
   addHoliday(at: PlaceInput!, values: HolidayInput!): Boolean!
   addPayExtra(at: PlaceInput!, values: PayExtraInput!): ID!
@@ -1724,6 +1747,7 @@ type Mutation {
   refundAdvance(accountId: ID!, amount: Paise!, at: PlaceInput!, date: Day!, paymentId: ID!): Boolean!
   rejectOrganisationRequest(id: ID!, reason: String!): Boolean!
   removeBankStatement(at: PlaceInput!, id: ID!): Boolean!
+  removeDocumentFile(at: PlaceInput!, fileId: ID!, id: ID!): Boolean!
   removeEmployeeFile(at: PlaceInput!, id: ID!): Boolean!
   removeHoliday(at: PlaceInput!, id: ID!): Boolean!
   removeImage(at: PlaceInput!, kind: ImageKind!): Boolean!
@@ -1798,6 +1822,7 @@ type Mutation {
 
   """Leave the id out to add a unit or a work location."""
   savePlace(at: PlaceInput!, id: ID, values: ProfileDocument!): ID!
+  saveReminderSettings(active: Boolean!, at: PlaceInput!, days: [Int!]!, message: String!): Boolean!
 
   """Leave the id out to create a role."""
   saveRole(at: PlaceInput!, id: ID, values: RoleInput!): ID!
@@ -1806,6 +1831,9 @@ type Mutation {
 
   """Keeps the documents of a GSTR-2B file, some hundred at a time."""
   saveVendorReports(at: PlaceInput!, gstin: String!, isFirst: Boolean!, month: String!, reports: [VendorReportInput!]!): Boolean!
+
+  """Emails the customer of an invoice that is not paid yet."""
+  sendPaymentReminder(at: PlaceInput!, id: ID!, message: String!, to: String!): Boolean!
   sendTransfer(at: PlaceInput!, values: TransferInput!): ID!
   setAccountClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
   setBranchClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
@@ -2351,6 +2379,13 @@ input PaymentPartInput {
   documentId: ID!
 }
 
+type PaymentReminder {
+  at: DateTime!
+  automatic: Boolean!
+  id: ID!
+  to: String!
+}
+
 type PaymentResult {
   id: ID!
   status: PaymentStatus!
@@ -2609,6 +2644,9 @@ type Query {
   credits(at: PlaceInput!, documentId: ID!): [Credit!]!
   document(at: PlaceInput!, id: ID!): Document!
 
+  """Files, comments and reminders kept with one document."""
+  documentExtras(at: PlaceInput!, id: ID!): DocumentExtras!
+
   """What is printed on papers. All of it stands on every invoice anyway."""
   documentSettings(at: PlaceInput!): DocumentSettings!
   documents(after: String, at: PlaceInput!, contactId: ID, first: Int, kind: DocumentKind!, search: String, sort: DocumentSort, view: DocumentView): DocumentPage!
@@ -2732,6 +2770,7 @@ type Query {
   """Every round of one record that the person may see, the newest first."""
   recordApprovals(at: PlaceInput!, id: ID!, kind: String!): [ApprovalRound!]!
   recurringInvoices(after: String, at: PlaceInput!, first: Int, search: String, sort: RecurringSort, sourceId: ID): RecurringPage!
+  reminderSettings(at: PlaceInput!): ReminderSettings!
   report(at: PlaceInput!, request: ReportInput!): Report!
   rolePage(after: String, at: PlaceInput!, first: Int, search: String, sort: RoleSort): RolePage!
   rolePeople(at: PlaceInput!, id: ID!): [RolePerson!]!
@@ -2788,6 +2827,12 @@ type Refund {
   cancelled: Boolean!
   date: Day!
   id: ID!
+}
+
+type ReminderSettings {
+  active: Boolean!
+  days: [Int!]!
+  message: String!
 }
 
 type Report {

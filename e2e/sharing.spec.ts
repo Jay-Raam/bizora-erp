@@ -113,3 +113,48 @@ for (const { what, ...bill } of BILLS)
     expect((await saved).suggestedFilename()).toBe(bill.name)
     expect(problems).toEqual([])
   })
+
+test("a file, a comment and a reminder stay with an invoice", async ({ page }) => {
+  const problems = watchForProblems(page)
+  await signIn(page, "meena@example.com")
+  await page.goto(`${CHENNAI}/sales/invoices`)
+  await page.getByRole("searchbox", { name: "Search invoices" }).fill("Kerala Handlooms")
+  await page
+    .getByRole("link", { name: /Kerala Handlooms/ })
+    .first()
+    .click()
+  await expect(page.getByRole("heading", { name: "Comments" })).toBeVisible()
+
+  const note = `Called them ${Date.now()}`
+  await page.getByLabel("Only people of this organisation see it").fill(note)
+  await page.getByRole("button", { name: "Add comment" }).click()
+  await expect(page.getByRole("listitem").getByText(note)).toBeVisible()
+
+  const name = `order ${Date.now()}.png`
+  await page.getByLabel("Photo or PDF to keep with this").setInputFiles({
+    name,
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64"
+    ),
+  })
+  await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible()
+  await page.getByRole("button", { name: `See ${name}` }).click()
+  await expect(page.getByRole("dialog").getByRole("img", { name })).toBeVisible()
+  await checkPage(page)
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: `Remove ${name}` }).click()
+  await page.getByRole("button", { name: "Remove file" }).click()
+  await expect(page.getByText("File removed")).toBeVisible()
+
+  await page.getByRole("button", { name: "Remind" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Email").fill("kerala@example.com")
+  await checkPage(page)
+  await dialog.getByRole("button", { name: "Send reminder" }).click()
+  await expect(page.getByText("Reminder sent")).toBeVisible()
+  await expect(page.getByText(/to kerala@example\.com/).first()).toBeVisible()
+  await checkPage(page)
+  expect(problems).toEqual([])
+})

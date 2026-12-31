@@ -27,6 +27,7 @@ import { useChange, useRefresh } from "@/lib/use-change"
 import { useGoTo } from "@/lib/use-go-to"
 import { rightFor, type Action, type Permission } from "@/shared/permissions"
 import { DOCUMENT_KINDS, isNote, type DocumentKind } from "@/shared/trade/document-kinds"
+import { RemindButton } from "./document-extras"
 import type { TradeDocument } from "./document-page"
 import { PAYMENTS } from "./kinds"
 import { NoteDialog } from "./note-dialog"
@@ -106,6 +107,10 @@ export function DocumentActions({ document }: { document: TradeDocument }) {
           <SendIcon /> Send
         </Button>
       )}
+      {document.kind === "invoice" &&
+        document.status === "open" &&
+        document.settled < document.total &&
+        may("add") && <RemindButton document={document} />}
       {document.kind === "invoice" &&
         (document.status === "open" || document.status === "closed") && (
           <Repeat invoiceId={document.id} mayWrite={may("add")} />

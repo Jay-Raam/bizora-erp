@@ -17,7 +17,8 @@ All names and figures are made up.
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | ![Invoice with PDF, send, repeat and e-invoice actions](docs/screens/invoice.jpg) | ![Issued bill with edit, pay, debit note and export](docs/screens/bill.jpg) |
 
-| Editing an issued bill: what may not change is locked                     | Approvals                                                      |
+| Editing an issued bill: what may not change is locked | Working together | Files and comments on every invoice, order and bill, and a history of every change |
+| Approvals |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Edit bill form with locked vendor and date](docs/screens/edit-bill.jpg) | ![Approval request with its steps](docs/screens/approvals.jpg) |
 
@@ -39,18 +40,18 @@ All names and figures are made up.
 
 ## What it does
 
-| Area               | Features                                                                                                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Companies          | Several organisations for one person, several branches with their own GSTIN, onboarding with admin approval, invites, roles you define, rights that differ by branch                                            |
-| Sales              | Quotes, sales orders, invoices, repeating invoices, credit notes, receipts, refunds of advances, export invoices, e-invoice file, PDF with logo, signature and terms, sending by email or WhatsApp, UPI QR code |
-| Purchases          | Purchase orders, goods receipts, bills, debit notes, payments, editing of issued orders and bills, expense claims with a photo or PDF of the bill, reverse charge with self invoice                             |
-| Stock              | Items with HSN and GST rates by date, weighted average cost for each branch, transfers between branches, corrections, reorder levels                                                                            |
-| Accounting         | Chart of accounts, journals, bank reconciliation, budgets, closing of periods, trial balance                                                                                                                    |
-| GST                | GSTR-1, GSTR-3B, matching of purchases, quarterly filing, a filed month is locked                                                                                                                               |
-| People and payroll | Employees and their papers, attendance, leave, salaries, pay runs, payslips, PF, ESI, professional tax, TDS, bonus, gratuity and leave pay                                                                      |
-| Approvals          | Rules by amount, branch, role and department, up to five levels shown on the record itself, a remark for every decision, time limits that pass on or lock, unlocking, stand-ins                                 |
-| Reports            | More than 30, from profit and loss, balance sheet and cash flow to ageing, stock and payroll registers. CSV and PDF                                                                                             |
-| Moving in and out  | Import of customers, vendors, items, opening stock and balances, a read-only API with access keys, installable on a phone                                                                                       |
+| Area               | Features                                                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Companies          | Several organisations for one person, several branches with their own GSTIN, onboarding with admin approval, invites, roles you define, rights that differ by branch                                                                                          |
+| Sales              | Quotes, sales orders, invoices, repeating invoices, credit notes, receipts, refunds of advances, export invoices, e-invoice file, PDF with logo, signature and terms, sending by email or WhatsApp, UPI QR code, payment reminders by button or by themselves |
+| Purchases          | Purchase orders, goods receipts, bills, debit notes, payments, editing of issued orders and bills, expense claims with a photo or PDF of the bill, reverse charge with self invoice                                                                           |
+| Stock              | Items with HSN and GST rates by date, weighted average cost for each branch, transfers between branches, corrections, reorder levels                                                                                                                          |
+| Accounting         | Chart of accounts, journals, bank reconciliation, budgets, closing of periods, trial balance                                                                                                                                                                  |
+| GST                | GSTR-1, GSTR-3B, matching of purchases, quarterly filing, a filed month is locked                                                                                                                                                                             |
+| People and payroll | Employees and their papers, attendance, leave, salaries, pay runs, payslips, PF, ESI, professional tax, TDS, bonus, gratuity and leave pay                                                                                                                    |
+| Approvals          | Rules by amount, branch, role and department, up to five levels shown on the record itself, a remark for every decision, time limits that pass on or lock, unlocking, stand-ins                                                                               |
+| Reports            | More than 30, from profit and loss, balance sheet and cash flow to ageing, stock and payroll registers. CSV and PDF                                                                                                                                           |
+| Moving in and out  | Import of customers, vendors, items, opening stock and balances, a read-only API with access keys, installable on a phone                                                                                                                                     |
 
 ## Built with
 
@@ -119,8 +120,8 @@ Open <http://localhost:3000>. The first start takes about a minute, because it c
 
 | What                                  | Count | Command             |
 | ------------------------------------- | ----- | ------------------- |
-| Unit, database and security tests     | 860   | `pnpm test`         |
-| Flows in a browser, desktop and phone | 59    | `pnpm test:browser` |
+| Unit, database and security tests     | 866   | `pnpm test`         |
+| Flows in a browser, desktop and phone | 61    | `pnpm test:browser` |
 
 The database and security tests run on a real PostgreSQL and attack roles, branches and companies. GitHub also
 searches for leaked secrets and unsafe packages, and tries the whole server setup on a new Ubuntu.

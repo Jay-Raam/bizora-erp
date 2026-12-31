@@ -1,4 +1,5 @@
 import "server-only"
+import { refuseDemo } from "../access/demo"
 import { and, desc, eq, lt, or, sql, type SQL } from "drizzle-orm"
 import { stateName } from "@/shared/india"
 import type { CompanyValues, RequestStatus } from "@/shared/onboarding/company.schema"
@@ -47,9 +48,10 @@ export async function submitRequest(userId: string, company: CompanyValues) {
   await limitRate("inviteUser", userId)
   const database = authDatabase()
   const [user] = await database
-    .select({ name: users.name, email: users.email })
+    .select({ name: users.name, email: users.email, demo: users.demo })
     .from(users)
     .where(eq(users.id, userId))
+  refuseDemo(user, "ask for an organisation")
   const { name, profit, ...details } = company
   try {
     await database.insert(requests).values({

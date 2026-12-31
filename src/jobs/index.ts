@@ -5,6 +5,7 @@ import { removeOldEmails, sendWaitingEmails } from "@/server/modules/mail/send-w
 import { doDailyWork } from "@/server/modules/employees/daily-work"
 import { attendToApprovals } from "@/server/modules/approvals/time-limits"
 import { createTransport } from "@/server/modules/mail/transport"
+import { sendDueReminders } from "@/server/modules/reminders/reminders.service"
 import { makeDueInvoices } from "@/server/modules/recurring/run"
 
 /** Background work. Runs beside Next.js as its own process, with no open port. */
@@ -48,6 +49,7 @@ async function main() {
     repeat("people", PAUSE_BETWEEN_DAILY_WORK, async () => {
       await doDailyWork()
       await makeDueInvoices()
+      await sendDueReminders()
       return 0
     }),
     repeat("approvals", PAUSE_BETWEEN_DEADLINES, async () => {
