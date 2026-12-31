@@ -81,15 +81,22 @@ export async function listApprovals(
     descending: true,
   })
   const me = workspace.access.user.id
+  const sent = sql`(${approvalRequests.requestedBy} = ${me})`
+  const decided = sql`exists (select 1 from ${approvalTasks} t
+    where t.request_id = ${approvalRequests.id} and t.decided_by = ${me})`
   const chosen = {
-    others: async () => sql`not ${await waitsForMe(workspace)}`,
-    sent: async () => sql`${approvalRequests.requestedBy} = ${me}`,
-    decided: async () => sql`exists (select 1 from ${approvalTasks} t
-      where t.request_id = ${approvalRequests.id} and t.decided_by = ${me})`,
-  }[request.view ?? "others"]
+    others: async () =>
+      sql`(not ${await waitsForMe(workspace)} and not ${sent} and not ${decided})`,
+    sent: async () => sent,
+    decided: async () => decided,
+  }
+  // Without a view it is everything that does not wait for this person.
+  const wanted = request.view
+    ? await chosen[request.view]()
+    : sql`not ${await waitsForMe(workspace)}`
   const matches = and(
     inOrganisation(workspace),
-    await chosen(),
+    wanted,
     request.search
       ? or(
           contains(approvalRequests.title, request.search),

@@ -99,7 +99,7 @@ export function ApprovalsScreen() {
           void setTab(next as Tab)
         }}
       >
-        <TabsList className="max-w-full justify-start overflow-x-auto">
+        <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
           {TAB_KEYS.map((key) => (
             <TabsTrigger key={key} value={key}>
               {TABS[key]}

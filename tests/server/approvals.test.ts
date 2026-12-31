@@ -571,6 +571,33 @@ describe("a level that is closed when its time is over", () => {
   })
 })
 
+describe("the lists of requests", () => {
+  it("hold each request in one place for each person", async () => {
+    const { place, writer, manager, second, send } = await createTeam()
+    await addRule(place, [step([{ type: "person", userId: manager.id }])])
+    const count = async (person: Person, view: string | null) =>
+      (
+        await person.browser.do<{ total: number }>(
+          `query($at: PlaceInput!, $view: ApprovalView) { otherApprovals(at: $at, view: $view) { total } }`,
+          { at: place.at, view }
+        )
+      ).total
+    const all = async (person: Person) => [
+      (await waitingFor(person, place)).length,
+      await count(person, "sent"),
+      await count(person, "decided"),
+      await count(person, "others"),
+    ]
+    await send()
+    expect(await all(writer)).toEqual([0, 1, 0, 0])
+    expect(await all(manager)).toEqual([1, 0, 0, 0])
+    expect(await all(second)).toEqual([0, 0, 0, 1])
+    await decide(manager, place, (await waitingFor(manager, place))[0].id)
+    expect(await all(manager)).toEqual([0, 0, 1, 0])
+    expect(await count(manager, null)).toBe(1)
+  })
+})
+
 describe("a flow for each department", () => {
   it("is used for who works there, and shown before anything is sent", async () => {
     const { place, writer, send } = await createTeam()
