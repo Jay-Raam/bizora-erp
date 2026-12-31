@@ -9,7 +9,7 @@ import { formatDayMonth, todayInIndia } from "@/shared/dates"
 import { dayOf, formatClock } from "@/shared/moments"
 import type { Home, Me } from "./chat-device"
 import { describeOpened } from "./message-text"
-import { useOpened } from "./use-chat"
+import { useIsOnline, useIsTyping, useOpened } from "./use-chat"
 
 type Entry = Home["chats"][number]
 type Person = Home["people"][number]
@@ -54,7 +54,8 @@ export function ChatList({
               <Row
                 personId={chat.personId}
                 name={chat.name}
-                online={personOf(chat.personId)?.online ?? false}
+                person={personOf(chat.personId)}
+                chatId={chat.id}
                 isChosen={chat.personId === chosen}
                 unread={chat.unread}
                 time={shortTime(chat.last.sentAt)}
@@ -75,7 +76,7 @@ export function ChatList({
                   <Row
                     personId={person.id}
                     name={person.name}
-                    online={person.online}
+                    person={person}
                     isChosen={person.id === chosen}
                   >
                     {person.ready ? "Say hello" : "Has not opened chat yet"}
@@ -109,7 +110,8 @@ function LastMessage({ chat, me }: { chat: Entry; me: Me }) {
 function Row({
   personId,
   name,
-  online,
+  person,
+  chatId,
   isChosen,
   unread = 0,
   time,
@@ -117,13 +119,16 @@ function Row({
 }: {
   personId: string
   name: string
-  online: boolean
+  person: Person | undefined
+  chatId?: string
   isChosen: boolean
   unread?: number
   time?: string
   children: React.ReactNode
 }) {
   const { basePath } = useWorkspace()
+  const online = useIsOnline(person)
+  const isTyping = useIsTyping(chatId, personId)
   return (
     <Link
       href={`${basePath}/chat?with=${personId}`}
@@ -146,7 +151,7 @@ function Row({
               unread > 0 && "font-medium text-foreground"
             )}
           >
-            {children}
+            {isTyping ? "typing…" : children}
           </span>
           {unread > 0 && (
             <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">

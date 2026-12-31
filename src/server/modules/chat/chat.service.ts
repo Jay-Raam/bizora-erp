@@ -7,6 +7,7 @@ import {
   type NewChatKey,
   type NewMessage,
 } from "@/shared/chat/chat.schema"
+import { relayUrl } from "@/shared/relay"
 import {
   chatAdminKeys,
   chatBackups,
@@ -22,6 +23,7 @@ import {
 } from "../../db/schema"
 import { AppError, notFound } from "../../errors"
 import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
+import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
 import type { Workspace } from "../access/workspace"
 import { nameOrLeft } from "../team/person-name"
@@ -223,9 +225,21 @@ const unreadOf = (
     and g.deleted_at is null
     and (${chatMembers.readTo} is null or g.id > ${chatMembers.readTo}))`
 
+/** The address of the relay with a ticket for it, when there is one. */
+export function openLine(workspace: Workspace) {
+  const url = relayUrl()
+  return url === ""
+    ? null
+    : {
+        url,
+        ticket: makeRelayTicket(orgOf(workspace), meOf(workspace)),
+        me: meOf(workspace),
+      }
+}
+
 /** For the small number beside "Chat" on every page. */
 export async function countUnread(workspace: Workspace) {
-  await noteDelivered(workspace)
+  await noteThatIAmHere(workspace)
   const rows = await workspace.tx
     .select({ unread: unreadOf(workspace) })
     .from(chatMembers)

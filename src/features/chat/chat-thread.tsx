@@ -19,12 +19,13 @@ import { useChange } from "@/lib/use-change"
 import { LONGEST_MESSAGE, type MessageContent } from "@/shared/chat/chat.schema"
 import { formatDate, todayInIndia } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
+import { useChatLine } from "@/stores/chat-line"
 import { sendContent, type Home, type Me, type Message } from "./chat-device"
 import { PersonAvatar } from "./chat-list"
 import { EncryptionNote } from "./encryption-note"
 import { MessageBubble, WaitingBubble, type Tick } from "./message-bubble"
 import { describeOpened } from "./message-text"
-import { NEWS_EVERY, useOpened } from "./use-chat"
+import { useIsOnline, useIsTyping, useNewsEvery, useOpened } from "./use-chat"
 
 type Person = Home["people"][number]
 type Common = {
@@ -47,7 +48,7 @@ export function ChatThread({ chatId, ...rest }: Common & { chatId: string | null
   const id = chatId ?? started.data?.startChat
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ThreadHeader person={person} />
+      <ThreadHeader person={person} chatId={id} />
       {id ? (
         <Messages chatId={id} {...rest} />
       ) : started.isError ? (
@@ -67,8 +68,16 @@ export function ChatThread({ chatId, ...rest }: Common & { chatId: string | null
   )
 }
 
-function ThreadHeader({ person }: { person: Person | null }) {
+function ThreadHeader({
+  person,
+  chatId,
+}: {
+  person: Person | null
+  chatId: string | undefined
+}) {
   const { basePath } = useWorkspace()
+  const online = useIsOnline(person)
+  const isTyping = useIsTyping(chatId, person?.id ?? "")
   const name = person?.name ?? "Someone who left"
   return (
     <header className="flex shrink-0 items-center gap-3 border-b px-3 py-2.5 md:px-4">
@@ -77,15 +86,17 @@ function ThreadHeader({ person }: { person: Person | null }) {
           <ArrowLeftIcon />
         </Link>
       </Button>
-      <PersonAvatar name={name} online={person?.online ?? false} />
+      <PersonAvatar name={name} online={online} />
       <div className="min-w-0">
         <h2 className="truncate font-medium">{name}</h2>
-        <p className="truncate text-xs text-muted-foreground">
-          {person?.online
-            ? "Online"
-            : person?.seenAt
-              ? `Last seen ${formatMoment(person.seenAt)}`
-              : "Offline"}
+        <p className="truncate text-xs text-muted-foreground" aria-live="polite">
+          {isTyping
+            ? "typing…"
+            : online
+              ? "Online"
+              : person?.seenAt
+                ? `Last seen ${formatMoment(person.seenAt)}`
+                : "Offline"}
         </p>
       </div>
     </header>
@@ -104,6 +115,7 @@ function Messages({
   const { user, settings } = useWorkspace()
   const { at } = settings
   const queries = useQueryClient()
+  const tell = useChatLine((line) => line.tell)
   const [waiting, setWaiting] = useState<Waiting[]>([])
   const [replyTo, setReplyTo] = useState<MessageContent["replyTo"]>()
   const query = useInfiniteQuery({
@@ -112,7 +124,7 @@ function Messages({
       (await callApi(ChatDocument, { at, id: chatId, before: pageParam })).chat,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => (page.hasMore ? page.messages.at(-1)!.id : null),
-    refetchInterval: NEWS_EVERY,
+    refetchInterval: useNewsEvery(),
   })
   const pages = query.data?.pages ?? []
   const messages = pages.flatMap((page) => page.messages).toReversed()
@@ -125,12 +137,13 @@ function Messages({
   useEffect(() => {
     if (!lastOfTheirs || document.visibilityState !== "visible") return
     callApi(MarkChatReadDocument, { at, id: chatId, to: lastOfTheirs })
-      .then(() =>
-        Promise.all([
+      .then(() => {
+        tell({ type: "progress", chat: chatId, to: [personId] })
+        return Promise.all([
           queries.invalidateQueries({ queryKey: ["ChatHome"] }),
           queries.invalidateQueries({ queryKey: ["ChatUnread"] }),
         ])
-      )
+      })
       // Tried again with the next message, or when the chat is opened again.
       .catch(() => {})
     // Only a new message changes anything, not a new object for the same place.
@@ -142,11 +155,13 @@ function Messages({
     scope: { id: chatId },
     mutationFn: ({ clientId, content }: Waiting) =>
       sendContent(at, chatId, clientId, content, adminKey, me),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: () => {
+      tell({ type: "news", chat: chatId, to: [personId] })
+      return Promise.all([
         queries.invalidateQueries({ queryKey: ["Chat", at, chatId] }),
         queries.invalidateQueries({ queryKey: ["ChatHome"] }),
-      ]),
+      ])
+    },
     onError: (error, { clientId }) =>
       setWaiting((all) =>
         all.map((one) =>
@@ -227,7 +242,15 @@ function Messages({
                       text: describeOpened(content).slice(0, 200),
                     })
                   }
-                  onDelete={() => remove.mutate({ at, id: message.id })}
+                  onDelete={() =>
+                    remove.mutate(
+                      { at, id: message.id },
+                      {
+                        onSuccess: () =>
+                          tell({ type: "progress", chat: chatId, to: [personId] }),
+                      }
+                    )
+                  }
                 />
               </div>
             )
@@ -252,6 +275,7 @@ function Messages({
           to={person.name}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(undefined)}
+          onTyping={() => tell({ type: "typing", chat: chatId, to: [personId] })}
           onSend={(text) => {
             start({
               clientId: crypto.randomUUID(),
@@ -279,18 +303,22 @@ function Composer({
   to,
   replyTo,
   onCancelReply,
+  onTyping,
   onSend,
 }: {
   to: string
   replyTo: MessageContent["replyTo"]
   onCancelReply: () => void
+  onTyping: () => void
   onSend: (text: string) => void
 }) {
   const [text, setText] = useState("")
+  const [toldAt, setToldAt] = useState(-3_000)
   const submit = () => {
     if (text.trim() === "") return
     onSend(text.trim())
     setText("")
+    setToldAt(-3_000)
   }
   return (
     <form
@@ -325,7 +353,13 @@ function Composer({
           maxLength={LONGEST_MESSAGE}
           className="max-h-40 min-h-9 flex-1 resize-none py-1.5"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            // The other side shows it for five seconds.
+            if (event.target.value === "" || event.timeStamp - toldAt < 3_000) return
+            setToldAt(event.timeStamp)
+            onTyping()
+          }}
           onKeyDown={(event) => {
             // Shift and Enter starts a new line. While a word is being composed, Enter ends it.
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)

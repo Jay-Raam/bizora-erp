@@ -158,6 +158,15 @@ const OpenedType = builder.objectRef<Opened>("OpenedChat").implement({
   }),
 })
 
+type Line = NonNullable<ReturnType<typeof service.openLine>>
+const LineType = builder.objectRef<Line>("ChatLine").implement({
+  fields: (t) => ({
+    url: t.exposeString("url"),
+    ticket: t.exposeString("ticket"),
+    me: t.exposeID("me"),
+  }),
+})
+
 const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
   fields: (t) => ({
     salt: t.string({ required: true }),
@@ -221,6 +230,14 @@ builder.queryFields((t) => ({
     extensions: allow("member"),
     args: { at: t.arg({ type: PlaceInput, required: true }) },
     resolve: (_, _args, context) => service.countUnread(inside(context)),
+  }),
+  chatLine: t.field({
+    type: LineType,
+    nullable: true,
+    description: "How to reach the relay, which tells at once when something is new.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => service.openLine(inside(context)),
   }),
   chat: t.field({
     type: ChatType,

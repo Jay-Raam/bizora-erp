@@ -19,6 +19,8 @@
     "demo:setup": "tsx scripts/demo-setup.ts",
     "demo:people": "tsx --env-file=.env.vercel --conditions=react-server scripts/demo-people.ts",
     "demo:own": "tsx --env-file=.env.vercel --conditions=react-server scripts/demo-own.ts",
+    "relay:deploy": "tsx --env-file=.env.vercel --conditions=react-server scripts/relay-deploy.ts",
+    "relay:dev": "tsx --env-file=.env.local --conditions=react-server scripts/relay-deploy.ts dev",
     "check:data": "tsx scripts/check-data.ts",
     "package": "tsx scripts/package.ts",
     "load": "tsx --env-file=.env.local --conditions=react-server scripts/load/test.ts",

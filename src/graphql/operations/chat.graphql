@@ -163,3 +163,11 @@ mutation SaveChatAdminKey($at: PlaceInput!, $values: ChatAdminKeyInput!) {
 mutation OpenChatAsAdmin($at: PlaceInput!, $id: ID!, $reason: String!) {
   openChatAsAdmin(at: $at, id: $id, reason: $reason)
 }
+
+query ChatLine($at: PlaceInput!) {
+  chatLine(at: $at) {
+    url
+    ticket
+    me
+  }
+}

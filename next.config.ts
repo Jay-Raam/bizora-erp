@@ -3,7 +3,14 @@ import type { NextConfig } from "next"
 /** Set by `pnpm package`, which makes the folder for a server. */
 const packageVersion = process.env.KEEL_PACKAGE
 
+/**
+ * The public demo has a relay for the chat. Its address is no secret, and it takes only tickets
+ * that the demo signed. Other installations set RELAY_URL themselves.
+ */
+const isDemo = process.env.APP_URL === "https://keel-demo-jay.vercel.app"
+
 const nextConfig: NextConfig = {
+  ...(isDemo && { env: { RELAY_URL: "wss://bizora-relay.keel-erp.workers.dev" } }),
   ...(packageVersion && {
     output: "standalone",
     // A page of the old version loads itself again when the server already has the new one.

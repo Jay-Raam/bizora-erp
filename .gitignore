@@ -50,3 +50,6 @@ next-env.d.ts
 
 # The package for a server
 /dist
+
+# What wrangler leaves while the relay runs on this computer.
+.wrangler/

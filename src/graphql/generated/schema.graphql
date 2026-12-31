@@ -538,6 +538,12 @@ input ChatKeysInput {
   signingKey: String!
 }
 
+type ChatLine {
+  me: ID!
+  ticket: String!
+  url: String!
+}
+
 type ChatMessage {
   clientId: ID!
   id: ID!
@@ -2819,6 +2825,9 @@ type Query {
   The chats of the person. Asking also tells the others that they are here.
   """
   chatHome(at: PlaceInput!): ChatHome!
+
+  """How to reach the relay, which tells at once when something is new."""
+  chatLine(at: PlaceInput!): ChatLine
   chatUnread(at: PlaceInput!): Int!
   closings(at: PlaceInput!): [Closing!]!
 

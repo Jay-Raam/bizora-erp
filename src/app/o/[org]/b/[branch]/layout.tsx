@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/shell/app-sidebar"
 import { CommandMenu } from "@/components/shell/command-menu"
 import { SiteHeader } from "@/components/shell/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { ChatLine } from "@/features/chat/chat-line"
 import { SetupWaiting } from "@/features/onboarding/setup-waiting"
 import { PrintedSheet } from "@/features/reports/printed-sheet"
 import { RememberPlace } from "@/features/workspace/remember-place"
@@ -38,6 +39,7 @@ export default async function WorkspaceLayout({
             <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6">{children}</div>
           </SidebarInset>
           <CommandMenu />
+          <ChatLine />
           <RememberPlace />
           <PrintedSheet />
         </SidebarProvider>

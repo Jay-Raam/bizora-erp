@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
+import { relayUrl } from "@/shared/relay"
 
 const PRIVATE_PAGES = /^\/(o|organisations|security|admin)(\/|$)/
 const SESSION_COOKIES = ["__Host-keel-session", "keel-session"]
@@ -38,7 +39,7 @@ function contentSecurityPolicy(nonce: string, https: boolean): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src ${["'self'", relayUrl()].filter(Boolean).join(" ")}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

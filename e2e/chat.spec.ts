@@ -97,10 +97,25 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await expect(messages(guestPage).getByText("stock counted")).toBeVisible()
   await expect(messages(page).getByLabel("Read", { exact: true })).toBeVisible()
   await expect(page.getByText("Online", { exact: true })).toBeVisible()
+  // Only where a relay runs, see relay/worker.ts. Without one there is no "typing".
+  if (process.env.RELAY_URL) {
+    await guestPage.getByLabel(/^Message to/).pressSequentially("Let me look")
+    await expect(
+      page.getByRole("banner").or(page.locator("header")).getByText("typing…")
+    ).toBeVisible()
+    await guestPage.getByLabel(/^Message to/).fill("")
+    const started = Date.now()
+    await write(page, "Quick question")
+    await expect(messages(guestPage).getByText("Quick question")).toBeVisible()
+    expect(Date.now() - started).toBeLessThan(3_000)
+  }
 
   // An answer that quotes the question, and a mistake that is taken back.
   await messages(guestPage).getByText("stock counted").hover()
-  await guestPage.getByRole("button", { name: /^More for the message/ }).click()
+  await guestPage
+    .getByRole("button", { name: /^More for the message/ })
+    .first()
+    .click()
   await guestPage.getByRole("menuitem", { name: "Reply" }).click()
   await write(guestPage, "Yes, 48 sarees")
   await expect(messages(page).getByText("Yes, 48 sarees")).toBeVisible()
