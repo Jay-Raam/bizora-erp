@@ -76,3 +76,51 @@ export const messageContentSchema = z.object({
     .optional(),
 })
 export type MessageContent = z.infer<typeof messageContentSchema>
+
+// ---------- Groups ----------
+
+export const MOST_IN_GROUP = 200
+export const groupNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Give the group a name.")
+  .max(60, "Use 60 letters at most.")
+export const groupPeopleSchema = z
+  .array(z.uuid())
+  .min(1, "Choose at least one person.")
+  .max(MOST_IN_GROUP - 1, `A group can have ${MOST_IN_GROUP} people at most.`)
+
+export const NOTE_KINDS = [
+  "created",
+  "renamed",
+  "added",
+  "removed",
+  "left",
+  "madeAdmin",
+  "noAdmin",
+] as const
+/** What happened to a group. `person` is who it happened to. */
+export type ChatNote = {
+  kind: (typeof NOTE_KINDS)[number]
+  person?: string
+  name?: string
+}
+
+// ---------- Profile, reactions and changes ----------
+
+export const aboutSchema = z.string().trim().max(140, "Use 140 letters at most.")
+/** The photo is cut to a square of this size. */
+export const PHOTO_SIZE = 256
+/** A message can be changed this long after it was sent. */
+export const EDIT_MINUTES = 15
+
+export const REACTIONS = ["👍", "❤️", "😂", "😮", "🙏", "✅"] as const
+export type Reaction = (typeof REACTIONS)[number]
+/** Checked after opening. Only these pass, so a reaction can never be a text. */
+export const reactionSchema = z.object({ emoji: z.enum(REACTIONS) })
+
+export const sealedAgainSchema = z.object({
+  version: z.int().min(1),
+  sealed: newMessageSchema.shape.sealed,
+})
+export type SealedAgain = z.infer<typeof sealedAgainSchema>

@@ -481,12 +481,14 @@ scalar Cell
 
 type Chat {
   hasMore: Boolean!
+  iAmAdmin: Boolean!
 
   """False when a new key is needed before the next message."""
   keyFits: Boolean!
   keys: [ChatKey!]!
+  members: [ChatMember!]!
   messages: [ChatMessage!]!
-  others: [ChatProgress!]!
+  reactions: [ChatReaction!]!
   receivers: [ChatReceiver!]!
   version: Int!
 }
@@ -505,9 +507,12 @@ input ChatAdminKeyInput {
 type ChatEntry {
   id: ID!
   key: ChatKey
+  kind: String!
   last: ChatMessage!
+  muted: Boolean!
   name: String!
-  personId: ID!
+  personId: ID
+  pinned: Boolean!
   unread: Int!
 }
 
@@ -515,6 +520,7 @@ type ChatHome {
   adminKey: ChatAdminKey
   chats: [ChatEntry!]!
   isOwner: Boolean!
+  me: ChatPerson
   mine: MyChatKeys
   people: [ChatPerson!]!
 }
@@ -544,46 +550,76 @@ type ChatLine {
   url: String!
 }
 
+"""A person in the chat, and how far the messages got with them."""
+type ChatMember {
+  deliveredTo: ID
+  isAdmin: Boolean!
+  readTo: ID
+  userId: ID!
+}
+
 type ChatMessage {
   clientId: ID!
+  editedAt: DateTime
   id: ID!
+  note: ChatNote
 
   """Encrypted. Empty once deleted."""
   sealed: String
   senderId: ID!
-  senderKeysId: ID!
+  senderKeysId: ID
   sentAt: DateTime!
-  signingKey: String!
-  version: Int!
+  signingKey: String
+  version: Int
+}
+
+"""What happened to a group."""
+type ChatNote {
+  kind: String!
+  name: String
+  person: ID
 }
 
 type ChatOverview {
   id: ID!
   lastAt: DateTime!
   messages: Int!
+
+  """Of a group. Empty for two people."""
+  name: String!
   people: [String!]!
 }
 
 type ChatPerson {
+  about: String!
+  branch: String!
+  department: String!
   id: ID!
+  job: String!
   name: String!
   online: Boolean!
+
+  """Its version, for the address. Empty without a photo."""
+  photo: ID
 
   """Has set a chat PIN."""
   ready: Boolean!
   seenAt: DateTime
 }
 
-"""How far the messages got with one other person."""
-type ChatProgress {
-  deliveredTo: ID
-  readTo: ID
+type ChatReaction {
+  keysId: ID!
+  messageId: ID!
+  sealed: String!
+  signingKey: String!
   userId: ID!
+  version: Int!
 }
 
 type ChatReceiver {
   exchangeKey: String!
   keysId: ID!
+  signingKey: String!
   userId: ID!
 }
 
@@ -1712,9 +1748,11 @@ type Mutation {
 
   """Returns for how many people it was added."""
   addStatutoryBonus(at: PlaceInput!, limit: Paise!, month: String!, rate: Int!, year: Int!): Int!
+  addToChatGroup(at: PlaceInput!, id: ID!, people: [ID!]!): Boolean!
   adjustStock(at: PlaceInput!, values: AdjustmentInput!): AdjustmentResult!
   applyCredit(amount: Paise!, at: PlaceInput!, creditId: ID!, documentId: ID!, type: CreditType!): Boolean!
   approveOrganisationRequest(id: ID!, remark: String!): Boolean!
+  arrangeChat(at: PlaceInput!, id: ID!, muted: Boolean!, pinned: Boolean!): Boolean!
   askForCorrection(at: PlaceInput!, values: CorrectionInput!): CorrectionStatus!
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
@@ -1758,6 +1796,7 @@ type Mutation {
 
   """Returns the key, which is shown only this once."""
   createApiKey(at: PlaceInput!, name: String!): String!
+  createChatGroup(at: PlaceInput!, name: String!, people: [ID!]!): ID!
 
   """A credit note for an invoice, or a debit note for a bill."""
   createNote(at: PlaceInput!, sourceId: ID!, values: NoteInput!): DocumentResult!
@@ -1771,6 +1810,7 @@ type Mutation {
   discardDocument(at: PlaceInput!, id: ID!): Boolean!
   discardJournal(at: PlaceInput!, id: ID!): Boolean!
   discardPayRun(at: PlaceInput!, id: ID!): Boolean!
+  editChatMessage(at: PlaceInput!, id: ID!, values: SealedAgainInput!): Boolean!
 
   """
   Changes an issued order or bill. True when the change now waits for approval.
@@ -1860,6 +1900,9 @@ type Mutation {
 
   """Takes the authenticator code, or the password when no app is set up."""
   proveIdentity(answer: String!): Boolean!
+
+  """Without values it takes the reaction away."""
+  reactToChatMessage(at: PlaceInput!, id: ID!, values: SealedAgainInput): Boolean!
   recalculatePayRun(at: PlaceInput!, id: ID!): Boolean!
 
   """The rest of a loan was paid back in one go, not from the pay."""
@@ -1879,6 +1922,7 @@ type Mutation {
   refundAdvance(accountId: ID!, amount: Paise!, at: PlaceInput!, date: Day!, paymentId: ID!): Boolean!
   rejectOrganisationRequest(id: ID!, reason: String!): Boolean!
   removeBankStatement(at: PlaceInput!, id: ID!): Boolean!
+  removeChatPhoto(at: PlaceInput!): Boolean!
   removeDocumentFile(at: PlaceInput!, fileId: ID!, id: ID!): Boolean!
   removeEmployeeFile(at: PlaceInput!, id: ID!): Boolean!
   removeHoliday(at: PlaceInput!, id: ID!): Boolean!
@@ -1889,6 +1933,7 @@ type Mutation {
 
   """Takes back a request, or a salary that no payroll has used."""
   removeSalary(at: PlaceInput!, id: ID!): Boolean!
+  renameChatGroup(at: PlaceInput!, id: ID!, name: String!): Boolean!
   renewRecoveryCodes: [String!]!
   reopenAttendance(at: PlaceInput!, month: String!, reason: String!): Boolean!
 
@@ -1925,6 +1970,7 @@ type Mutation {
   """Leave the id out to add a rule."""
   saveApprovalRule(active: Boolean!, at: PlaceInput!, conditions: RuleDocument!, id: ID, kind: String!, name: String!, steps: RuleDocument!): ID!
   saveBudget(at: PlaceInput!, branchId: ID!, lines: [BudgetAmount!]!, month: String!, restOfYear: Boolean!): Boolean!
+  saveChatAbout(about: String!, at: PlaceInput!): Boolean!
 
   """Only for the owner. Switches the chat on for the organisation."""
   saveChatAdminKey(at: PlaceInput!, values: ChatAdminKeyInput!): Boolean!
@@ -1985,6 +2031,7 @@ type Mutation {
 
   """How invoice, order and bill numbers of a branch begin."""
   setBranchPrefixes(at: PlaceInput!, bill: String!, id: ID!, invoice: String!, po: String!): Boolean!
+  setChatGroupAdmin(at: PlaceInput!, id: ID!, isAdmin: Boolean!, personId: ID!): Boolean!
   setContactClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
 
   """Which of the optional details are asked for about employees."""
@@ -2034,6 +2081,9 @@ type Mutation {
 
   """Sends it for approval, or finishes it when no rule asks for one."""
   submitPayRun(at: PlaceInput!, id: ID!): PayRunStatus!
+
+  """An admin takes somebody out. With one's own id it means leaving."""
+  takeFromChatGroup(at: PlaceInput!, id: ID!, personId: ID!): Boolean!
   takeRole(at: PlaceInput!, id: ID!): Boolean!
 
   """Pay and tax of one quarter, with each PAN, for the TDS statement."""
@@ -3238,6 +3288,11 @@ enum SalaryStatus {
   approval
   approved
   stopped
+}
+
+input SealedAgainInput {
+  sealed: String!
+  version: Int!
 }
 
 type Settlement {

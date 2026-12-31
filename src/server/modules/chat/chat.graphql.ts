@@ -1,17 +1,24 @@
 import "server-only"
 import { z } from "zod"
 import {
+  aboutSchema,
   adminKeySchema,
   chatKeysSchema,
   lockedKeysSchema,
   newChatKeySchema,
   newMessageSchema,
+  groupNameSchema,
+  groupPeopleSchema,
   openingReasonSchema,
+  sealedAgainSchema,
+  type ChatNote,
 } from "@/shared/chat/chat.schema"
 import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import * as service from "./chat.service"
+import * as groups from "./groups.service"
+import * as profiles from "./profiles.service"
 import * as superAdmin from "./super-admin.service"
 
 type Home = Awaited<ReturnType<typeof service.loadHome>>
@@ -46,22 +53,40 @@ const LockedAdminKeyType = builder.objectRef<AdminKey>("LockedChatAdminKey").imp
     createdAt: t.expose("createdAt", { type: "DateTime" }),
   }),
 })
-const PersonType = builder.objectRef<Home["people"][number]>("ChatPerson").implement({
+const PersonType = builder.objectRef<NonNullable<Home["me"]>>("ChatPerson").implement({
   fields: (t) => ({
     id: t.exposeID("id"),
     name: t.exposeString("name"),
     ready: t.exposeBoolean("ready", { description: "Has set a chat PIN." }),
     seenAt: t.expose("seenAt", { type: "DateTime", nullable: true }),
     online: t.exposeBoolean("online"),
+    about: t.exposeString("about"),
+    photo: t.exposeID("photo", {
+      nullable: true,
+      description: "Its version, for the address. Empty without a photo.",
+    }),
+    job: t.exposeString("job"),
+    department: t.exposeString("department"),
+    branch: t.exposeString("branch"),
+  }),
+})
+const NoteType = builder.objectRef<ChatNote>("ChatNote").implement({
+  description: "What happened to a group.",
+  fields: (t) => ({
+    kind: t.exposeString("kind"),
+    person: t.id({ nullable: true, resolve: ({ person }) => person ?? null }),
+    name: t.string({ nullable: true, resolve: ({ name }) => name ?? null }),
   }),
 })
 const MessageType = builder.objectRef<Chat["messages"][number]>("ChatMessage").implement({
   fields: (t) => ({
     id: t.exposeID("id"),
-    version: t.exposeInt("version"),
+    note: t.expose("note", { type: NoteType, nullable: true }),
+    version: t.exposeInt("version", { nullable: true }),
     senderId: t.exposeID("senderId"),
-    senderKeysId: t.exposeID("senderKeysId"),
-    signingKey: t.exposeString("signingKey"),
+    senderKeysId: t.exposeID("senderKeysId", { nullable: true }),
+    signingKey: t.exposeString("signingKey", { nullable: true }),
+    editedAt: t.expose("editedAt", { type: "DateTime", nullable: true }),
     clientId: t.exposeID("clientId"),
     sealed: t.exposeString("sealed", {
       nullable: true,
@@ -80,7 +105,10 @@ const KeyType = builder.objectRef<Chat["keys"][number]>("ChatKey").implement({
 const EntryType = builder.objectRef<Home["chats"][number]>("ChatEntry").implement({
   fields: (t) => ({
     id: t.exposeID("id"),
-    personId: t.exposeID("personId"),
+    kind: t.exposeString("kind"),
+    personId: t.exposeID("personId", { nullable: true }),
+    pinned: t.exposeBoolean("pinned"),
+    muted: t.exposeBoolean("muted"),
     name: t.exposeString("name"),
     unread: t.exposeInt("unread"),
     last: t.expose("last", { type: MessageType }),
@@ -92,6 +120,7 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
     isOwner: t.exposeBoolean("isOwner"),
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
+    me: t.expose("me", { type: PersonType, nullable: true }),
     people: t.expose("people", { type: [PersonType] }),
     chats: t.expose("chats", { type: [EntryType] }),
   }),
@@ -103,12 +132,26 @@ const ReceiverType = builder
       userId: t.exposeID("userId"),
       keysId: t.exposeID("keysId"),
       exchangeKey: t.exposeString("exchangeKey"),
+      signingKey: t.exposeString("signingKey"),
     }),
   })
-const ProgressType = builder.objectRef<Chat["others"][number]>("ChatProgress").implement({
-  description: "How far the messages got with one other person.",
+const ReactionType = builder
+  .objectRef<Chat["reactions"][number]>("ChatReaction")
+  .implement({
+    fields: (t) => ({
+      messageId: t.exposeID("messageId"),
+      userId: t.exposeID("userId"),
+      keysId: t.exposeID("keysId"),
+      version: t.exposeInt("version"),
+      sealed: t.exposeString("sealed"),
+      signingKey: t.exposeString("signingKey"),
+    }),
+  })
+const MemberType = builder.objectRef<Chat["members"][number]>("ChatMember").implement({
+  description: "A person in the chat, and how far the messages got with them.",
   fields: (t) => ({
     userId: t.exposeID("userId"),
+    isAdmin: t.exposeBoolean("isAdmin"),
     deliveredTo: t.exposeID("deliveredTo", { nullable: true }),
     readTo: t.exposeID("readTo", { nullable: true }),
   }),
@@ -123,12 +166,15 @@ const ChatType = builder.objectRef<Chat>("Chat").implement({
       description: "False when a new key is needed before the next message.",
     }),
     receivers: t.expose("receivers", { type: [ReceiverType] }),
-    others: t.expose("others", { type: [ProgressType] }),
+    members: t.expose("members", { type: [MemberType] }),
+    reactions: t.expose("reactions", { type: [ReactionType] }),
+    iAmAdmin: t.exposeBoolean("iAmAdmin"),
   }),
 })
 const OverviewType = builder.objectRef<Overview>("ChatOverview").implement({
   fields: (t) => ({
     id: t.exposeID("id"),
+    name: t.exposeString("name", { description: "Of a group. Empty for two people." }),
     people: t.exposeStringList("people"),
     messages: t.exposeInt("messages"),
     lastAt: t.expose("lastAt", { type: "DateTime" }),
@@ -207,6 +253,13 @@ const NewKeyInput = builder.inputType("NewChatKeyInput", {
 const NewMessageInput = builder.inputType("NewChatMessageInput", {
   fields: (t) => ({
     clientId: t.id({ required: true }),
+    version: t.int({ required: true }),
+    sealed: t.string({ required: true }),
+  }),
+})
+
+const SealedInput = builder.inputType("SealedAgainInput", {
+  fields: (t) => ({
     version: t.int({ required: true }),
     sealed: t.string({ required: true }),
   }),
@@ -355,6 +408,152 @@ builder.mutationFields((t) => ({
         check(id, args.id),
         check(newMessageSchema, args.values)
       )
+      return true
+    },
+  }),
+  editChatMessage: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      values: t.arg({ type: SealedInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await service.editMessage(
+        inside(context),
+        check(id, args.id),
+        check(sealedAgainSchema, args.values)
+      )
+      return true
+    },
+  }),
+  reactToChatMessage: t.boolean({
+    description: "Without values it takes the reaction away.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      values: t.arg({ type: SealedInput }),
+    },
+    resolve: async (_, args, context) => {
+      await service.react(
+        inside(context),
+        check(id, args.id),
+        args.values ? check(sealedAgainSchema, args.values) : null
+      )
+      return true
+    },
+  }),
+  arrangeChat: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      pinned: t.arg.boolean({ required: true }),
+      muted: t.arg.boolean({ required: true }),
+    },
+    resolve: async (_, { pinned, muted, ...args }, context) => {
+      await service.arrangeChat(inside(context), check(id, args.id), { pinned, muted })
+      return true
+    },
+  }),
+  createChatGroup: t.id({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      name: t.arg.string({ required: true }),
+      people: t.arg.idList({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      groups.createGroup(
+        inside(context),
+        check(groupNameSchema, args.name),
+        check(groupPeopleSchema, args.people)
+      ),
+  }),
+  renameChatGroup: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      name: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await groups.renameGroup(
+        inside(context),
+        check(id, args.id),
+        check(groupNameSchema, args.name)
+      )
+      return true
+    },
+  }),
+  addToChatGroup: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      people: t.arg.idList({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await groups.addToGroup(
+        inside(context),
+        check(id, args.id),
+        check(groupPeopleSchema, args.people)
+      )
+      return true
+    },
+  }),
+  takeFromChatGroup: t.boolean({
+    description: "An admin takes somebody out. With one's own id it means leaving.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      personId: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await groups.takeFromGroup(
+        inside(context),
+        check(id, args.id),
+        check(id, args.personId)
+      )
+      return true
+    },
+  }),
+  setChatGroupAdmin: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      personId: t.arg.id({ required: true }),
+      isAdmin: t.arg.boolean({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await groups.setGroupAdmin(
+        inside(context),
+        check(id, args.id),
+        check(id, args.personId),
+        args.isAdmin
+      )
+      return true
+    },
+  }),
+  saveChatAbout: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      about: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await profiles.saveAbout(inside(context), check(aboutSchema, args.about))
+      return true
+    },
+  }),
+  removeChatPhoto: t.boolean({
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: async (_, _args, context) => {
+      await profiles.savePhoto(inside(context), null)
       return true
     },
   }),

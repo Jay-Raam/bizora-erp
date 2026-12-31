@@ -4,6 +4,7 @@ import {
   ChevronDownIcon,
   ClockIcon,
   CopyIcon,
+  PencilIcon,
   ReplyIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -25,9 +26,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { MessageContent } from "@/shared/chat/chat.schema"
+import { REACTIONS, type MessageContent, type Reaction } from "@/shared/chat/chat.schema"
 import { formatClock } from "@/shared/moments"
 import type { Opened } from "./chat-device"
 import { describeOpened } from "./message-text"
@@ -78,39 +80,70 @@ function Text({ content }: { content: MessageContent }) {
   )
 }
 
+const REACTION_NAMES: Record<Reaction, string> = {
+  "👍": "Thumbs up",
+  "❤️": "Heart",
+  "😂": "Laughing",
+  "😮": "Surprised",
+  "🙏": "Thank you",
+  "✅": "Done",
+}
+
+type Actions = {
+  onReact: (emoji: Reaction) => void
+  onReply: () => void
+  /** Only for a while after sending. */
+  onEdit?: () => void
+  onDelete: () => void
+}
+type Shown = { emoji: Reaction; name: string; isMine: boolean }
+
 export function MessageBubble({
   author,
+  showsAuthor = false,
   sentAt,
+  isEdited = false,
   opened,
   tick,
-  onReply,
-  onDelete,
+  reactions = [],
+  actions,
 }: {
   author: string
+  /** In a group, above the first of several messages of one person. */
+  showsAuthor?: boolean
   sentAt: string
+  isEdited?: boolean
   opened: Opened | undefined
   /** Only on messages of this person. */
   tick: Tick | null
+  reactions?: Shown[]
   /** Left out where chats are only read. */
-  onReply?: () => void
-  onDelete?: () => void
+  actions?: Actions
 }) {
   const [deleting, setDeleting] = useState(false)
   const isMine = tick !== null
   const text = opened?.state === "open" ? opened.content.text : null
   return (
     <Shell isMine={isMine}>
-      <p className="sr-only">{author}:</p>
+      <p
+        className={cn(
+          "mb-0.5 text-xs font-medium text-primary",
+          !showsAuthor && "sr-only"
+        )}
+      >
+        {author}
+        {!showsAuthor && ":"}
+      </p>
       {opened?.state === "open" ? (
         <Text content={opened.content} />
       ) : (
         <p className="italic opacity-80">{describeOpened(opened)}</p>
       )}
       <p className="mt-0.5 flex items-center justify-end gap-1 text-xs opacity-80">
-        {formatClock(sentAt)}
+        {isEdited && opened?.state !== "deleted" && "Changed"} {formatClock(sentAt)}
         {tick && opened?.state !== "deleted" && <TickMark tick={tick} />}
       </p>
-      {text !== null && onReply && (
+      {text !== null && actions && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -126,7 +159,20 @@ export function MessageBubble({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={isMine ? "end" : "start"}>
-            <DropdownMenuItem onSelect={onReply}>
+            <div className="flex">
+              {REACTIONS.map((emoji) => (
+                <DropdownMenuItem
+                  key={emoji}
+                  aria-label={REACTION_NAMES[emoji]}
+                  className="justify-center px-2 text-lg"
+                  onSelect={() => actions.onReact(emoji)}
+                >
+                  {emoji}
+                </DropdownMenuItem>
+              ))}
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={actions.onReply}>
               <ReplyIcon /> Reply
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -139,6 +185,11 @@ export function MessageBubble({
             >
               <CopyIcon /> Copy
             </DropdownMenuItem>
+            {actions.onEdit && (
+              <DropdownMenuItem onSelect={actions.onEdit}>
+                <PencilIcon /> Change
+              </DropdownMenuItem>
+            )}
             {isMine && (
               <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
                 <Trash2Icon /> Delete for everyone
@@ -146,6 +197,9 @@ export function MessageBubble({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+      {opened?.state === "open" && reactions.length > 0 && (
+        <Reactions reactions={reactions} onReact={actions?.onReact} />
       )}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent>
@@ -158,11 +212,47 @@ export function MessageBubble({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={onDelete}>Delete message</AlertDialogAction>
+            <AlertDialogAction onClick={actions?.onDelete}>
+              Delete message
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </Shell>
+  )
+}
+
+/** One small button for each sign. Pressing it adds one's own, or takes it away. */
+function Reactions({
+  reactions,
+  onReact,
+}: {
+  reactions: Shown[]
+  onReact?: (emoji: Reaction) => void
+}) {
+  const signs = REACTIONS.filter((emoji) => reactions.some((one) => one.emoji === emoji))
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {signs.map((emoji) => {
+        const same = reactions.filter((one) => one.emoji === emoji)
+        const names = same.map((one) => one.name).join(", ")
+        const isMine = same.some((one) => one.isMine)
+        return (
+          <Button
+            key={emoji}
+            variant="outline"
+            size="xs"
+            className={cn("rounded-full bg-background", isMine && "border-primary")}
+            aria-pressed={isMine}
+            aria-label={`${REACTION_NAMES[emoji]}: ${names}`}
+            title={names}
+            onClick={() => onReact?.(emoji)}
+          >
+            {emoji} {same.length > 1 && same.length}
+          </Button>
+        )
+      })}
+    </div>
   )
 }
 

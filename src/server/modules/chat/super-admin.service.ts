@@ -4,16 +4,13 @@ import type { AdminKeyValues } from "@/shared/chat/chat.schema"
 import {
   chatAdminKeys,
   chatKeys,
-  chatMembers,
   chatOpenings,
   chatPersonKeys,
-  chats,
   users,
 } from "../../db/schema"
 import { AppError, notAllowed, notFound } from "../../errors"
 import type { Workspace } from "../access/workspace"
 import { recordHistory } from "../history/record"
-import { nameOrLeft } from "../team/person-name"
 import { currentAdminKey, loadMessages, orgOf } from "./chat.service"
 
 /**
@@ -59,12 +56,14 @@ export async function listAllChats(workspace: Workspace) {
   needOwner(workspace)
   const { rows } = await workspace.tx.execute<{
     id: string
+    name: string
     people: string[]
     messages: string
     last_at: string
   }>(sql`select * from chat_overview()`)
   return rows.map((row) => ({
     id: row.id,
+    name: row.name,
     people: row.people,
     messages: Number(row.messages),
     lastAt: new Date(row.last_at),
@@ -90,7 +89,7 @@ export async function openAsAdmin(workspace: Workspace, chatId: string, reason: 
     action: "chat.opened",
     entityType: "chat",
     entityId: chatId,
-    label: chat.people.join(", "),
+    label: chat.name || chat.people.join(", "),
     changes: [{ field: "Reason", before: null, after: reason }],
   })
 }
@@ -122,12 +121,15 @@ export async function readAsAdmin(
   return {
     messages,
     hasMore: messages.length === 50,
+    // Also those who wrote here and are no longer in the chat.
     people: await tx
-      .select({ id: chatMembers.userId, name: nameOrLeft })
-      .from(chatMembers)
-      .innerJoin(chats, eq(chats.id, chatMembers.chatId))
-      .leftJoin(users, eq(users.id, chatMembers.userId))
-      .where(eq(chatMembers.chatId, chatId))
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(
+        sql`${users.id} in (
+          select m.user_id from chat_members m where m.chat_id = ${chatId}
+          union select w.sender_id from chat_messages w where w.chat_id = ${chatId})`
+      )
       .orderBy(asc(users.name)),
     keys: await tx
       .select({

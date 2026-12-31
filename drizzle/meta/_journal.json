@@ -477,6 +477,20 @@
       "when": 1798734214493,
       "tag": "0067_chat_security",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798737095338,
+      "tag": "0068_chat_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798737103024,
+      "tag": "0069_chat_groups_security",
+      "breakpoints": true
     }
   ]
 }

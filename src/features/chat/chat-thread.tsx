@@ -1,123 +1,222 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftIcon, SendHorizontalIcon, XIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  BellIcon,
+  BellOffIcon,
+  EllipsisVerticalIcon,
+  InfoIcon,
+  PinIcon,
+  PinOffIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react"
+import { toast } from "sonner"
 import { LoadError } from "@/components/common/load-error"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
+  ArrangeChatDocument,
   ChatDocument,
   DeleteChatMessageDocument,
   MarkChatReadDocument,
   StartChatDocument,
 } from "@/graphql/generated/graphql"
-import { ApiError, callApi } from "@/lib/api"
+import { ApiError, callApi, messageOf } from "@/lib/api"
 import { useApi } from "@/lib/use-api"
 import { useChange } from "@/lib/use-change"
-import { LONGEST_MESSAGE, type MessageContent } from "@/shared/chat/chat.schema"
+import { useNow } from "@/lib/use-now"
+import {
+  EDIT_MINUTES,
+  type MessageContent,
+  type Reaction,
+} from "@/shared/chat/chat.schema"
 import { formatDate, todayInIndia } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
-import { sendContent, type Home, type Me, type Message } from "./chat-device"
-import { PersonAvatar } from "./chat-list"
+import { GroupAvatar, PersonAvatar } from "./chat-avatar"
+import {
+  changeContent,
+  sendContent,
+  sendReaction,
+  type Entry,
+  type Home,
+  type InChat,
+  type Me,
+  type Message,
+  type Person,
+} from "./chat-device"
+import { Composer } from "./composer"
 import { EncryptionNote } from "./encryption-note"
+import { GroupSheet, PersonSheet } from "./info-sheet"
 import { MessageBubble, WaitingBubble, type Tick } from "./message-bubble"
-import { describeOpened } from "./message-text"
-import { useIsOnline, useIsTyping, useNewsEvery, useOpened } from "./use-chat"
+import { describeNote, describeOpened } from "./message-text"
+import { useIsOnline, useNewsEvery, useOpened, useReactions, useTyping } from "./use-chat"
 
-type Person = Home["people"][number]
 type Common = {
-  personId: string
-  person: Person | null
+  home: Home
   me: Me
   adminKey: NonNullable<Home["adminKey"]>
 }
 
 /** The chat with one person. It is made the first time somebody opens it. */
-export function ChatThread({ chatId, ...rest }: Common & { chatId: string | null }) {
+export function DirectThread({ personId, ...rest }: Common & { personId: string }) {
   const { at } = useWorkspace().settings
-  const { personId, person } = rest
+  const { home } = rest
+  const person = home.people.find((one) => one.id === personId) ?? null
+  const entry = home.chats.find((chat) => chat.personId === personId)
   const isPossible = person?.ready ?? false
   const started = useApi(
     StartChatDocument,
     { at, personId },
-    { enabled: chatId === null && isPossible }
+    { enabled: entry === undefined && isPossible }
   )
-  const id = chatId ?? started.data?.startChat
+  const id = entry?.id ?? started.data?.startChat
+  if (id)
+    return (
+      <Thread
+        chatId={id}
+        entry={entry}
+        person={person}
+        closed={
+          person === null
+            ? "This person left the team, so you can only read here."
+            : person.ready
+              ? null
+              : `${person.name} has to choose a chat PIN first.`
+        }
+        {...rest}
+      />
+    )
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ThreadHeader person={person} chatId={id} />
-      {id ? (
-        <Messages chatId={id} {...rest} />
-      ) : started.isError ? (
+      <Header person={person} />
+      {started.isError ? (
         <div className="p-4">
           <LoadError error={started.error} onRetry={() => started.refetch()} />
         </div>
       ) : (
-        <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
+        <Middle>
           {isPossible
             ? "Opening"
             : person
               ? `${person.name} has not opened chat yet. You can write as soon as they have chosen a chat PIN.`
               : "This person is not in the team."}
-        </p>
+        </Middle>
       )}
     </div>
   )
 }
 
-function ThreadHeader({
+export function GroupThread({ groupId, ...rest }: Common & { groupId: string }) {
+  const entry = rest.home.chats.find((chat) => chat.id === groupId)
+  if (!entry)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <Header person={null} title="Group" />
+        <Middle>You are not in this group.</Middle>
+      </div>
+    )
+  return <Thread chatId={groupId} entry={entry} person={null} closed={null} {...rest} />
+}
+
+const Middle = ({ children }: { children: React.ReactNode }) => (
+  <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
+    {children}
+  </p>
+)
+
+function Header({
   person,
-  chatId,
+  title,
+  status,
+  onInfo,
+  children,
 }: {
+  /** Empty for a group, and for somebody who left. */
   person: Person | null
-  chatId: string | undefined
+  title?: string
+  status?: string
+  onInfo?: () => void
+  children?: React.ReactNode
 }) {
   const { basePath } = useWorkspace()
   const online = useIsOnline(person)
-  const isTyping = useIsTyping(chatId, person?.id ?? "")
-  const name = person?.name ?? "Someone who left"
+  const name = title ?? person?.name ?? "Someone who left"
+  const words =
+    status ??
+    (online
+      ? "Online"
+      : person?.seenAt
+        ? `Last seen ${formatMoment(person.seenAt)}`
+        : title
+          ? ""
+          : "Offline")
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b px-3 py-2.5 md:px-4">
+    <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5 md:px-4">
       <Button variant="ghost" size="icon" asChild className="-ml-1 md:hidden">
         <Link href={`${basePath}/chat`} aria-label="Back to all chats">
           <ArrowLeftIcon />
         </Link>
       </Button>
-      <PersonAvatar name={name} online={online} />
-      <div className="min-w-0">
+      {title ? <GroupAvatar /> : <PersonAvatar person={person} />}
+      <div className="ml-1 min-w-0 flex-1">
         <h2 className="truncate font-medium">{name}</h2>
         <p className="truncate text-xs text-muted-foreground" aria-live="polite">
-          {isTyping
-            ? "typing…"
-            : online
-              ? "Online"
-              : person?.seenAt
-                ? `Last seen ${formatMoment(person.seenAt)}`
-                : "Offline"}
+          {words}
         </p>
       </div>
+      {children}
+      {onInfo && (
+        <Button variant="ghost" size="icon" aria-label={`About ${name}`} onClick={onInfo}>
+          <InfoIcon />
+        </Button>
+      )}
     </header>
   )
 }
 
 type Waiting = { clientId: string; content: MessageContent; failed: string | null }
 
-function Messages({
+function Thread({
   chatId,
-  personId,
+  entry,
   person,
+  closed,
+  home,
   me,
   adminKey,
-}: Common & { chatId: string }) {
+}: Common & {
+  chatId: string
+  /** Not there before the first message. */
+  entry: Entry | undefined
+  person: Person | null
+  /** Why nobody can write here. */
+  closed: string | null
+}) {
   const { user, settings } = useWorkspace()
   const { at } = settings
   const queries = useQueryClient()
+  const now = useNow()
   const tell = useChatLine((line) => line.tell)
+  const typing = useTyping(chatId)
   const [waiting, setWaiting] = useState<Waiting[]>([])
   const [replyTo, setReplyTo] = useState<MessageContent["replyTo"]>()
+  const [editing, setEditing] = useState<{ message: Message; text: string } | null>(null)
+  const [search, setSearch] = useState<string | null>(null)
+  const [showsInfo, setShowsInfo] = useState(false)
+  const isGroup = entry?.kind === "group"
+  const myId = home.me?.id ?? ""
+
   const query = useInfiniteQuery({
     queryKey: ["Chat", at, chatId],
     queryFn: async ({ pageParam }) =>
@@ -126,19 +225,32 @@ function Messages({
     getNextPageParam: (page) => (page.hasMore ? page.messages.at(-1)!.id : null),
     refetchInterval: useNewsEvery(),
   })
+  const { hasNextPage, isFetching, fetchNextPage } = query
   const pages = query.data?.pages ?? []
+  const [first] = pages
   const messages = pages.flatMap((page) => page.messages).toReversed()
-  const opened = useOpened(chatId, messages, pages[0]?.keys ?? [], me)
-  const other = pages[0]?.others[0]
-  const newest = messages.at(-1)?.id
+  const opened = useOpened(chatId, messages, first?.keys ?? [], me)
+  const reactions = useReactions(
+    chatId,
+    pages.flatMap((page) => page.reactions),
+    first?.keys ?? [],
+    me
+  )
+  const others = (first?.members ?? []).filter((member) => member.userId !== myId)
+  const to = others.map((member) => member.userId)
+
+  const nameOf = (id: string) =>
+    id === myId
+      ? user.name
+      : (home.people.find((one) => one.id === id)?.name ?? "Someone who left")
 
   // Looking at the chat is what reads it.
-  const lastOfTheirs = messages.findLast((message) => message.senderId === personId)?.id
+  const lastOfTheirs = messages.findLast((message) => message.senderId !== myId)?.id
   useEffect(() => {
     if (!lastOfTheirs || document.visibilityState !== "visible") return
     callApi(MarkChatReadDocument, { at, id: chatId, to: lastOfTheirs })
       .then(() => {
-        tell({ type: "progress", chat: chatId, to: [personId] })
+        tell({ type: "progress", chat: chatId, to })
         return Promise.all([
           queries.invalidateQueries({ queryKey: ["ChatHome"] }),
           queries.invalidateQueries({ queryKey: ["ChatUnread"] }),
@@ -150,17 +262,26 @@ function Messages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastOfTheirs, chatId])
 
+  // The server cannot search in what it cannot read. So everything is fetched and searched here.
+  const isSearching = search !== null && search.trim() !== ""
+  useEffect(() => {
+    if (isSearching && hasNextPage && !isFetching) void fetchNextPage()
+  }, [isSearching, hasNextPage, isFetching, fetchNextPage])
+
+  const inChat: InChat = { at, chatId, adminKey, me }
+  const loadAgain = () =>
+    Promise.all([
+      queries.invalidateQueries({ queryKey: ["Chat", at, chatId] }),
+      queries.invalidateQueries({ queryKey: ["ChatHome"] }),
+    ])
   const send = useMutation({
     // One after the other, so that they arrive in the order they were written.
     scope: { id: chatId },
     mutationFn: ({ clientId, content }: Waiting) =>
-      sendContent(at, chatId, clientId, content, adminKey, me),
+      sendContent(inChat, clientId, content),
     onSuccess: () => {
-      tell({ type: "news", chat: chatId, to: [personId] })
-      return Promise.all([
-        queries.invalidateQueries({ queryKey: ["Chat", at, chatId] }),
-        queries.invalidateQueries({ queryKey: ["ChatHome"] }),
-      ])
+      tell({ type: "news", chat: chatId, to })
+      return loadAgain()
     },
     onError: (error, { clientId }) =>
       setWaiting((all) =>
@@ -169,214 +290,295 @@ function Messages({
         )
       ),
   })
+  /** Changes to a message that is there already. */
+  const change = useMutation({
+    scope: { id: chatId },
+    mutationFn: (work: () => Promise<unknown>) => work(),
+    onSuccess: () => {
+      tell({ type: "progress", chat: chatId, to })
+      return loadAgain()
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  })
   const remove = useChange(DeleteChatMessageDocument, "Message deleted")
 
   const start = (one: Waiting) => {
     setWaiting((all) => [...all.filter((old) => old.clientId !== one.clientId), one])
     send.mutate(one)
   }
+  const react = (messageId: string, emoji: Reaction) => {
+    const isSame = reactions.some(
+      (one) => one.messageId === messageId && one.userId === myId && one.emoji === emoji
+    )
+    change.mutate(() => sendReaction(inChat, messageId, isSame ? null : emoji))
+  }
+  const submit = (text: string) => {
+    if (editing) {
+      const { message } = editing
+      const before = opened[message.id]
+      const replied = before?.state === "open" ? before.content.replyTo : undefined
+      change.mutate(() =>
+        changeContent(inChat, message, { text, ...(replied && { replyTo: replied }) })
+      )
+      setEditing(null)
+      return
+    }
+    start({
+      clientId: crypto.randomUUID(),
+      content: { text, ...(replyTo && { replyTo }) },
+      failed: null,
+    })
+    setReplyTo(undefined)
+  }
+
   const arrived = new Set(messages.map((message) => message.clientId))
   const stillWaiting = waiting.filter((one) => !arrived.has(one.clientId))
-
+  const isUpTo = (mark: string | null, id: string) => mark !== null && id <= mark
+  /** In a group a message counts as read when everybody has read it. */
   const tickOf = (message: Message): Tick | null =>
-    message.senderId === personId
+    message.senderId !== myId
       ? null
-      : other?.readTo && message.id <= other.readTo
-        ? "read"
-        : other?.deliveredTo && message.id <= other.deliveredTo
-          ? "delivered"
-          : "sent"
-  const authorOf = (message: Message) =>
-    message.senderId === personId ? (person?.name ?? "Someone who left") : user.name
+      : others.length === 0
+        ? "sent"
+        : others.every((one) => isUpTo(one.readTo, message.id))
+          ? "read"
+          : others.every((one) => isUpTo(one.deliveredTo, message.id))
+            ? "delivered"
+            : "sent"
+  const mayEdit = (message: Message) =>
+    message.senderId === myId &&
+    now - Date.parse(message.sentAt) < (EDIT_MINUTES - 1) * 60_000
+  const textOf = (message: Message) => {
+    const one = opened[message.id]
+    return one?.state === "open" ? one.content.text : ""
+  }
+  const shown = isSearching
+    ? messages.filter((message) =>
+        textOf(message).toLowerCase().includes(search.trim().toLowerCase())
+      )
+    : messages
 
-  if (query.isError && !query.data)
-    return (
-      <div className="p-4">
-        <LoadError error={query.error} onRetry={() => query.refetch()} />
-      </div>
-    )
+  const status =
+    typing.length > 0
+      ? isGroup
+        ? `${nameOf(typing[0])} is typing…`
+        : "typing…"
+      : isGroup
+        ? ["You", ...to.map(nameOf)].join(", ")
+        : undefined
   return (
-    <>
-      {/* Turned around, so that the newest message stays in view without any scrolling code. */}
-      <div
-        role="log"
-        aria-label="Messages"
-        tabIndex={0}
-        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    <div className="flex h-full min-h-0 flex-col">
+      <Header
+        person={person}
+        title={isGroup ? entry.name : undefined}
+        status={status}
+        onInfo={isGroup || person ? () => setShowsInfo(true) : undefined}
       >
-        <div className="flex flex-col gap-1.5 p-3 md:p-4">
-          <div className="mb-3">
-            <EncryptionNote />
-          </div>
-          {query.isPending && <Spinner className="mx-auto" />}
-          {query.hasNextPage && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="mx-auto mb-2"
-              disabled={query.isFetchingNextPage}
-              onClick={() => query.fetchNextPage()}
-            >
-              Show earlier messages
-            </Button>
-          )}
-          {messages.map((message, index) => {
-            const day = dayOf(message.sentAt)
-            const isNewDay = index === 0 || dayOf(messages[index - 1].sentAt) !== day
-            const content = opened[message.id]
-            return (
-              <div key={message.id} className="contents">
-                {isNewDay && (
-                  <p className="my-3 text-center text-xs font-medium text-muted-foreground">
-                    {day === todayInIndia() ? "Today" : formatDate(day)}
-                  </p>
-                )}
-                <MessageBubble
-                  author={authorOf(message)}
-                  sentAt={message.sentAt}
-                  opened={content}
-                  tick={tickOf(message)}
-                  onReply={() =>
-                    setReplyTo({
-                      author: authorOf(message),
-                      text: describeOpened(content).slice(0, 200),
-                    })
-                  }
-                  onDelete={() =>
-                    remove.mutate(
-                      { at, id: message.id },
-                      {
-                        onSuccess: () =>
-                          tell({ type: "progress", chat: chatId, to: [personId] }),
-                      }
-                    )
-                  }
-                />
-              </div>
-            )
-          })}
-          {stillWaiting.map((one) => (
-            <WaitingBubble
-              key={one.clientId}
-              content={one.content}
-              failed={one.failed}
-              onRetry={() => start({ ...one, failed: null })}
-            />
-          ))}
-          {newest === undefined && stillWaiting.length === 0 && query.isSuccess && (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              No messages yet. Write the first one.
-            </p>
-          )}
+        {entry && (
+          <ThreadMenu entry={entry} onSearch={() => setSearch((old) => old ?? "")} />
+        )}
+      </Header>
+      {search !== null && (
+        <div className="flex items-center gap-2 border-b p-2">
+          <Input
+            type="search"
+            autoFocus
+            aria-label="Search in this chat"
+            placeholder="Search in this chat"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <span className="shrink-0 text-sm text-muted-foreground" aria-live="polite">
+            {isSearching && (hasNextPage ? "Searching" : `${shown.length} found`)}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close search"
+            onClick={() => setSearch(null)}
+          >
+            <XIcon />
+          </Button>
         </div>
-      </div>
-      {person?.ready ? (
+      )}
+      {query.isError && !query.data ? (
+        <div className="p-4">
+          <LoadError error={query.error} onRetry={() => query.refetch()} />
+        </div>
+      ) : (
+        // Turned around, so that the newest message stays in view without any scrolling code.
+        <div
+          role="log"
+          aria-label="Messages"
+          tabIndex={0}
+          className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <div className="flex flex-col gap-1.5 p-3 md:p-4">
+            <div className="mb-3">
+              <EncryptionNote />
+            </div>
+            {query.isPending && <Spinner className="mx-auto" />}
+            {hasNextPage && !isSearching && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mx-auto mb-2"
+                disabled={query.isFetchingNextPage}
+                onClick={() => fetchNextPage()}
+              >
+                Show earlier messages
+              </Button>
+            )}
+            {shown.map((message, index) => {
+              const day = dayOf(message.sentAt)
+              const before = shown[index - 1]
+              const isNewDay = !before || dayOf(before.sentAt) !== day
+              const content = opened[message.id]
+              return (
+                <div key={message.id} className="contents">
+                  {isNewDay && (
+                    <p className="my-3 text-center text-xs font-medium text-muted-foreground">
+                      {day === todayInIndia() ? "Today" : formatDate(day)}
+                    </p>
+                  )}
+                  {message.note ? (
+                    <p className="my-1 text-center text-xs text-balance text-muted-foreground">
+                      {describeNote(message, nameOf)}
+                    </p>
+                  ) : (
+                    <MessageBubble
+                      author={nameOf(message.senderId)}
+                      showsAuthor={
+                        isGroup &&
+                        message.senderId !== myId &&
+                        (isNewDay ||
+                          before.note !== null ||
+                          before.senderId !== message.senderId)
+                      }
+                      sentAt={message.sentAt}
+                      isEdited={message.editedAt !== null}
+                      opened={content}
+                      tick={tickOf(message)}
+                      reactions={reactions
+                        .filter((one) => one.messageId === message.id)
+                        .map((one) => ({
+                          emoji: one.emoji,
+                          name: nameOf(one.userId),
+                          isMine: one.userId === myId,
+                        }))}
+                      actions={{
+                        onReact: (emoji) => react(message.id, emoji),
+                        onReply: () =>
+                          setReplyTo({
+                            author: nameOf(message.senderId),
+                            text: describeOpened(content).slice(0, 200),
+                          }),
+                        onEdit: mayEdit(message)
+                          ? () => setEditing({ message, text: textOf(message) })
+                          : undefined,
+                        onDelete: () =>
+                          remove.mutate(
+                            { at, id: message.id },
+                            {
+                              onSuccess: () =>
+                                tell({ type: "progress", chat: chatId, to }),
+                            }
+                          ),
+                      }}
+                    />
+                  )}
+                </div>
+              )
+            })}
+            {!isSearching &&
+              stillWaiting.map((one) => (
+                <WaitingBubble
+                  key={one.clientId}
+                  content={one.content}
+                  failed={one.failed}
+                  onRetry={() => start({ ...one, failed: null })}
+                />
+              ))}
+            {messages.length + stillWaiting.length === 0 && query.isSuccess && (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No messages yet. Write the first one.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {closed === null ? (
         <Composer
-          to={person.name}
-          replyTo={replyTo}
-          onCancelReply={() => setReplyTo(undefined)}
-          onTyping={() => tell({ type: "typing", chat: chatId, to: [personId] })}
-          onSend={(text) => {
-            start({
-              clientId: crypto.randomUUID(),
-              content: { text, ...(replyTo && { replyTo }) },
-              failed: null,
-            })
+          key={editing?.message.id ?? "new"}
+          to={isGroup ? entry.name : (person?.name ?? "")}
+          startWith={editing?.text}
+          about={
+            editing
+              ? { title: "Change message", text: editing.text }
+              : replyTo && { title: `Reply to ${replyTo.author}`, text: replyTo.text }
+          }
+          onCancel={() => {
+            setEditing(null)
             setReplyTo(undefined)
           }}
+          onTyping={() => tell({ type: "typing", chat: chatId, to })}
+          onSend={submit}
         />
       ) : (
-        <p className="border-t p-4 text-center text-sm text-muted-foreground">
-          {person
-            ? `${person.name} has to choose a chat PIN first.`
-            : "This person left the team, so you can only read here."}
-        </p>
+        <p className="border-t p-4 text-center text-sm text-muted-foreground">{closed}</p>
       )}
-    </>
+      {isGroup ? (
+        <GroupSheet
+          entry={entry}
+          chat={first}
+          people={home.me ? [home.me, ...home.people] : home.people}
+          myId={myId}
+          open={showsInfo}
+          onClose={() => setShowsInfo(false)}
+        />
+      ) : (
+        person &&
+        home.mine && (
+          <PersonSheet
+            person={person}
+            chatId={chatId}
+            mine={home.mine}
+            open={showsInfo}
+            onClose={() => setShowsInfo(false)}
+          />
+        )
+      )}
+    </div>
   )
 }
 
 const whyNotSent = (error: unknown) =>
   error instanceof ApiError ? error.message : "Something went wrong on this device."
 
-function Composer({
-  to,
-  replyTo,
-  onCancelReply,
-  onTyping,
-  onSend,
-}: {
-  to: string
-  replyTo: MessageContent["replyTo"]
-  onCancelReply: () => void
-  onTyping: () => void
-  onSend: (text: string) => void
-}) {
-  const [text, setText] = useState("")
-  const [toldAt, setToldAt] = useState(-3_000)
-  const submit = () => {
-    if (text.trim() === "") return
-    onSend(text.trim())
-    setText("")
-    setToldAt(-3_000)
-  }
+function ThreadMenu({ entry, onSearch }: { entry: Entry; onSearch: () => void }) {
+  const { at } = useWorkspace().settings
+  const { id, pinned, muted } = entry
+  const arrange = useChange(ArrangeChatDocument, "Saved")
+  const set = (values: { pinned?: boolean; muted?: boolean }) =>
+    arrange.mutate({ at, id, pinned, muted, ...values })
   return (
-    <form
-      className="shrink-0 border-t p-2 md:p-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-    >
-      {replyTo && (
-        <div className="mb-2 flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">Reply to {replyTo.author}</p>
-            <p className="truncate text-muted-foreground">{replyTo.text}</p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Do not reply to it"
-            onClick={onCancelReply}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      )}
-      <div className="flex items-end gap-2">
-        <Textarea
-          aria-label={`Message to ${to}`}
-          placeholder="Write a message"
-          rows={1}
-          maxLength={LONGEST_MESSAGE}
-          className="max-h-40 min-h-9 flex-1 resize-none py-1.5"
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value)
-            // The other side shows it for five seconds.
-            if (event.target.value === "" || event.timeStamp - toldAt < 3_000) return
-            setToldAt(event.timeStamp)
-            onTyping()
-          }}
-          onKeyDown={(event) => {
-            // Shift and Enter starts a new line. While a word is being composed, Enter ends it.
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-              return
-            event.preventDefault()
-            submit()
-          }}
-        />
-        <Button
-          type="submit"
-          size="icon-lg"
-          aria-label="Send"
-          disabled={text.trim() === ""}
-        >
-          <SendHorizontalIcon />
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="More for this chat">
+          <EllipsisVerticalIcon />
         </Button>
-      </div>
-    </form>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onSelect={onSearch}>
+          <SearchIcon /> Search
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => set({ pinned: !pinned })}>
+          {pinned ? <PinOffIcon /> : <PinIcon />} {pinned ? "Unpin" : "Pin to top"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => set({ muted: !muted })}>
+          {muted ? <BellIcon /> : <BellOffIcon />} {muted ? "Unmute" : "Mute"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

@@ -4,12 +4,16 @@ import { ChatHomeDocument, ChatUnreadDocument } from "@/graphql/generated/graphq
 import { useApi } from "@/lib/use-api"
 import { useChatLine } from "@/stores/chat-line"
 import {
+  markOf,
   openAll,
+  openReactions,
   type ChatKey,
   type Home,
   type Me,
   type Message,
   type Opened,
+  type OpenedReaction,
+  type Chat,
 } from "./chat-device"
 
 /** How often an open chat asks for news. With the relay it hears of them, and this is a spare. */
@@ -36,8 +40,14 @@ export function useIsOnline(person: Home["people"][number] | null | undefined): 
   return isOpen ? here.has(person.id) : person.online
 }
 
-export const useIsTyping = (chatId: string | undefined, personId: string) =>
-  useChatLine((line) => line.typing.has(`${chatId} ${personId}`))
+/** Who is typing in this chat now. */
+export function useTyping(chatId: string | undefined): string[] {
+  const typing = useChatLine((line) => line.typing)
+  return [...typing].flatMap((who) => {
+    const [chat, person] = who.split(" ")
+    return chat === chatId ? [person] : []
+  })
+}
 
 /** The texts of these messages, opened on this device. */
 export function useOpened(
@@ -52,7 +62,7 @@ export function useOpened(
         "opened on this device",
         chatId,
         me.keysId,
-        messages.map(({ id, sealed }) => (sealed === null ? `${id} gone` : id)),
+        messages.map((message) => `${message.id} ${markOf(message)}`),
         keys.length,
       ],
       queryFn: () => openAll(chatId, messages, keys, me),
@@ -61,5 +71,31 @@ export function useOpened(
       staleTime: Infinity,
       gcTime: 0,
     }).data ?? NOTHING
+  )
+}
+
+const NO_REACTIONS: OpenedReaction[] = []
+
+export function useReactions(
+  chatId: string,
+  reactions: Chat["reactions"],
+  keys: ChatKey[],
+  me: Me
+): OpenedReaction[] {
+  return (
+    useQuery({
+      queryKey: [
+        "reactions opened on this device",
+        chatId,
+        me.keysId,
+        reactions.map((one) => `${one.messageId} ${markOf(one)}`),
+        keys.length,
+      ],
+      queryFn: () => openReactions(chatId, reactions, keys, me),
+      networkMode: "always",
+      placeholderData: (before) => before,
+      staleTime: Infinity,
+      gcTime: 0,
+    }).data ?? NO_REACTIONS
   )
 }

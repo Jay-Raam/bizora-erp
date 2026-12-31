@@ -5,10 +5,12 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import {
+  CircleUserIcon,
   EllipsisVerticalIcon,
   KeyRoundIcon,
   LockIcon,
   ShieldCheckIcon,
+  UsersIcon,
 } from "lucide-react"
 import { cn } from "cn"
 import { ListEmpty } from "@/components/common/list-empty"
@@ -27,8 +29,10 @@ import type { Home, Me } from "./chat-device"
 import { ChatList } from "./chat-list"
 import { EncryptionNote } from "./encryption-note"
 import { ChangePinDialog, ChatStep, EnterPin, NewPin } from "./chat-pin"
-import { ChatThread } from "./chat-thread"
+import { DirectThread, GroupThread } from "./chat-thread"
 import { readDeviceKeys } from "./device-store"
+import { NewGroupDialog } from "./group-dialogs"
+import { MyProfileDialog } from "./my-profile"
 import { useChatHome } from "./use-chat"
 
 /** One step after the other: the key of the super admin, the PIN of the person, then the chats. */
@@ -94,10 +98,11 @@ function Chats({
   adminKey: NonNullable<Home["adminKey"]>
 }) {
   const { basePath } = useWorkspace()
-  const chosen = useSearchParams().get("with")
-  const [changingPin, setChangingPin] = useState(false)
-  const entry = home.chats.find((chat) => chat.personId === chosen)
-  const person = home.people.find((one) => one.id === chosen)
+  const search = useSearchParams()
+  const [personId, groupId] = [search.get("with"), search.get("group")]
+  const chosen = groupId ?? personId
+  const [dialog, setDialog] = useState<"pin" | "group" | "profile" | null>(null)
+  const close = () => setDialog(null)
   return (
     <div className="grid h-[calc(100svh-5.5rem)] min-h-96 overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-8rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
       <div
@@ -105,51 +110,71 @@ function Chats({
       >
         <div className="flex items-center justify-between gap-2 p-3 pb-0 pl-4">
           <h1 className="text-lg font-semibold tracking-tight">Chat</h1>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Chat settings">
-                <EllipsisVerticalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onSelect={() => setChangingPin(true)}>
-                <KeyRoundIcon /> Change chat PIN
-              </DropdownMenuItem>
-              {home.isOwner && (
-                <DropdownMenuItem asChild>
-                  <Link href={`${basePath}/chat/super-admin`}>
-                    <ShieldCheckIcon /> Super admin access
-                  </Link>
+          <div className="flex">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="New group"
+              onClick={() => setDialog("group")}
+            >
+              <UsersIcon />
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Chat settings">
+                  <EllipsisVerticalIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={() => setDialog("profile")}>
+                  <CircleUserIcon /> My profile
                 </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <DropdownMenuItem onSelect={() => setDialog("pin")}>
+                  <KeyRoundIcon /> Change chat PIN
+                </DropdownMenuItem>
+                {home.isOwner && (
+                  <DropdownMenuItem asChild>
+                    <Link href={`${basePath}/chat/super-admin`}>
+                      <ShieldCheckIcon /> Super admin access
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
         <ChatList home={home} me={me} chosen={chosen} />
       </div>
       <div className={cn("min-h-0 min-w-0", !chosen && "hidden md:block")}>
-        {chosen ? (
-          <ChatThread
-            key={chosen}
-            personId={chosen}
-            chatId={entry?.id ?? null}
-            person={person ?? null}
+        {groupId ? (
+          <GroupThread
+            key={groupId}
+            groupId={groupId}
+            home={home}
+            me={me}
+            adminKey={adminKey}
+          />
+        ) : personId ? (
+          <DirectThread
+            key={personId}
+            personId={personId}
+            home={home}
             me={me}
             adminKey={adminKey}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
             <LockIcon className="size-5" />
-            <p>Choose somebody on the left to write to them.</p>
+            <p>Choose a person or a group on the left.</p>
             <EncryptionNote />
           </div>
         )}
       </div>
-      <ChangePinDialog
-        salt={salt}
-        open={changingPin}
-        onClose={() => setChangingPin(false)}
-      />
+      <ChangePinDialog salt={salt} open={dialog === "pin"} onClose={close} />
+      <NewGroupDialog people={home.people} open={dialog === "group"} onClose={close} />
+      {home.me && (
+        <MyProfileDialog person={home.me} open={dialog === "profile"} onClose={close} />
+      )}
     </div>
   )
 }

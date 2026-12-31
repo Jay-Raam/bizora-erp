@@ -1,11 +1,12 @@
 import "server-only"
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import {
-  ONLINE_SECONDS,
+  EDIT_MINUTES,
   type ChatKeysValues,
   type LockedKeysValues,
   type NewChatKey,
   type NewMessage,
+  type SealedAgain,
 } from "@/shared/chat/chat.schema"
 import { relayUrl } from "@/shared/relay"
 import {
@@ -16,6 +17,7 @@ import {
   chatMembers,
   chatMessages,
   chatPersonKeys,
+  chatReactions,
   chats,
   chatSeen,
   memberships,
@@ -26,6 +28,7 @@ import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
 import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
 import type { Workspace } from "../access/workspace"
+import { listPeople } from "./profiles.service"
 import { nameOrLeft } from "../team/person-name"
 
 /**
@@ -134,6 +137,8 @@ export async function currentAdminKey(workspace: Workspace) {
 const messageFields = {
   id: chatMessages.id,
   chatId: chatMessages.chatId,
+  note: chatMessages.note,
+  editedAt: chatMessages.editedAt,
   version: chatMessages.version,
   senderId: chatMessages.senderId,
   senderKeysId: chatMessages.senderKeysId,
@@ -151,33 +156,10 @@ export async function loadHome(workspace: Workspace) {
     adminKey: adminKey ?? null,
     mine: mine ?? null,
   }
-  if (!mine || !adminKey) return { ...about, people: [], chats: [] }
+  if (!mine || !adminKey) return { ...about, me: null, people: [], chats: [] }
 
   await noteThatIAmHere(workspace)
-  const people = await tx
-    .select({
-      id: users.id,
-      name: users.name,
-      ready: sql<boolean>`${chatPersonKeys.id} is not null`,
-      seenAt: chatSeen.seenAt,
-      online: sql<boolean>`coalesce(${chatSeen.seenAt} > now() - make_interval(secs => ${ONLINE_SECONDS}), false)`,
-    })
-    .from(memberships)
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .leftJoin(
-      chatPersonKeys,
-      and(
-        eq(chatPersonKeys.orgId, memberships.orgId),
-        eq(chatPersonKeys.userId, memberships.userId),
-        isNull(chatPersonKeys.replacedAt)
-      )
-    )
-    .leftJoin(
-      chatSeen,
-      and(eq(chatSeen.orgId, memberships.orgId), eq(chatSeen.userId, memberships.userId))
-    )
-    .where(and(eq(memberships.orgId, orgOf(workspace)), ne(users.id, meOf(workspace))))
-    .orderBy(asc(users.name))
+  const people = await listPeople(workspace)
 
   // Direct chats have one other person. Their name stays when they leave the team, as "left".
   const other = sql`(select m.user_id from chat_members m
@@ -185,8 +167,11 @@ export async function loadHome(workspace: Workspace) {
   const list = await tx
     .select({
       id: chats.id,
-      personId: sql<string>`${other}`,
-      name: nameOrLeft,
+      kind: chats.kind,
+      personId: sql<string | null>`case when ${chats.kind} = 'direct' then ${other} end`,
+      name: sql<string>`case when ${chats.kind} = 'direct' then ${nameOrLeft} else ${chats.name} end`,
+      pinned: sql<boolean>`${chatMembers.pinnedAt} is not null`,
+      muted: chatMembers.muted,
       unread: unreadOf(workspace),
       last: messageFields,
     })
@@ -196,10 +181,10 @@ export async function loadHome(workspace: Workspace) {
       and(eq(chatMembers.chatId, chats.id), eq(chatMembers.userId, meOf(workspace)))
     )
     .innerJoin(chatMessages, eq(chatMessages.id, chats.lastMessageId))
-    .innerJoin(chatPersonKeys, eq(chatPersonKeys.id, chatMessages.senderKeysId))
-    .leftJoin(users, eq(users.id, other))
+    .leftJoin(chatPersonKeys, eq(chatPersonKeys.id, chatMessages.senderKeysId))
+    .leftJoin(users, and(eq(chats.kind, "direct"), eq(users.id, other)))
     .where(eq(chats.orgId, orgOf(workspace)))
-    .orderBy(desc(chats.lastMessageId))
+    .orderBy(sql`${chatMembers.pinnedAt} is null`, desc(chats.lastMessageId))
     .limit(500)
   const keys = await keysFor(
     workspace,
@@ -208,7 +193,8 @@ export async function loadHome(workspace: Workspace) {
   )
   return {
     ...about,
-    people,
+    me: people.find((person) => person.id === meOf(workspace)) ?? null,
+    people: people.filter((person) => person.id !== meOf(workspace)),
     chats: list.map((chat) => ({
       ...chat,
       key:
@@ -218,12 +204,13 @@ export async function loadHome(workspace: Workspace) {
   }
 }
 
+/** The columns are written out, because a query of one table would leave the table's name away. */
 const unreadOf = (
   workspace: Workspace
 ) => sql<number>`(select count(*)::int from chat_messages g
-  where g.chat_id = ${chatMembers.chatId} and g.sender_id <> ${meOf(workspace)}
-    and g.deleted_at is null
-    and (${chatMembers.readTo} is null or g.id > ${chatMembers.readTo}))`
+  where g.chat_id = chat_members.chat_id and g.sender_id <> ${meOf(workspace)}
+    and g.deleted_at is null and g.note is null and g.sent_at >= chat_members.joined_at
+    and (chat_members.read_to is null or g.id > chat_members.read_to))`
 
 /** The address of the relay with a ticket for it, when there is one. */
 export function openLine(workspace: Workspace) {
@@ -245,6 +232,7 @@ export async function countUnread(workspace: Workspace) {
     .from(chatMembers)
     .where(
       and(
+        eq(chatMembers.muted, false),
         eq(chatMembers.orgId, orgOf(workspace)),
         eq(chatMembers.userId, meOf(workspace))
       )
@@ -311,9 +299,9 @@ export async function startDirect(workspace: Workspace, personId: string) {
 }
 
 /** The chat, when this person is in it. `hold` keeps others from sending at the same moment. */
-async function findChat(workspace: Workspace, chatId: string, hold = false) {
+export async function findChat(workspace: Workspace, chatId: string, hold = false) {
   const query = workspace.tx
-    .select({ id: chats.id })
+    .select({ kind: chats.kind, joinedAt: chatMembers.joinedAt })
     .from(chats)
     .innerJoin(
       chatMembers,
@@ -322,6 +310,7 @@ async function findChat(workspace: Workspace, chatId: string, hold = false) {
     .where(and(eq(chats.orgId, orgOf(workspace)), eq(chats.id, chatId)))
   const [chat] = await (hold ? query.for("update", { of: chats }) : query)
   if (!chat) throw notFound("The chat")
+  return chat
 }
 
 /** Who gets the next key: everybody in the chat who is still in the team. */
@@ -331,6 +320,7 @@ const findReceivers = ({ tx }: Workspace, chatId: string) =>
       userId: chatMembers.userId,
       keysId: chatPersonKeys.id,
       exchangeKey: chatPersonKeys.exchangeKey,
+      signingKey: chatPersonKeys.signingKey,
     })
     .from(chatMembers)
     .innerJoin(
@@ -384,15 +374,22 @@ async function findKeyState(workspace: Workspace, chatId: string) {
 const sameSet = (a: string[], b: string[]) =>
   new Set(a).size === a.length && a.length === b.length && a.every((id) => b.includes(id))
 
-export const loadMessages = ({ tx }: Workspace, chatId: string, before: string | null) =>
+/** `since` is when the person joined: a group does not show them what was said before. */
+export const loadMessages = (
+  { tx }: Workspace,
+  chatId: string,
+  before: string | null,
+  since?: Date
+) =>
   tx
     .select(messageFields)
     .from(chatMessages)
-    .innerJoin(chatPersonKeys, eq(chatPersonKeys.id, chatMessages.senderKeysId))
+    .leftJoin(chatPersonKeys, eq(chatPersonKeys.id, chatMessages.senderKeysId))
     .where(
       and(
         eq(chatMessages.chatId, chatId),
-        before ? lt(chatMessages.id, before) : undefined
+        before ? lt(chatMessages.id, before) : undefined,
+        since ? gte(chatMessages.sentAt, since) : undefined
       )
     )
     .orderBy(desc(chatMessages.id))
@@ -403,10 +400,10 @@ export async function loadChat(
   chatId: string,
   before: string | null
 ) {
-  await findChat(workspace, chatId)
+  const { kind, joinedAt } = await findChat(workspace, chatId)
   const mine = await findMine(workspace)
   const { receivers, version, fits } = await findKeyState(workspace, chatId)
-  const messages = await loadMessages(workspace, chatId, before)
+  const messages = await loadMessages(workspace, chatId, before, joinedAt)
   return {
     messages,
     hasMore: messages.length === PAGE,
@@ -414,18 +411,53 @@ export async function loadChat(
     version,
     keyFits: fits,
     receivers,
-    others: await workspace.tx
+    reactions: await loadReactions(
+      workspace,
+      messages.map((message) => message.id)
+    ),
+    iAmAdmin: kind === "group" && (await isGroupAdmin(workspace, chatId)),
+    members: await workspace.tx
       .select({
         userId: chatMembers.userId,
+        isAdmin: chatMembers.isAdmin,
         deliveredTo: chatMembers.deliveredTo,
         readTo: chatMembers.readTo,
       })
       .from(chatMembers)
-      .where(
-        and(eq(chatMembers.chatId, chatId), ne(chatMembers.userId, meOf(workspace)))
-      ),
+      .innerJoin(
+        memberships,
+        and(
+          eq(memberships.orgId, chatMembers.orgId),
+          eq(memberships.userId, chatMembers.userId)
+        )
+      )
+      .where(eq(chatMembers.chatId, chatId))
+      .orderBy(desc(chatMembers.isAdmin), asc(chatMembers.joinedAt)),
   }
 }
+
+async function isGroupAdmin({ tx }: Workspace, chatId: string) {
+  const { rows } = await tx.execute<{ yes: boolean }>(
+    sql`select is_chat_admin(${chatId}) as yes`
+  )
+  return rows[0].yes
+}
+
+const loadReactions = async ({ tx }: Workspace, messageIds: string[]) =>
+  messageIds.length === 0
+    ? []
+    : tx
+        .select({
+          messageId: chatReactions.messageId,
+          userId: chatReactions.userId,
+          keysId: chatReactions.keysId,
+          version: chatReactions.version,
+          sealed: chatReactions.sealed,
+          signingKey: chatPersonKeys.signingKey,
+        })
+        .from(chatReactions)
+        .innerJoin(chatPersonKeys, eq(chatPersonKeys.id, chatReactions.keysId))
+        .where(inArray(chatReactions.messageId, messageIds))
 
 export async function saveChatKey(
   workspace: Workspace,
@@ -456,18 +488,24 @@ export async function saveChatKey(
 const changedMeanwhile = () =>
   new AppError("CONFLICT", "The people of this chat changed. Try again.", "key")
 
+/** Holds the chat, and makes sure that what comes now is sealed with the key everybody has. */
+async function needFittingKey(workspace: Workspace, chatId: string, version: number) {
+  await limitRate("chatSend", meOf(workspace))
+  await findChat(workspace, chatId, true)
+  const mine = await findMine(workspace)
+  const state = await findKeyState(workspace, chatId)
+  if (!mine || !state.fits || state.version !== version) throw changedMeanwhile()
+  return { mine, receivers: state.receivers }
+}
+
 export async function sendMessage(
   workspace: Workspace,
   chatId: string,
   { clientId, version, sealed }: NewMessage
 ) {
   const { tx } = workspace
-  await limitRate("chatSend", meOf(workspace))
-  await findChat(workspace, chatId, true)
-  const mine = await findMine(workspace)
-  const state = await findKeyState(workspace, chatId)
-  if (!mine || !state.fits || state.version !== version) throw changedMeanwhile()
-  if (state.receivers.length < 2)
+  const { mine, receivers } = await needFittingKey(workspace, chatId, version)
+  if (receivers.length < 2)
     throw new AppError("CONFLICT", "There is nobody left in this chat to write to.")
   const [message] = await tx
     .insert(chatMessages)
@@ -491,9 +529,108 @@ export async function deleteMessage(workspace: Workspace, id: string) {
   const [gone] = await workspace.tx
     .update(chatMessages)
     .set({ sealed: null, deletedAt: sql`now()` })
-    .where(and(eq(chatMessages.id, id), eq(chatMessages.senderId, meOf(workspace))))
+    .where(
+      and(
+        eq(chatMessages.id, id),
+        eq(chatMessages.senderId, meOf(workspace)),
+        isNull(chatMessages.note)
+      )
+    )
     .returning({ id: chatMessages.id })
   if (!gone) throw notFound("The message")
+  // Reactions of other people go as well: they would say something about the text.
+  await workspace.tx.delete(chatReactions).where(eq(chatReactions.messageId, id))
+}
+
+const findMessage = async ({ tx }: Workspace, id: string) => {
+  const [message] = await tx
+    .select({ chatId: chatMessages.chatId })
+    .from(chatMessages)
+    .where(
+      and(
+        eq(chatMessages.id, id),
+        isNull(chatMessages.note),
+        isNull(chatMessages.deletedAt)
+      )
+    )
+  if (!message) throw notFound("The message")
+  return message
+}
+
+export async function editMessage(
+  workspace: Workspace,
+  id: string,
+  { version, sealed }: SealedAgain
+) {
+  const { chatId } = await findMessage(workspace, id)
+  const { mine } = await needFittingKey(workspace, chatId, version)
+  const [changed] = await workspace.tx
+    .update(chatMessages)
+    .set({ version, sealed, senderKeysId: mine.id, editedAt: sql`now()` })
+    .where(
+      and(
+        eq(chatMessages.id, id),
+        eq(chatMessages.senderId, meOf(workspace)),
+        isNull(chatMessages.deletedAt),
+        gt(chatMessages.sentAt, sql`now() - make_interval(mins => ${EDIT_MINUTES})`)
+      )
+    )
+    .returning({ id: chatMessages.id })
+  if (!changed)
+    throw new AppError(
+      "NOT_ALLOWED",
+      `You can change your own messages, up to ${EDIT_MINUTES} minutes after sending.`
+    )
+}
+
+/** One for each person. Null takes it away. */
+export async function react(
+  workspace: Workspace,
+  id: string,
+  values: SealedAgain | null
+) {
+  const { tx } = workspace
+  const { chatId } = await findMessage(workspace, id)
+  if (!values) {
+    await findChat(workspace, chatId)
+    await tx
+      .delete(chatReactions)
+      .where(
+        and(eq(chatReactions.messageId, id), eq(chatReactions.userId, meOf(workspace)))
+      )
+    return
+  }
+  const { mine } = await needFittingKey(workspace, chatId, values.version)
+  const sealed = { keysId: mine.id, ...values }
+  await tx
+    .insert(chatReactions)
+    .values({
+      orgId: orgOf(workspace),
+      chatId,
+      messageId: id,
+      userId: meOf(workspace),
+      ...sealed,
+    })
+    .onConflictDoUpdate({
+      target: [chatReactions.messageId, chatReactions.userId],
+      set: sealed,
+    })
+}
+
+/** Only for the person themselves: nobody else learns that they pinned or muted a chat. */
+export async function arrangeChat(
+  workspace: Workspace,
+  chatId: string,
+  { pinned, muted }: { pinned: boolean; muted: boolean }
+) {
+  await findChat(workspace, chatId)
+  await workspace.tx
+    .update(chatMembers)
+    .set({
+      pinnedAt: pinned ? sql`coalesce(${chatMembers.pinnedAt}, now())` : null,
+      muted,
+    })
+    .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, meOf(workspace))))
 }
 
 export async function markRead(workspace: Workspace, chatId: string, to: string) {

@@ -1,16 +1,24 @@
 import {
   ChatDocument,
+  EditChatMessageDocument,
+  ReactToChatMessageDocument,
   SaveChatKeyDocument,
   SendChatMessageDocument,
   type ChatHomeQuery,
   type ChatQuery,
 } from "@/graphql/generated/graphql"
 import { ApiError, callApi } from "@/lib/api"
-import { messageContentSchema, type MessageContent } from "@/shared/chat/chat.schema"
+import {
+  messageContentSchema,
+  reactionSchema,
+  type MessageContent,
+  type Reaction,
+} from "@/shared/chat/chat.schema"
 import {
   keyContext,
   makeChatKey,
   messageContext,
+  reactionContext,
   openChatKey,
   openMessage,
   sealChatKey,
@@ -24,6 +32,8 @@ export type Home = ChatHomeQuery["chatHome"]
 export type Chat = ChatQuery["chat"]
 export type Message = Chat["messages"][number]
 export type ChatKey = Chat["keys"][number]
+export type Person = Home["people"][number]
+export type Entry = Home["chats"][number]
 export type Place = { organisation: string }
 
 /** This person on this device. */
@@ -58,18 +68,23 @@ export async function openWith(
   message: Message,
   key: CryptoKey
 ): Promise<Opened> {
-  if (message.sealed === null) return { state: "deleted" }
   const { version, senderKeysId, clientId, signingKey, sealed } = message
+  if (sealed === null || version === null || !senderKeysId || !signingKey)
+    return { state: "deleted" }
   try {
     const context = messageContext(chatId, version, senderKeysId, clientId)
     const content = messageContentSchema.parse(
-      await openMessage(sealed!, key, signingKey, context)
+      await openMessage(sealed, key, signingKey, context)
     )
     return { state: "open", content }
   } catch {
     return { state: "broken" }
   }
 }
+
+/** Differs for every encryption, so a changed message is opened again. */
+export const markOf = ({ sealed }: { sealed: string | null }) =>
+  sealed === null ? "gone" : sealed.slice(-24)
 
 export async function openAll(
   chatId: string,
@@ -79,7 +94,7 @@ export async function openAll(
 ): Promise<Record<string, Opened>> {
   const opened = await Promise.all(
     messages.map(async (message): Promise<[string, Opened]> => {
-      const name = `${message.id} ${message.sealed === null} ${me.keysId}`
+      const name = `${message.id} ${markOf(message)} ${me.keysId}`
       const known = contents.get(name)
       if (known) return [message.id, known]
       const key = keys.find((entry) => entry.version === message.version)
@@ -137,17 +152,13 @@ const isAboutTheKey = (error: unknown) =>
   error instanceof ApiError && error.code === "CONFLICT" && error.field === "key"
 
 /**
- * Encrypts and sends. Somebody may join, leave or change their keys at the same moment. The server
- * then refuses, and this looks again and uses a key that fits.
+ * Runs `work` with the key that everybody in the chat has now. Somebody may join, leave or change
+ * their keys at the same moment. The server then refuses, and this looks again.
  */
-export async function sendContent(
-  at: Place,
-  chatId: string,
-  clientId: string,
-  content: MessageContent,
-  adminKey: NonNullable<Home["adminKey"]>,
-  me: Me
-) {
+async function withFittingKey<Result>(
+  { at, chatId, adminKey, me }: InChat,
+  work: (version: number, key: CryptoKey) => Promise<Result>
+): Promise<Result> {
   for (let tries = 1; ; tries++) {
     try {
       let { chat } = await callApi(ChatDocument, { at, id: chatId })
@@ -158,19 +169,95 @@ export async function sendContent(
       const { version } = chat
       const key = chat.keys.find((entry) => entry.version === version)
       if (!key) throw new ApiError("Open the chat again, then send it.", "CONFLICT")
-      const sealed = await sealMessage(
-        content,
-        await readyKey(chatId, key, me),
-        me.keys.signing,
-        messageContext(chatId, version, me.keysId, clientId)
-      )
-      return await callApi(SendChatMessageDocument, {
-        at,
-        id: chatId,
-        values: { clientId, version, sealed },
-      })
+      return await work(version, await readyKey(chatId, key, me))
     } catch (error) {
       if (tries === 3 || !isAboutTheKey(error)) throw error
     }
   }
+}
+
+/** Everything needed to write in one chat. */
+export type InChat = {
+  at: Place
+  chatId: string
+  adminKey: NonNullable<Home["adminKey"]>
+  me: Me
+}
+
+const seal = (
+  { chatId, me }: InChat,
+  version: number,
+  key: CryptoKey,
+  clientId: string,
+  content: MessageContent
+) =>
+  sealMessage(
+    content,
+    key,
+    me.keys.signing,
+    messageContext(chatId, version, me.keysId, clientId)
+  )
+
+export const sendContent = (chat: InChat, clientId: string, content: MessageContent) =>
+  withFittingKey(chat, async (version, key) => {
+    const sealed = await seal(chat, version, key, clientId, content)
+    const values = { clientId, version, sealed }
+    return callApi(SendChatMessageDocument, { at: chat.at, id: chat.chatId, values })
+  })
+
+export const changeContent = (
+  chat: InChat,
+  { id, clientId }: Message,
+  content: MessageContent
+) =>
+  withFittingKey(chat, async (version, key) => {
+    const sealed = await seal(chat, version, key, clientId, content)
+    return callApi(EditChatMessageDocument, {
+      at: chat.at,
+      id,
+      values: { version, sealed },
+    })
+  })
+
+export const sendReaction = (chat: InChat, messageId: string, emoji: Reaction | null) =>
+  emoji === null
+    ? callApi(ReactToChatMessageDocument, { at: chat.at, id: messageId, values: null })
+    : withFittingKey(chat, async (version, key) => {
+        const { keysId, keys } = chat.me
+        const context = reactionContext(chat.chatId, version, keysId, messageId)
+        const sealed = await sealMessage({ emoji }, key, keys.signing, context)
+        return callApi(ReactToChatMessageDocument, {
+          at: chat.at,
+          id: messageId,
+          values: { version, sealed },
+        })
+      })
+
+export type OpenedReaction = { messageId: string; userId: string; emoji: Reaction }
+
+/** Whatever does not open, or is not one of the known signs, is left out. */
+export async function openReactions(
+  chatId: string,
+  reactions: Chat["reactions"],
+  keys: ChatKey[],
+  me: Me
+): Promise<OpenedReaction[]> {
+  const opened = await Promise.all(
+    reactions.map(async (one) => {
+      const { messageId, userId, version, keysId, sealed, signingKey } = one
+      const key = keys.find((entry) => entry.version === version)
+      if (!key) return []
+      try {
+        const context = reactionContext(chatId, version, keysId, messageId)
+        const ready = await readyKey(chatId, key, me)
+        const { emoji } = reactionSchema.parse(
+          await openMessage(sealed, ready, signingKey, context)
+        )
+        return [{ messageId, userId, emoji }]
+      } catch {
+        return []
+      }
+    })
+  )
+  return opened.flat()
 }

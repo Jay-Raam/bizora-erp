@@ -293,6 +293,31 @@ export const messageContext = (
   clientId: string
 ) => `message|${chatId}|${version}|${senderKeysId}|${clientId}`
 
+export const reactionContext = (
+  chatId: string,
+  version: number,
+  keysId: string,
+  messageId: string
+) => `reaction|${chatId}|${version}|${keysId}|${messageId}`
+
+/**
+ * Sixty digits that are the same for two people who have the real keys of each other. When they
+ * compare them face to face, they know that nobody stands in between.
+ */
+export async function securityCode(one: PublicKeys, other: PublicKeys): Promise<string> {
+  const both = [one, other]
+    .map(({ exchangeKey, signingKey }) => `${exchangeKey}|${signingKey}`)
+    .sort()
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest("SHA-512", encode(`bizora code ${both.join("|")}`))
+  )
+  return Array.from({ length: 12 }, (_, index) => {
+    const part = bytes.slice(index * 5, index * 5 + 5)
+    const value = part.reduce((sum, byte) => sum * 256 + byte, 0)
+    return String(value % 100_000).padStart(5, "0")
+  }).join(" ")
+}
+
 /** Without letters and digits that look alike, because people write it down. 120 random bits. */
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 export const makePhrase = () =>

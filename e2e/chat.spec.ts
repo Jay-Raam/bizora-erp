@@ -20,6 +20,8 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   page,
   browser,
 }) => {
+  // One long story of three devices.
+  test.setTimeout(300_000)
   const problems = watchForProblems(page)
   await becomeOwner(page, browser, "Nila Owner", newEmail("owner"))
   const company = `Chat ${randomBytes(4).toString("hex")}`
@@ -139,6 +141,100 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await checkPage(page)
   await picture(page, "chat-list")
 
+  // A profile with a photo made small on the device.
+  await page.getByRole("button", { name: "Chat settings" }).click()
+  await page.getByRole("menuitem", { name: "My profile" }).click()
+  await dialog.getByLabel("Photo of me").setInputFiles("public/icons/icon-512.png")
+  await expect(dialog.getByRole("button", { name: "Change photo" })).toBeVisible()
+  await dialog.getByLabel("About me").fill("At the Salem desk until 6 pm")
+  await checkPage(page)
+  await dialog.getByRole("button", { name: "Save profile" }).click()
+  await expect(dialog).toBeHidden()
+
+  // A group: made, written in, reacted to, corrected, searched, pinned and left.
+  await page.getByRole("button", { name: "New group" }).click()
+  await dialog.getByRole("button", { name: "Make group" }).click()
+  await expect(dialog.getByText("Give the group a name")).toBeVisible()
+  await dialog.getByLabel("Group name").fill("Diwali sale")
+  await dialog.getByRole("checkbox", { name: /Guna Guest/ }).click()
+  await checkPage(page)
+  await picture(page, "chat-new-group")
+  await dialog.getByRole("button", { name: "Make group" }).click()
+  await expect(
+    messages(page).getByText('Nila Owner made the group "Diwali sale"')
+  ).toBeVisible()
+  await write(page, "Discount list by Fridya")
+  await expect(messages(page).getByText("Discount list by Fridya")).toBeVisible()
+  await guestPage.goto(`${home}/chat`)
+  await guestPage.getByRole("link", { name: /Diwali sale/ }).click()
+  await messages(guestPage).getByText("Discount list").hover()
+  await guestPage
+    .getByRole("button", { name: /^More for the message/ })
+    .last()
+    .click()
+  await guestPage.getByRole("menuitem", { name: "Thumbs up" }).click()
+  await expect(
+    messages(page).getByRole("button", { name: "Thumbs up: Guna Guest" })
+  ).toBeVisible()
+  await messages(page).getByText("Discount list").hover()
+  await page
+    .getByRole("button", { name: /^More for the message/ })
+    .last()
+    .click()
+  await page.getByRole("menuitem", { name: "Change" }).click()
+  await page.getByLabel("Changed message").fill("Discount list by Friday")
+  await page.getByRole("button", { name: "Save change" }).click()
+  await expect(messages(guestPage).getByText("Discount list by Friday")).toBeVisible()
+  await expect(messages(guestPage).getByText(/^Changed/)).toBeVisible()
+  await write(guestPage, "Seri, tomorrow")
+  await expect(messages(page).getByText("Seri, tomorrow")).toBeVisible()
+  await checkPage(page)
+  await checkPage(guestPage)
+  await picture(guestPage, "chat-group")
+
+  await page.getByRole("button", { name: "More for this chat" }).click()
+  await page.getByRole("menuitem", { name: "Pin to top" }).click()
+  await page.getByRole("button", { name: "More for this chat" }).click()
+  await page.getByRole("menuitem", { name: "Search" }).click()
+  await page.getByLabel("Search in this chat").fill("friday")
+  await expect(page.getByText("1 found")).toBeVisible()
+  await expect(messages(page).getByText("Seri, tomorrow")).toBeHidden()
+  await page.getByRole("button", { name: "Close search" }).click()
+  await page.getByRole("button", { name: "About Diwali sale" }).click()
+  await expect(dialog.getByText("2 people")).toBeVisible()
+  await checkPage(page)
+  await picture(page, "chat-group-info")
+  await page.keyboard.press("Escape")
+
+  // The same security code on both sides.
+  const codeSeenBy = async (who: Page, name: string) => {
+    await who.goto(`${home}/chat`)
+    await who.locator("a[href*='?with=']").filter({ hasText: name }).click()
+    await who.getByRole("button", { name: `About ${name}` }).click()
+    return who
+      .getByRole("dialog")
+      .getByText(/^(\d{5} ){11}\d{5}$/)
+      .innerText()
+  }
+  const code = await codeSeenBy(guestPage, "Nila Owner")
+  await expect(guestPage.getByText("At the Salem desk until 6 pm")).toBeVisible()
+  await checkPage(guestPage)
+  await picture(guestPage, "chat-person-info")
+  expect(await codeSeenBy(page, "Guna Guest")).toBe(code)
+
+  await guestPage.goto(`${home}/chat`)
+  await guestPage.getByRole("link", { name: /Diwali sale/ }).click()
+  await guestPage.getByRole("button", { name: "About Diwali sale" }).click()
+  await guestPage.getByRole("button", { name: "Leave group" }).click()
+  await guestPage
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Leave group" })
+    .click()
+  await expect(guestPage.getByRole("link", { name: /Diwali sale/ })).toHaveCount(0)
+  await page.goto(`${home}/chat`)
+  await page.getByRole("link", { name: /Diwali sale.*Pinned/ }).click()
+  await expect(messages(page).getByText("Guna Guest left the group")).toBeVisible()
+
   // Another device of the guest asks for the PIN, and then has the old messages.
   const cookies = await guestContext.cookies()
   const phone = await browser.newContext(test.info().project.use)
@@ -151,12 +247,18 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await checkPage(phonePage)
   await phonePage.getByLabel("Chat PIN").fill(pin)
   await phonePage.getByRole("button", { name: "Open my messages" }).click()
-  await phonePage.getByRole("link", { name: /Nila Owner/ }).click()
+  await phonePage.locator("a[href*='?with=']").filter({ hasText: "Nila Owner" }).click()
   await expect(messages(phonePage).getByText("stock counted").first()).toBeVisible()
   await phone.close()
 
   await page.goto(`${home}/chat/super-admin`)
-  await page.getByRole("button", { name: "Open", exact: true }).click()
+  await page
+    .getByRole("listitem")
+    .or(page.locator("[data-slot=item]"))
+    .filter({ hasText: "Guna Guest and Nila Owner" })
+    .getByRole("button", { name: "Open", exact: true })
+    .first()
+    .click()
   await dialog.getByLabel("Why do you open this chat?").fill("Stock of Salem is disputed")
   await dialog.getByLabel("Your secret phrase").fill("ABCD-EFGH-ABCD-EFGH-ABCD-EFGH")
   await dialog.getByRole("button", { name: "Open this chat" }).click()

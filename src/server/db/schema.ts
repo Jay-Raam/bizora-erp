@@ -38,6 +38,7 @@ import type {
   PaymentDetails,
 } from "@/shared/documents/document-settings.schema"
 import type { MonthRules, PayRuleValues } from "@/shared/payroll/rules.schema"
+import type { ChatNote } from "@/shared/chat/chat.schema"
 import type { ApprovalCondition, ApprovalStep } from "@/shared/approvals/approval.schema"
 
 /**
@@ -2835,6 +2836,8 @@ export const chats = pgTable(
     kind: text("kind", { enum: ["direct", "group"] }).notNull(),
     /** Both people of a direct chat in a fixed order, so that there is only one for them. */
     pair: text("pair"),
+    /** Only of a group. The server can read it, unlike the messages. */
+    name: text("name").notNull().default(""),
     createdAt: createdAt(),
     lastMessageId: uuid("last_message_id"),
   },
@@ -2860,6 +2863,10 @@ export const chatMembers = pgTable(
     /** The last message that reached a device of theirs, and the last one they looked at. */
     deliveredTo: uuid("delivered_to"),
     readTo: uuid("read_to"),
+    /** May change the group and who is in it. */
+    isAdmin: boolean("is_admin").notNull().default(false),
+    pinnedAt: moment("pinned_at"),
+    muted: boolean("muted").notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.chatId, table.userId] }),
@@ -2923,21 +2930,26 @@ export const chatMessages = pgTable(
     id: id(),
     orgId: uuid("org_id").notNull(),
     chatId: uuid("chat_id").notNull(),
-    version: integer("version").notNull(),
+    version: integer("version"),
     senderId: uuid("sender_id")
       .notNull()
       .references(() => users.id),
-    senderKeysId: uuid("sender_keys_id")
-      .notNull()
-      .references(() => chatPersonKeys.id),
+    senderKeysId: uuid("sender_keys_id").references(() => chatPersonKeys.id),
     /** Made by the device, so that sending again after a lost answer does not send twice. */
     clientId: uuid("client_id").notNull(),
-    /** Empty once deleted. */
+    /** Empty once deleted, and for a note. */
     sealed: text("sealed"),
+    /** What happened to a group, such as who was added. Written by the database, never by a page. */
+    note: jsonb("note").$type<ChatNote>(),
     sentAt: moment("sent_at").notNull().defaultNow(),
+    editedAt: moment("edited_at"),
     deletedAt: moment("deleted_at"),
   },
   (table) => [
+    check(
+      "chat_messages_note_or_text",
+      sql`(${table.note} is null) = (${table.version} is not null and ${table.senderKeysId} is not null)`
+    ),
     unique("chat_messages_once").on(table.chatId, table.clientId),
     index("chat_messages_chat").on(table.chatId, table.id),
     foreignKey({
@@ -2983,4 +2995,49 @@ export const chatOpenings = pgTable(
       foreignColumns: [chats.orgId, chats.id],
     }),
   ]
+)
+
+/** One reaction of a person to a message, encrypted like the message. */
+export const chatReactions = pgTable(
+  "chat_reactions",
+  {
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => chatMessages.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    keysId: uuid("keys_id")
+      .notNull()
+      .references(() => chatPersonKeys.id),
+    version: integer("version").notNull(),
+    sealed: text("sealed").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.userId] }),
+    foreignKey({
+      columns: [table.chatId, table.version],
+      foreignColumns: [chatKeys.chatId, chatKeys.version],
+    }),
+  ]
+)
+
+/** What people show of themselves to the team. */
+export const chatProfiles = pgTable(
+  "chat_profiles",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    about: text("about").notNull().default(""),
+    /** Encrypted with the key of the server. The version is part of its address. */
+    photo: bytes("photo"),
+    photoVersion: uuid("photo_version"),
+  },
+  (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
 )

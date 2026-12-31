@@ -11,26 +11,52 @@ query ChatHome($at: PlaceInput!) {
       signingKey
       salt
     }
+    me {
+      id
+      name
+      ready
+      seenAt
+      online
+      about
+      photo
+      job
+      department
+      branch
+    }
     people {
       id
       name
       ready
       seenAt
       online
+      about
+      photo
+      job
+      department
+      branch
     }
     chats {
       id
+      kind
       personId
       name
+      pinned
+      muted
       unread
       last {
         id
+        note {
+          kind
+          person
+          name
+        }
         version
         senderId
         senderKeysId
         signingKey
         clientId
         sealed
+        editedAt
         sentAt
       }
       key {
@@ -50,12 +76,18 @@ query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
   chat(at: $at, id: $id, before: $before) {
     messages {
       id
+      note {
+        kind
+        person
+        name
+      }
       version
       senderId
       senderKeysId
       signingKey
       clientId
       sealed
+      editedAt
       sentAt
     }
     hasMore
@@ -70,12 +102,23 @@ query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
       userId
       keysId
       exchangeKey
+      signingKey
     }
-    others {
+    members {
       userId
+      isAdmin
       deliveredTo
       readTo
     }
+    reactions {
+      messageId
+      userId
+      keysId
+      version
+      sealed
+      signingKey
+    }
+    iAmAdmin
   }
 }
 
@@ -92,6 +135,7 @@ query ChatAdminKeys($at: PlaceInput!) {
 query AllChats($at: PlaceInput!) {
   allChats(at: $at) {
     id
+    name
     people
     messages
     lastAt
@@ -102,12 +146,18 @@ query OpenedChat($at: PlaceInput!, $id: ID!, $before: ID) {
   openedChat(at: $at, id: $id, before: $before) {
     messages {
       id
+      note {
+        kind
+        person
+        name
+      }
       version
       senderId
       senderKeysId
       signingKey
       clientId
       sealed
+      editedAt
       sentAt
     }
     hasMore
@@ -170,4 +220,49 @@ query ChatLine($at: PlaceInput!) {
     ticket
     me
   }
+}
+
+mutation EditChatMessage($at: PlaceInput!, $id: ID!, $values: SealedAgainInput!) {
+  editChatMessage(at: $at, id: $id, values: $values)
+}
+
+mutation ReactToChatMessage($at: PlaceInput!, $id: ID!, $values: SealedAgainInput) {
+  reactToChatMessage(at: $at, id: $id, values: $values)
+}
+
+mutation ArrangeChat($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) {
+  arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted)
+}
+
+mutation CreateChatGroup($at: PlaceInput!, $name: String!, $people: [ID!]!) {
+  createChatGroup(at: $at, name: $name, people: $people)
+}
+
+mutation RenameChatGroup($at: PlaceInput!, $id: ID!, $name: String!) {
+  renameChatGroup(at: $at, id: $id, name: $name)
+}
+
+mutation AddToChatGroup($at: PlaceInput!, $id: ID!, $people: [ID!]!) {
+  addToChatGroup(at: $at, id: $id, people: $people)
+}
+
+mutation TakeFromChatGroup($at: PlaceInput!, $id: ID!, $personId: ID!) {
+  takeFromChatGroup(at: $at, id: $id, personId: $personId)
+}
+
+mutation SetChatGroupAdmin(
+  $at: PlaceInput!
+  $id: ID!
+  $personId: ID!
+  $isAdmin: Boolean!
+) {
+  setChatGroupAdmin(at: $at, id: $id, personId: $personId, isAdmin: $isAdmin)
+}
+
+mutation SaveChatAbout($at: PlaceInput!, $about: String!) {
+  saveChatAbout(at: $at, about: $about)
+}
+
+mutation RemoveChatPhoto($at: PlaceInput!) {
+  removeChatPhoto(at: $at)
 }

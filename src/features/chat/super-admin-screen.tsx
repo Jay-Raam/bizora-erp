@@ -51,8 +51,11 @@ import { dayOf, formatMoment } from "@/shared/moments"
 import { NewAdminKey } from "./admin-key"
 import { openWith, type Opened, type Place } from "./chat-device"
 import { MessageBubble } from "./message-bubble"
+import { describeNote } from "./message-text"
 
 type Row = AllChatsQuery["allChats"][number]
+/** The name of a group, or both people. */
+const titleOf = ({ name, people }: Row) => name || people.join(" and ")
 type OpenedChat = OpenedChatQuery["openedChat"]
 /** The keys of the super admin that this phrase opens. There is more than one after a change. */
 type AdminKeys = Map<string, { exchange: CryptoKey; exchangeKey: string }>
@@ -86,8 +89,9 @@ export function SuperAdminScreen() {
           {rows.map((row) => (
             <Item key={row.id} className="px-1 py-3">
               <ItemContent className="min-w-0">
-                <ItemTitle>{row.people.join(" and ")}</ItemTitle>
+                <ItemTitle>{titleOf(row)}</ItemTitle>
                 <ItemDescription>
+                  {row.name && `${row.people.join(", ")}. `}
                   {row.messages} {row.messages === 1 ? "message" : "messages"}, last on{" "}
                   {formatMoment(row.lastAt)}
                 </ItemDescription>
@@ -118,7 +122,7 @@ export function SuperAdminScreen() {
       <Sheet open={chosen !== null} onOpenChange={(open) => !open && setChosen(null)}>
         <SheetContent className="w-full sm:max-w-xl">
           <SheetHeader>
-            <SheetTitle className="text-lg">{chosen?.people.join(" and ")}</SheetTitle>
+            <SheetTitle className="text-lg">{chosen && titleOf(chosen)}</SheetTitle>
             <SheetDescription>You can read here, not write.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -276,15 +280,22 @@ function ReadChat({ at, chatId, keys }: { at: Place; chatId: string; keys: Admin
                 {formatDate(day)}
               </p>
             )}
-            {(isNewDay || before.senderId !== message.senderId) && (
+            {(isNewDay || before.senderId !== message.senderId) && !message.note && (
               <p className="mt-2 text-xs font-medium">{nameOf(message.senderId)}</p>
             )}
-            <MessageBubble
-              author={nameOf(message.senderId)}
-              sentAt={message.sentAt}
-              opened={texts[message.id]}
-              tick={null}
-            />
+            {message.note ? (
+              <p className="my-1 text-center text-xs text-muted-foreground">
+                {describeNote(message, nameOf)}
+              </p>
+            ) : (
+              <MessageBubble
+                author={nameOf(message.senderId)}
+                sentAt={message.sentAt}
+                isEdited={message.editedAt !== null}
+                opened={texts[message.id]}
+                tick={null}
+              />
+            )}
           </div>
         )
       })}

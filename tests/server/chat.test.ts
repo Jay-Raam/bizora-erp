@@ -2,21 +2,34 @@ import { beforeAll, describe, expect, it } from "vitest"
 import {
   keyContext,
   lockKeys,
-  makeChatKey,
-  makeKeys,
   makePhrase,
-  messageContext,
   openChatKey,
-  openMessage,
   proveKnowing,
   readyKeys,
-  sealChatKey,
-  sealMessage,
   unlockKeys,
   type Bytes,
-  type DeviceKeys,
-  type LockedKeys,
 } from "@/shared/chat/crypto"
+import {
+  CHAT,
+  BACKUP,
+  CHANGE_PIN,
+  START,
+  SAVE_KEY,
+  SEND,
+  DELETE,
+  READ,
+  UNREAD,
+  ADMIN_KEY,
+  ADMIN_KEYS,
+  ALL,
+  OPEN,
+  OPENED,
+  Device,
+  readWith,
+  switchOn,
+  type Key,
+  type Message,
+} from "./chat-device"
 import {
   asDatabaseUser,
   clearLimits,
@@ -25,170 +38,13 @@ import {
   join,
   superuser,
   turnOnMfa,
-  type Person,
   type TestOrganisation,
 } from "./browser"
 
-const HOME = `query($at: PlaceInput!) { chatHome(at: $at) { isOwner adminKey { id exchangeKey } mine { id salt }
-  people { id name ready seenAt } chats { id personId name unread last { id sealed } } } }`
-const CHAT = `query($at: PlaceInput!, $id: ID!) { chat(at: $at, id: $id) {
-  messages { id version senderId senderKeysId signingKey clientId sealed } version keyFits
-  keys { version sealed makerSigningKey } receivers { userId keysId exchangeKey } others { userId deliveredTo readTo } } }`
-const SAVE_KEYS = `mutation($at: PlaceInput!, $values: ChatKeysInput!) { saveChatKeys(at: $at, values: $values) }`
-const BACKUP = `mutation($at: PlaceInput!, $proof: String!) { openChatBackup(at: $at, proof: $proof) }`
-const CHANGE_PIN = `mutation($at: PlaceInput!, $proof: String!, $values: LockedChatKeysInput!) { changeChatPin(at: $at, proof: $proof, values: $values) }`
-const START = `mutation($at: PlaceInput!, $personId: ID!) { startChat(at: $at, personId: $personId) }`
-const SAVE_KEY = `mutation($at: PlaceInput!, $id: ID!, $values: NewChatKeyInput!) { saveChatKey(at: $at, id: $id, values: $values) }`
-const SEND = `mutation($at: PlaceInput!, $id: ID!, $values: NewChatMessageInput!) { sendChatMessage(at: $at, id: $id, values: $values) }`
-const DELETE = `mutation($at: PlaceInput!, $id: ID!) { deleteChatMessage(at: $at, id: $id) }`
-const READ = `mutation($at: PlaceInput!, $id: ID!, $to: ID!) { markChatRead(at: $at, id: $id, to: $to) }`
-const UNREAD = `query($at: PlaceInput!) { chatUnread(at: $at) }`
-const ADMIN_KEY = `mutation($at: PlaceInput!, $values: ChatAdminKeyInput!) { saveChatAdminKey(at: $at, values: $values) }`
-const ADMIN_KEYS = `query($at: PlaceInput!) { chatAdminKeys(at: $at) { id exchangeKey salt backup } }`
-const ALL = `query($at: PlaceInput!) { allChats(at: $at) { id people messages } }`
-const OPEN = `mutation($at: PlaceInput!, $id: ID!, $reason: String!) { openChatAsAdmin(at: $at, id: $id, reason: $reason) }`
-const OPENED = `query($at: PlaceInput!, $id: ID!) { openedChat(at: $at, id: $id) {
-  messages { version senderKeysId signingKey clientId sealed } people { name } keys { version adminKeyId sealed makerSigningKey } } }`
-
-type Message = {
-  id: string
-  version: number
-  senderId: string
-  senderKeysId: string
-  signingKey: string
-  clientId: string
-  sealed: string | null
-}
-type Key = { version: number; sealed: string; makerSigningKey: string }
-type Chat = {
-  messages: Message[]
-  version: number
-  keyFits: boolean
-  keys: Key[]
-  receivers: { userId: string; keysId: string; exchangeKey: string }[]
-  others: { userId: string; deliveredTo: string | null; readTo: string | null }[]
-}
-type Home = {
-  adminKey: { id: string; exchangeKey: string } | null
-  mine: { id: string; salt: string } | null
-  people: { id: string; name: string; ready: boolean; seenAt: string | null }[]
-  chats: {
-    id: string
-    name: string
-    unread: number
-    last: { id: string; sealed: string }
-  }[]
-}
-
 let place: TestOrganisation
-
-/** Does what the chat page does on somebody's device. */
-class Device {
-  keysId = ""
-  exchangeKey = ""
-  locked!: LockedKeys
-  keys!: DeviceKeys
-  constructor(
-    readonly person: Person,
-    readonly at: object
-  ) {}
-  do = <Value>(query: string, variables: object = {}) =>
-    this.person.browser.do<Value>(query, { at: this.at, ...variables })
-  codeOf = async (query: string, variables: object = {}) =>
-    (await this.person.browser.send(query, { at: this.at, ...variables })).error?.code
-
-  async setPin(pin: string) {
-    const { publicKeys, secret } = await makeKeys()
-    this.locked = await lockKeys(secret, pin)
-    this.keysId = await this.do<string>(SAVE_KEYS, {
-      values: { ...publicKeys, ...this.locked },
-    })
-    this.exchangeKey = publicKeys.exchangeKey
-    this.keys = await readyKeys(secret)
-  }
-  chat = (id: string) => this.do<Chat>(CHAT, { id })
-  home = () => this.do<Home>(HOME)
-  async newKey(id: string, chat: Chat) {
-    const chatKey = makeChatKey()
-    const version = chat.version + 1
-    const adminKey = (await this.home()).adminKey!
-    const seal = (exchangeKey: string, receiver: string) =>
-      sealChatKey(
-        chatKey,
-        exchangeKey,
-        this.keys.signing,
-        keyContext(id, version, receiver)
-      )
-    return {
-      version,
-      copies: await Promise.all(
-        chat.receivers.map(async ({ keysId, exchangeKey }) => ({
-          keysId,
-          sealed: await seal(exchangeKey, keysId),
-        }))
-      ),
-      adminKeyId: adminKey.id,
-      adminSealed: await seal(adminKey.exchangeKey, adminKey.id),
-    }
-  }
-  openKey = ({ version, sealed, makerSigningKey }: Key, id: string) =>
-    openChatKey(
-      sealed,
-      { exchange: this.keys.exchange, exchangeKey: this.exchangeKey },
-      makerSigningKey,
-      keyContext(id, version, this.keysId)
-    )
-  async seal(id: string, text: string) {
-    let chat = await this.chat(id)
-    if (!chat.keyFits) {
-      await this.do(SAVE_KEY, { id, values: await this.newKey(id, chat) })
-      chat = await this.chat(id)
-    }
-    const key = await this.openKey(
-      chat.keys.find((k) => k.version === chat.version)!,
-      id
-    )
-    const clientId = crypto.randomUUID()
-    const context = messageContext(id, chat.version, this.keysId, clientId)
-    const sealed = await sealMessage({ text }, key, this.keys.signing, context)
-    return { clientId, version: chat.version, sealed }
-  }
-  async say(id: string, text: string) {
-    await this.do(SEND, { id, values: await this.seal(id, text) })
-  }
-  /** What the person reads. Null is a message without a key for them. */
-  async read(id: string): Promise<(string | null)[]> {
-    const { messages, keys } = await this.chat(id)
-    return Promise.all(
-      messages.toReversed().map(async (message) => {
-        const key = keys.find((entry) => entry.version === message.version)
-        if (!key || !message.sealed) return null
-        return readWith(await this.openKey(key, id), id, message)
-      })
-    )
-  }
-}
-async function readWith(
-  key: CryptoKey,
-  id: string,
-  message: Omit<Message, "id" | "senderId">
-) {
-  const { version, senderKeysId, clientId, sealed, signingKey } = message
-  const context = messageContext(id, version, senderKeysId, clientId)
-  return ((await openMessage(sealed!, key, signingKey, context)) as { text: string }).text
-}
 
 const phrase = makePhrase()
 let adminSecret: Bytes
-async function switchOn(owner: Device, withPhrase = phrase) {
-  const { publicKeys, secret } = await makeKeys()
-  const { salt, backup } = await lockKeys(secret, withPhrase)
-  await owner.do(ADMIN_KEY, {
-    values: { exchangeKey: publicKeys.exchangeKey, salt, backup },
-  })
-  return secret
-}
-
 let owner: Device
 let anu: Device
 let bala: Device
@@ -202,7 +58,7 @@ beforeAll(async () => {
   anu = await device("Accountant", "chennai", "Anu")
   bala = await device("Viewer", "madurai", "Bala")
   chitra = await device("Accountant", "chennai", "Chitra")
-  adminSecret = await switchOn(owner)
+  adminSecret = await switchOn(owner, phrase)
   await Promise.all([
     anu.setPin("48201736"),
     bala.setPin("blue kettle"),
@@ -211,18 +67,21 @@ beforeAll(async () => {
   chat = await anu.do<string>(START, { personId: bala.person.id })
 })
 
+const progressOf = async ({ person }: Device) =>
+  (await anu.chat(chat)).members.find(({ userId }) => userId === person.id)!
+
 describe("two people", () => {
   it("read each other, also across branches, and the ticks move on", async () => {
     await anu.say(chat, "Vanakkam Bala")
     await anu.say(chat, "The new rate is ₹1,250")
     const [last] = (await anu.chat(chat)).messages
-    expect((await anu.chat(chat)).others[0]).toMatchObject({
+    expect(await progressOf(bala)).toMatchObject({
       deliveredTo: null,
       readTo: null,
     })
 
     expect(await bala.do(UNREAD)).toBe(2)
-    expect((await anu.chat(chat)).others[0]).toMatchObject({
+    expect(await progressOf(bala)).toMatchObject({
       deliveredTo: last.id,
       readTo: null,
     })
@@ -231,7 +90,7 @@ describe("two people", () => {
     expect(await bala.read(chat)).toEqual(["Vanakkam Bala", "The new rate is ₹1,250"])
     await bala.do(READ, { id: chat, to: last.id })
     expect(await bala.do(UNREAD)).toBe(0)
-    expect((await anu.chat(chat)).others[0].readTo).toBe(last.id)
+    expect((await progressOf(bala)).readTo).toBe(last.id)
 
     await bala.say(chat, "Seri")
     expect(await anu.read(chat)).toEqual([

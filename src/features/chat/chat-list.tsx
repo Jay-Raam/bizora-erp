@@ -1,18 +1,15 @@
 import { useState } from "react"
 import Link from "next/link"
-import { SearchIcon } from "lucide-react"
+import { BellOffIcon, PinIcon, SearchIcon } from "lucide-react"
 import { cn } from "cn"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { formatDayMonth, todayInIndia } from "@/shared/dates"
 import { dayOf, formatClock } from "@/shared/moments"
-import type { Home, Me } from "./chat-device"
-import { describeOpened } from "./message-text"
-import { useIsOnline, useIsTyping, useOpened } from "./use-chat"
-
-type Entry = Home["chats"][number]
-type Person = Home["people"][number]
+import { GroupAvatar, PersonAvatar } from "./chat-avatar"
+import type { Entry, Home, Me } from "./chat-device"
+import { describeNote, describeOpened } from "./message-text"
+import { useOpened, useTyping } from "./use-chat"
 
 export function ChatList({
   home,
@@ -21,12 +18,13 @@ export function ChatList({
 }: {
   home: Home
   me: Me
+  /** The person or the group that is open. */
   chosen: string | null
 }) {
   const [search, setSearch] = useState("")
   const matches = ({ name }: { name: string }) =>
     name.toLowerCase().includes(search.trim().toLowerCase())
-  const personOf = (id: string) => home.people.find((person) => person.id === id)
+  const personOf = (id: string | null) => home.people.find((person) => person.id === id)
   const chats = home.chats.filter(matches)
   const others = home.people.filter(
     (person) => matches(person) && !home.chats.some((chat) => chat.personId === person.id)
@@ -37,8 +35,8 @@ export function ChatList({
         <InputGroup>
           <InputGroupInput
             type="search"
-            aria-label="Search people"
-            placeholder="Search people"
+            aria-label="Search people and groups"
+            placeholder="Search people and groups"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -52,15 +50,19 @@ export function ChatList({
           {chats.map((chat) => (
             <li key={chat.id}>
               <Row
-                personId={chat.personId}
+                address={chat.personId ? `with=${chat.personId}` : `group=${chat.id}`}
                 name={chat.name}
-                person={personOf(chat.personId)}
-                chatId={chat.id}
-                isChosen={chat.personId === chosen}
-                unread={chat.unread}
-                time={shortTime(chat.last.sentAt)}
+                avatar={
+                  chat.personId ? (
+                    <PersonAvatar person={personOf(chat.personId)} name={chat.name} />
+                  ) : (
+                    <GroupAvatar />
+                  )
+                }
+                isChosen={(chat.personId ?? chat.id) === chosen}
+                chat={chat}
               >
-                <LastMessage chat={chat} me={me} />
+                <LastMessage chat={chat} me={me} home={home} />
               </Row>
             </li>
           ))}
@@ -71,12 +73,12 @@ export function ChatList({
               Others in the team
             </h2>
             <ul>
-              {others.map((person: Person) => (
+              {others.map((person) => (
                 <li key={person.id}>
                   <Row
-                    personId={person.id}
+                    address={`with=${person.id}`}
                     name={person.name}
-                    person={person}
+                    avatar={<PersonAvatar person={person} />}
                     isChosen={person.id === chosen}
                   >
                     {person.ready ? "Say hello" : "Has not opened chat yet"}
@@ -88,7 +90,9 @@ export function ChatList({
         )}
         {chats.length + others.length === 0 && (
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-            {search ? "Nobody with that name." : "Nobody else is in the team yet."}
+            {search
+              ? "No person or group with that name."
+              : "Nobody else is in the team yet."}
           </p>
         )}
       </nav>
@@ -101,89 +105,96 @@ function shortTime(iso: string) {
   return day === todayInIndia() ? formatClock(iso) : formatDayMonth(day)
 }
 
-function LastMessage({ chat, me }: { chat: Entry; me: Me }) {
-  const opened = useOpened(chat.id, [chat.last], chat.key ? [chat.key] : [], me)
-  const mine = chat.last.senderId !== chat.personId
-  return `${mine ? "You: " : ""}${describeOpened(opened[chat.last.id])}`
+function LastMessage({ chat, me, home }: { chat: Entry; me: Me; home: Home }) {
+  const { user } = useWorkspace()
+  const typing = useTyping(chat.id)
+  const { last } = chat
+  const opened = useOpened(chat.id, [last], chat.key ? [chat.key] : [], me)
+  const nameOf = (id: string) =>
+    id === home.me?.id
+      ? user.name
+      : (home.people.find((person) => person.id === id)?.name ?? "Someone who left")
+  if (typing.length > 0)
+    return chat.kind === "group" ? `${nameOf(typing[0])} is typing…` : "typing…"
+  if (last.note) return describeNote(last, nameOf)
+  const author =
+    last.senderId === home.me?.id
+      ? "You: "
+      : chat.kind === "group"
+        ? `${nameOf(last.senderId)}: `
+        : ""
+  return author + describeOpened(opened[last.id])
 }
 
 function Row({
-  personId,
+  address,
   name,
-  person,
-  chatId,
+  avatar,
   isChosen,
-  unread = 0,
-  time,
+  chat,
   children,
 }: {
-  personId: string
+  address: string
   name: string
-  person: Person | undefined
-  chatId?: string
+  avatar: React.ReactNode
   isChosen: boolean
-  unread?: number
-  time?: string
+  /** Left out for somebody without a chat yet. */
+  chat?: Entry
   children: React.ReactNode
 }) {
   const { basePath } = useWorkspace()
-  const online = useIsOnline(person)
-  const isTyping = useIsTyping(chatId, personId)
+  const unread = chat?.unread ?? 0
   return (
     <Link
-      href={`${basePath}/chat?with=${personId}`}
+      href={`${basePath}/chat?${address}`}
       aria-current={isChosen ? "page" : undefined}
       className={cn(
         "flex items-center gap-3 rounded-lg px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
         isChosen && "bg-muted"
       )}
     >
-      <PersonAvatar name={name} online={online} />
+      {avatar}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-medium">{name}</span>
-          {time && <span className="shrink-0 text-xs text-muted-foreground">{time}</span>}
+          {chat && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {shortTime(chat.last.sentAt)}
+            </span>
+          )}
         </span>
         <span className="flex items-center justify-between gap-2">
           <span
             className={cn(
               "truncate text-sm text-muted-foreground",
-              unread > 0 && "font-medium text-foreground"
+              unread > 0 && !chat?.muted && "font-medium text-foreground"
             )}
           >
-            {isTyping ? "typing…" : children}
+            {children}
           </span>
-          {unread > 0 && (
-            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
-              {unread}
-              <span className="sr-only"> unread</span>
-            </span>
-          )}
+          <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+            {chat?.muted && (
+              <BellOffIcon role="img" aria-label="Muted" className="size-3.5" />
+            )}
+            {chat?.pinned && (
+              <PinIcon role="img" aria-label="Pinned" className="size-3.5" />
+            )}
+            {unread > 0 && (
+              <span
+                className={cn(
+                  "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium",
+                  chat?.muted
+                    ? "bg-secondary text-secondary-foreground"
+                    : "bg-primary text-primary-foreground"
+                )}
+              >
+                {unread}
+                <span className="sr-only"> unread</span>
+              </span>
+            )}
+          </span>
         </span>
       </span>
     </Link>
-  )
-}
-
-export function PersonAvatar({ name, online }: { name: string; online: boolean }) {
-  const initials = name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase()
-  return (
-    <Avatar size="lg">
-      <AvatarFallback className="bg-secondary text-secondary-foreground">
-        {initials}
-      </AvatarFallback>
-      {online && (
-        <span
-          role="img"
-          aria-label="Online"
-          className="absolute right-0 bottom-0 z-10 size-3 rounded-full bg-primary ring-2 ring-card"
-        />
-      )}
-    </Avatar>
   )
 }
