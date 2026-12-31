@@ -34,6 +34,15 @@ export async function tryNotifications(page: Page, home: string) {
     await page.getByRole("menuitem", { name: "Notifications" }).click()
   }
   await page.goto(`${home}/chat`)
+  // The small browser on GitHub refuses notifications for good, whatever a test allows. Then the
+  // app has to say so, and must not offer what cannot work.
+  const permission = await page.evaluate(() => Notification.permission)
+  if (permission === "denied") {
+    await openSettings()
+    await expect(page.getByText("told not to show notifications")).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Turn on/ })).toHaveCount(0)
+    return checkPage(page)
+  }
   await page.getByRole("button", { name: "Turn on notifications" }).click()
   await expect(page.getByText("Notifications are on")).toBeVisible()
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeHidden()
