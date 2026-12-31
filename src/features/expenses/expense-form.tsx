@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { SelectField } from "@/components/common/select-field"
 import { SubmitButton } from "@/components/common/submit-button"
@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  ApprovalNotice,
+  useApprovalWhileTyping,
+} from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AccountChoicesDocument,
@@ -28,6 +32,7 @@ import { callApi, messageOf } from "@/lib/api"
 import { showFormError } from "@/lib/form-errors"
 import { useApi } from "@/lib/use-api"
 import { useRefresh } from "@/lib/use-change"
+import { parseRupees } from "@/shared/money"
 import { todayInIndia } from "@/shared/dates"
 import { BILL_TYPES, sendBill } from "./bill"
 import {
@@ -94,6 +99,12 @@ export function RecordExpenseDialog({ onClose }: { onClose: () => void }) {
   })
   const { control, register } = form
   const { errors, isSubmitting } = form.formState
+  const [branchId, typed] = useWatch({ control, name: ["branchId", "amount"] })
+  const levels = useApprovalWhileTyping({
+    kind: "expense",
+    branchId,
+    amount: parseRupees(typed),
+  })
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -176,9 +187,12 @@ export function RecordExpenseDialog({ onClose }: { onClose: () => void }) {
             />
             <BillField onChange={setBill} />
           </FieldGroup>
+          <ApprovalNotice levels={levels} />
           <FieldError errors={[errors.root]} />
           <DialogFooter>
-            <SubmitButton pending={isSubmitting}>Record it</SubmitButton>
+            <SubmitButton pending={isSubmitting}>
+              {levels.length > 0 ? "Send for approval" : "Record it"}
+            </SubmitButton>
           </DialogFooter>
         </form>
       </DialogContent>

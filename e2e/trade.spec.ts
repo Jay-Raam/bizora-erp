@@ -164,7 +164,7 @@ test("a large bill waits for the manager, and goods go to another branch", async
   await field(page, "quantity-0").fill("150")
   await expect(page.getByText("Everything stays within Tamil Nadu")).toBeVisible()
   await checkPage(page)
-  await page.getByRole("button", { name: "Issue bill" }).click()
+  await page.getByRole("button", { name: "Send for approval" }).click()
   await expect(page.getByText("In approval").first()).toBeVisible()
   const bill = page.url()
 
@@ -238,6 +238,53 @@ test("an issued bill is corrected, and what may not change is locked", async ({
   await expect(page.getByText("Changes saved")).toBeVisible()
   await expect(page.getByText("₹3,360.00").first()).toBeVisible()
   await expect(page.getByText(number!).first()).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test("a bill is sent back and then approved on its own page", async ({
+  page,
+  browser,
+}) => {
+  const problems = watchForProblems(page)
+  await signIn(page, "karthik@example.com")
+  await page.goto(`${CHENNAI}/purchases/bills/new`)
+  await pick(page, "contact", "Erode Weavers")
+  await field(page, "reference").fill(`AP-${unique()}`)
+  await pick(page, "item-0", "Cotton saree, checked")
+  await field(page, "quantity-0").fill("150")
+  // Who has to approve is known before anything is saved.
+  await expect(page.getByText("Needs approval:")).toBeVisible()
+  await page.getByRole("button", { name: "Save draft" }).click()
+  await expect(page.getByRole("heading", { name: "This needs approval" })).toBeVisible()
+  await checkPage(page)
+  await page.getByRole("button", { name: "Send for approval" }).click()
+  const approval = page.getByRole("region", { name: "Approval" })
+  await expect(approval.getByText("You asked for this")).toBeVisible()
+
+  const managerContext = await browser.newContext(test.info().project.use)
+  const manager = await managerContext.newPage()
+  await signIn(manager, "priya@example.com")
+  const decide = async (button: string, remark: string) => {
+    await manager.goto(page.url())
+    const there = manager.getByRole("region", { name: "Approval" })
+    await there.getByRole("button", { name: button }).click()
+    await expect(there.getByText(/Add a remark|Say why/)).toBeVisible()
+    await there.getByLabel("Remark").fill(remark)
+    await there.getByRole("button", { name: button }).click()
+  }
+  await decide("Reject", "The rate is too high")
+  await expect(manager.getByText("Rejected", { exact: true }).first()).toBeVisible()
+  await page.reload()
+  await page.getByRole("button", { name: "Send for approval" }).click()
+  await expect(approval.getByText("You asked for this")).toBeVisible()
+  await decide("Approve", "Agreed by phone")
+  await expect(manager.getByText("Still to pay")).toBeVisible()
+  // Both rounds stay, with what was said.
+  await manager.getByRole("button", { name: "Levels and history" }).click()
+  await expect(manager.getByText(/The rate is too high/)).toBeVisible()
+  await expect(manager.getByText(/Agreed by phone/)).toBeVisible()
+  await checkPage(manager)
+  await managerContext.close()
   expect(problems).toEqual([])
 })
 

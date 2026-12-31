@@ -23,6 +23,10 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ContactSelect } from "@/features/contacts/contact-select"
 import { PAYMENTS } from "@/features/trade/kinds"
+import {
+  ApprovalNotice,
+  useApprovalWhileTyping,
+} from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AccountChoicesDocument,
@@ -124,7 +128,14 @@ function PaymentForm({
     },
   })
   const { errors, isSubmitting } = form.formState
-  const branchId = useWatch({ control: form.control, name: "branchId" })
+  const [branchId, typed] = useWatch({
+    control: form.control,
+    name: ["branchId", "amount"],
+  })
+  const levels = useApprovalWhileTyping(
+    { kind: "payment", branchId, amount: parseRupees(typed) },
+    !isSale
+  )
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -221,9 +232,14 @@ function PaymentForm({
           )}
         </div>
         <WhatItPays side={side} documentId={documentId} />
+        <ApprovalNotice levels={levels} />
         <FieldError errors={[errors.root]} />
         <SubmitButton pending={isSubmitting || isLeaving} className="self-start">
-          {isSale ? "Record money received" : "Record payment"}
+          {isSale
+            ? "Record money received"
+            : levels.length > 0
+              ? "Send for approval"
+              : "Record payment"}
         </SubmitButton>
       </form>
     </FormProvider>

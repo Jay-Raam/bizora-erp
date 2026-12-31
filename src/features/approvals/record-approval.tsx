@@ -15,6 +15,7 @@ import {
   type RecordApprovalsQuery,
 } from "@/graphql/generated/graphql"
 import { useApi } from "@/lib/use-api"
+import { useSettled } from "@/lib/use-settled"
 import type { ApprovalKind } from "@/shared/approvals/approval.schema"
 import { formatMoment } from "@/shared/moments"
 import { ApprovalStatusBadge, TimeLeft } from "./approval-text"
@@ -105,6 +106,37 @@ export function useApprovalPreview({ kind, branchId, amount }: Facts, enabled = 
   const variables = { at, kind, branchId: branchId ?? null, amount: amount ?? null }
   return (
     useApi(ApprovalPreviewDocument, variables, { enabled }).data?.approvalPreview ?? []
+  )
+}
+
+/** The same while a form is being filled in, for the amount typed so far. */
+export function useApprovalWhileTyping(
+  { kind, branchId, amount }: Facts,
+  enabled = true
+) {
+  const { at } = useWorkspace().settings
+  const settled = useSettled(amount ?? 0)
+  const asks = enabled && Boolean(branchId) && settled > 0
+  const variables = { at, kind, branchId: branchId || null, amount: settled }
+  // The last answer stays until the next one is there, so that the button does not jump.
+  const { data } = useApi(ApprovalPreviewDocument, variables, {
+    enabled: asks,
+    keepPrevious: true,
+  })
+  return asks ? (data?.approvalPreview ?? []) : []
+}
+
+/** One line for a form: who has to approve what is being entered. */
+export function ApprovalNotice({ levels }: { levels: { label: string }[] }) {
+  if (levels.length === 0) return null
+  return (
+    <p className="rounded-lg bg-muted px-4 py-3 text-sm" role="status">
+      This needs approval:{" "}
+      <span className="font-medium">
+        {levels.map((level) => level.label).join(", then ")}
+      </span>
+      . It counts only after that.
+    </p>
   )
 }
 

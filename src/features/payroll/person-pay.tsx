@@ -38,7 +38,7 @@ import { SettlementDialog } from "./settlement-dialog"
 import { TaxDetailsDialog } from "./tax-details-dialog"
 
 type Pay = PersonPayQuery["personPay"]
-type Employee = { id: string; name: string; joinedOn: string }
+type Employee = { id: string; name: string; joinedOn: string; branchId: string }
 type Open =
   | "salary"
   | "details"

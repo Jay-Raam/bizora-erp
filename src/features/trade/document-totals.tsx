@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/common/submit-button"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Separator } from "@/components/ui/separator"
+import { useApprovalWhileTyping } from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { ContactDocument } from "@/graphql/generated/graphql"
 import { useApi } from "@/lib/use-api"
@@ -13,6 +14,7 @@ import { OUTSIDE_INDIA, stateName } from "@/shared/india"
 import { formatMoney, parseQuantity, parseRupees } from "@/shared/money"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import type { DocumentFormInput } from "@/shared/trade/document.schema"
+import { isApprovalKind } from "@/shared/approvals/approval.schema"
 import { parsePercent } from "@/shared/typed-numbers"
 import { useItemFacts } from "./use-item-facts"
 
@@ -37,6 +39,11 @@ export function DocumentTotals({
   const { side, label, posts } = DOCUMENT_KINDS[kind]
   const { treatment, taxable, cgst, sgst, igst, tax } = useTotals(kind)
   const total = treatment?.reverseCharge ? taxable : taxable + tax
+  const branchId = useWatch<DocumentFormInput, "branchId">({ name: "branchId" })
+  const levels = useApprovalWhileTyping(
+    { kind: isApprovalKind(kind) ? kind : "bill", branchId, amount: total },
+    isApprovalKind(kind) && !change
+  )
   const taxes = treatment?.interState
     ? [{ label: "IGST", value: igst }]
     : [
@@ -72,12 +79,26 @@ export function DocumentTotals({
           ? "This does not change your books or your stock."
           : change
             ? "New amounts correct the books and the stock at once, unless an approval rule covers them."
-            : "If an approval rule covers it, it waits for approval. Otherwise it goes into the books at once."}
+            : levels.length > 0
+              ? "It goes into the books once it is approved."
+              : "It goes into the books at once."}
       </p>
+      {levels.length > 0 && (
+        <p className="text-sm" role="status">
+          Needs approval:{" "}
+          <span className="font-medium">
+            {levels.map((level) => level.label).join(", then ")}
+          </span>
+        </p>
+      )}
       <FieldError>{problem}</FieldError>
       <div className="grid gap-2">
         <SubmitButton pending={pending}>
-          {change ? "Save changes" : `Issue ${label.toLowerCase()}`}
+          {change
+            ? "Save changes"
+            : levels.length > 0
+              ? "Send for approval"
+              : `Issue ${label.toLowerCase()}`}
         </SubmitButton>
         {!change && (
           <Button

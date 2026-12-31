@@ -9,6 +9,10 @@ import { TextField } from "@/components/common/text-field"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  ApprovalNotice,
+  useApprovalWhileTyping,
+} from "@/features/approvals/record-approval"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   PaySetupDocument,
@@ -32,7 +36,7 @@ import { PayDialog } from "./pay-dialog"
 type Component = PaySetupQuery["paySetup"]["components"][number]
 type Salary = PersonPayQuery["personPay"]["salaries"][number]
 type Props = {
-  employee: { id: string; name: string; joinedOn: string }
+  employee: { id: string; name: string; joinedOn: string; branchId: string }
   /** The latest salary, to begin with. */
   last: Salary | undefined
   onClose: () => void
@@ -75,6 +79,11 @@ function SalaryForm({
   const { errors, isSubmitting } = form.formState
   const lines = useWatch({ control: form.control, name: "lines" })
   const total = sum(lines.map((line) => parseRupees(line.amount) ?? 0))
+  const levels = useApprovalWhileTyping({
+    kind: "salary",
+    branchId: employee.branchId,
+    amount: total,
+  })
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -106,11 +115,12 @@ function SalaryForm({
       wide
       title={`Salary of ${employee.name}`}
       description="What a full month brings, before deductions. Days without pay are taken off by themselves."
-      submitLabel="Save salary"
+      submitLabel={levels.length > 0 ? "Send for approval" : "Save salary"}
       pending={isSubmitting}
       onSubmit={submit}
       onClose={onClose}
     >
+      <ApprovalNotice levels={levels} />
       <Field>
         <FieldLabel htmlFor="monthly">Together in a month</FieldLabel>
         <div className="flex gap-2">
