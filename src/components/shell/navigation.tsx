@@ -117,6 +117,7 @@ export const NAVIGATION: NavigationItem[] = [
         path: "/accounting/trial-balance",
         rights: ["trialBalance.view"],
       },
+      { title: "Fixed assets", path: "/accounting/assets", rights: ["asset.view"] },
       { title: "Budgets", path: "/accounting/budgets", rights: ["budget.view"] },
       { title: "Closing", path: "/accounting/closing", rights: ["closing.view"] },
       { title: "Bank matching", path: "/accounting/bank", rights: ["bank.view"] },

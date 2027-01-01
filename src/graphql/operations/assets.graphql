@@ -1,0 +1,114 @@
+query Assets(
+  $at: PlaceInput!
+  $gone: Boolean
+  $first: Int
+  $after: String
+  $search: String
+  $sort: AssetSort
+) {
+  assets(
+    at: $at
+    gone: $gone
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      name
+      number
+      branch
+      account
+      usedFrom
+      goneOn
+      cost
+      writtenOff
+    }
+  }
+}
+
+query AssetsOverview($at: PlaceInput!) {
+  assetsOverview(at: $at) {
+    count
+    cost
+    writtenOff
+    runs {
+      id
+      branchId
+      branch
+      through
+      amount
+      assets
+      undone
+    }
+  }
+}
+
+query Asset($at: PlaceInput!, $id: ID!) {
+  asset(at: $at, id: $id) {
+    id
+    name
+    number
+    note
+    branchId
+    branch
+    accountId
+    account
+    usedFrom
+    cost
+    residual
+    method
+    lifeMonths
+    rate
+    opening
+    openingOn
+    goneOn
+    goneHow
+    gonePrice
+    writtenOff
+    bookings {
+      runId
+      through
+      amount
+      leaving
+      undone
+    }
+    years {
+      from
+      to
+      amount
+      left
+    }
+  }
+}
+
+query DepreciationPreview($at: PlaceInput!, $branchId: ID!, $month: String!) {
+  depreciationPreview(at: $at, branchId: $branchId, month: $month) {
+    through
+    total
+    lines {
+      assetId
+      name
+      amount
+    }
+  }
+}
+
+mutation SaveAsset($at: PlaceInput!, $id: ID, $values: AssetInput!) {
+  saveAsset(at: $at, id: $id, values: $values)
+}
+
+mutation BookDepreciation($at: PlaceInput!, $branchId: ID!, $month: String!) {
+  bookDepreciation(at: $at, branchId: $branchId, month: $month)
+}
+
+mutation TakeOutAsset($at: PlaceInput!, $id: ID!, $values: AssetLeavingInput!) {
+  takeOutAsset(at: $at, id: $id, values: $values)
+}
+
+mutation UndoAssetRun($at: PlaceInput!, $id: ID!) {
+  undoAssetRun(at: $at, id: $id)
+}

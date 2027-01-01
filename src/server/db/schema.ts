@@ -20,6 +20,8 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core"
+import { LEAVING } from "../../shared/accounting/asset.schema"
+import { METHODS } from "../../shared/accounting/depreciation"
 import { ALL_TDS_KINDS } from "../../shared/tds"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
 import { EVERY } from "../../shared/trade/recurring"
@@ -2828,6 +2830,117 @@ export const bankMatchEntries = pgTable(
 )
 
 /** Tax held back from vendors in one month, paid to the government with one challan. */
+/** Things used for years, such as machines. The figures say how each one loses its value. */
+export const assets = pgTable(
+  "assets",
+  {
+    id: id(),
+    orgId: orgId(),
+    branchId: uuid("branch_id").notNull(),
+    /** Where its cost stands in the books. */
+    accountId: uuid("account_id").notNull(),
+    name: text("name").notNull(),
+    number: text("number").notNull().default(""),
+    note: text("note").notNull().default(""),
+    usedFrom: date("used_from", { mode: "string" }).notNull(),
+    cost: paise("cost").notNull(),
+    residual: paise("residual").notNull().default(0),
+    method: text("method", { enum: METHODS }).notNull(),
+    lifeMonths: integer("life_months"),
+    /** Hundredths of a percent a year. */
+    rate: integer("rate"),
+    /** Written off before Bizora, and until when. */
+    opening: paise("opening").notNull().default(0),
+    openingOn: date("opening_on", { mode: "string" }),
+    goneOn: date("gone_on", { mode: "string" }),
+    goneHow: text("gone_how", { enum: LEAVING }),
+    gonePrice: paise("gone_price"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("assets_org_id").on(table.orgId, table.id),
+    index("assets_name").on(table.orgId, table.name, table.id),
+    index("assets_branch").on(table.orgId, table.branchId),
+    check(
+      "assets_figures",
+      sql`${table.cost} > 0 and ${table.residual} >= 0 and ${table.opening} >= 0
+        and ${table.residual} + ${table.opening} <= ${table.cost}`
+    ),
+    check(
+      "assets_method",
+      sql`(${table.method} = 'straight' and ${table.lifeMonths} > 0)
+        or (${table.method} = 'reducing' and ${table.rate} between 1 and 10000)`
+    ),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.accountId],
+      foreignColumns: [accounts.orgId, accounts.id],
+    }),
+  ]
+)
+
+/** One entry of depreciation for a branch, or of one asset that left. */
+export const assetRuns = pgTable(
+  "asset_runs",
+  {
+    id: id(),
+    orgId: orgId(),
+    branchId: uuid("branch_id").notNull(),
+    /** Everything is written off until the end of this day. */
+    through: date("through", { mode: "string" }).notNull(),
+    leaving: boolean("leaving").notNull(),
+    amount: paise("amount").notNull(),
+    entryId: uuid("entry_id").notNull(),
+    cancelledAt: moment("cancelled_at"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("asset_runs_org_id").on(table.orgId, table.id),
+    index("asset_runs_through").on(table.orgId, table.through),
+    check("asset_runs_amount", sql`${table.amount} >= 0`),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.entryId],
+      foreignColumns: [journalEntries.orgId, journalEntries.id],
+    }),
+  ]
+)
+
+export const assetRunLines = pgTable(
+  "asset_run_lines",
+  {
+    orgId: orgId(),
+    runId: uuid("run_id").notNull(),
+    assetId: uuid("asset_id").notNull(),
+    amount: paise("amount").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.assetId] }),
+    index("asset_run_lines_asset").on(table.assetId),
+    check("asset_run_lines_amount", sql`${table.amount} >= 0`),
+    foreignKey({
+      columns: [table.orgId, table.runId],
+      foreignColumns: [assetRuns.orgId, assetRuns.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.assetId],
+      foreignColumns: [assets.orgId, assets.id],
+    }),
+  ]
+)
+
 export const tdsPayments = pgTable(
   "tds_payments",
   {

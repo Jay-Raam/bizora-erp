@@ -645,6 +645,20 @@
       "when": 1798813512340,
       "tag": "0091_price_lists_security",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798815009804,
+      "tag": "0092_fixed_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798815019180,
+      "tag": "0093_fixed_assets_security",
+      "breakpoints": true
     }
   ]
 }

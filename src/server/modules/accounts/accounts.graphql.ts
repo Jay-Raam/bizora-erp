@@ -28,7 +28,7 @@ const Account = builder.objectRef<balances.AccountBalance>("Account").implement(
 })
 
 const AccountPurpose = builder.enumType("AccountPurpose", {
-  values: ["money", "costs", "stock"] as const,
+  values: ["money", "costs", "stock", "assets"] as const,
 })
 const AccountChoice = builder
   .objectRef<{ id: string; name: string }>("AccountChoice")
@@ -117,6 +117,8 @@ builder.queryFields((t) => ({
       "adjustment.add",
       "salary.edit",
       "payroll.edit",
+      "asset.add",
+      "asset.edit",
     ]),
     args: {
       at: t.arg({ type: PlaceInput, required: true }),

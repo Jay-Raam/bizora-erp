@@ -267,6 +267,18 @@ export const PAGES = {
     path: "/accounting/trial-balance",
     actions: { view: "See the trial balance" },
   },
+  asset: {
+    menu: "Accounting",
+    label: "Fixed assets",
+    path: "/accounting/assets",
+    actions: {
+      view: "See machines, vehicles and other assets",
+      add: "Add assets",
+      edit: "Change assets, book depreciation, sell or throw them away",
+      delete: "Undo depreciation and bring assets back",
+      history: "See who did what with an asset",
+    },
+  },
   budget: {
     menu: "Accounting",
     label: "Budgets",
@@ -675,7 +687,10 @@ export const STARTER_ROLES: StarterRole[] = [
     description: "Keeps the books and sees salaries",
     permissions: [
       ...on([...SALES, "receipt", ...PURCHASES, "payment", ...CONTACTS], WRITE),
-      ...on(["item", "adjustment", "account", "journal", "closing", "bank"], WRITE),
+      ...on(
+        ["item", "adjustment", "account", "journal", "asset", "closing", "bank"],
+        WRITE
+      ),
       ...on(["expense"], WRITE),
       ...on(["budget"], ["view", "edit"]),
       ...on(["trialBalance", "moneyAhead", "gstReturn", "gstMatching", "tds"]),
@@ -694,7 +709,7 @@ export const STARTER_ROLES: StarterRole[] = [
       ...on(["expense"], ["view", "add"]),
       ...on(["budget"], ["view"]),
       ...on(
-        ["payment", "item", "account", "journal", "closing", "team", "role"],
+        ["payment", "item", "account", "journal", "asset", "closing", "team", "role"],
         ["view"]
       ),
       ...on(["trialBalance", "moneyAhead", "financeReport", "salesReport"]),

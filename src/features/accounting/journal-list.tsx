@@ -126,7 +126,7 @@ export function JournalList() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Journals"
-        description="Entries written by hand, such as rent, depreciation or corrections"
+        description="Entries written by hand, such as rent or corrections"
       >
         {can("journal.add") && (
           <Button asChild>

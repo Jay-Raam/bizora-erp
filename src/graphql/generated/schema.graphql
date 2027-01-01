@@ -19,6 +19,7 @@ type AccountChoice {
 }
 
 enum AccountPurpose {
+  assets
   costs
   money
   stock
@@ -234,6 +235,120 @@ enum ApprovalView {
   decided
   others
   sent
+}
+
+type Asset {
+  account: String!
+  accountId: ID!
+  bookings: [AssetBooking!]!
+  branch: String!
+  branchId: ID!
+  cost: Paise!
+  goneHow: AssetLeaving
+  goneOn: Day
+  gonePrice: Paise
+  id: ID!
+  lifeMonths: Int
+  method: DepreciationMethod!
+  name: String!
+  note: String!
+  number: String!
+  opening: Paise!
+  openingOn: Day
+  rate: Int
+  residual: Paise!
+  usedFrom: Day!
+  writtenOff: Paise!
+
+  """What each financial year writes off, as it stands now."""
+  years: [AssetYear!]!
+}
+
+type AssetBooking {
+  amount: Paise!
+  leaving: Boolean!
+  runId: ID!
+  through: Day!
+  undone: Boolean!
+}
+
+input AssetInput {
+  accountId: ID!
+  branchId: ID!
+  cost: Paise!
+  lifeMonths: Int
+  method: DepreciationMethod!
+  name: String!
+  note: String!
+  number: String!
+  opening: Paise!
+  openingOn: Day
+
+  """In hundredths of a percent."""
+  rate: Int
+  residual: Paise!
+  usedFrom: Day!
+}
+
+enum AssetLeaving {
+  invoiced
+  money
+  scrapped
+}
+
+input AssetLeavingInput {
+  """Where the money came in."""
+  accountId: ID
+  date: Day!
+  how: AssetLeaving!
+
+  """Without GST, when there is an invoice."""
+  price: Paise!
+}
+
+type AssetPage {
+  nextCursor: String
+  rows: [AssetRow!]!
+  total: Int!
+}
+
+type AssetRow {
+  account: String!
+  branch: String!
+  cost: Paise!
+  goneOn: Day
+  id: ID!
+  name: String!
+  number: String!
+  usedFrom: Day!
+  writtenOff: Paise!
+}
+
+input AssetSort {
+  descending: Boolean!
+  field: AssetSortField!
+}
+
+enum AssetSortField {
+  cost
+  name
+  usedFrom
+}
+
+type AssetYear {
+  amount: Paise!
+  from: Day!
+  left: Paise!
+  to: Day!
+}
+
+type AssetsOverview {
+  cost: Paise!
+  count: Int!
+
+  """The last ones first."""
+  runs: [DepreciationRun!]!
+  writtenOff: Paise!
 }
 
 type AttendanceDay {
@@ -938,6 +1053,33 @@ enum DayKind {
 type Department {
   id: ID!
   name: String!
+}
+
+type DepreciationLine {
+  amount: Paise!
+  assetId: ID!
+  name: String!
+}
+
+enum DepreciationMethod {
+  reducing
+  straight
+}
+
+type DepreciationPreview {
+  lines: [DepreciationLine!]!
+  through: Day!
+  total: Paise!
+}
+
+type DepreciationRun {
+  amount: Paise!
+  assets: Int!
+  branch: String!
+  branchId: ID!
+  id: ID!
+  through: Day!
+  undone: Boolean!
 }
 
 type Document {
@@ -1950,6 +2092,7 @@ type Mutation {
   askForCorrection(at: PlaceInput!, values: CorrectionInput!): CorrectionStatus!
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
+  bookDepreciation(at: PlaceInput!, branchId: ID!, month: String!): ID!
   cancelDocument(at: PlaceInput!, id: ID!): Boolean!
 
   """One's own waiting claim, or with the right to cancel expenses."""
@@ -2188,6 +2331,11 @@ type Mutation {
 
   """Leave the id out to add a rule."""
   saveApprovalRule(active: Boolean!, at: PlaceInput!, conditions: RuleDocument!, id: ID, kind: String!, name: String!, steps: RuleDocument!): ID!
+
+  """
+  Leave the id out for a new one. It posts nothing: the purchase is a bill.
+  """
+  saveAsset(at: PlaceInput!, id: ID, values: AssetInput!): ID!
   saveBudget(at: PlaceInput!, branchId: ID!, lines: [BudgetAmount!]!, month: String!, restOfYear: Boolean!): Boolean!
   saveChatAbout(about: String!, at: PlaceInput!): Boolean!
 
@@ -2335,6 +2483,9 @@ type Mutation {
 
   """An admin takes somebody out. With one's own id it means leaving."""
   takeFromChatGroup(at: PlaceInput!, id: ID!, personId: ID!): Boolean!
+
+  """For one that was sold or thrown away."""
+  takeOutAsset(at: PlaceInput!, id: ID!, values: AssetLeavingInput!): Boolean!
   takeRole(at: PlaceInput!, id: ID!): Boolean!
 
   """Every bill of a quarter with its tax, each PAN in full."""
@@ -2343,6 +2494,9 @@ type Mutation {
   """Pay and tax of one quarter, with each PAN, for the TDS statement."""
   tdsFile(at: PlaceInput!, quarter: Int!, year: Int!): String!
   turnOffMfa: Boolean!
+
+  """Takes back one booking, or brings back an asset that left."""
+  undoAssetRun(at: PlaceInput!, id: ID!): Boolean!
   undoBankMatch(at: PlaceInput!, id: ID!): Boolean!
   undoReturnFiled(at: PlaceInput!, id: ID!, reason: String!): Boolean!
 
@@ -3171,6 +3325,18 @@ type Query {
   approvalPreview(amount: Paise, at: PlaceInput!, branchId: ID, kind: String!): [ApprovalStep!]!
   approvalRules(at: PlaceInput!): [ApprovalRule!]!
   approvalsWaitingForMe(at: PlaceInput!): [ApprovalRow!]!
+  asset(at: PlaceInput!, id: ID!): Asset!
+  assets(
+    after: String
+    at: PlaceInput!
+    first: Int
+
+    """Those that were sold or thrown away."""
+    gone: Boolean
+    search: String
+    sort: AssetSort
+  ): AssetPage!
+  assetsOverview(at: PlaceInput!): AssetsOverview!
 
   """What has to be done before the month can be closed."""
   attendanceOpenPoints(at: PlaceInput!, month: String!): [OpenPoint!]!
@@ -3230,6 +3396,9 @@ type Query {
   What these items cost one customer, with their price list. Without one, the normal rates.
   """
   customerRates(at: PlaceInput!, contactId: ID, itemIds: [ID!]!): [CustomerRate!]!
+
+  """What one branch has still to book until the end of a month."""
+  depreciationPreview(at: PlaceInput!, branchId: ID!, month: String!): DepreciationPreview!
   document(at: PlaceInput!, id: ID!): Document!
 
   """Files, comments and reminders kept with one document."""

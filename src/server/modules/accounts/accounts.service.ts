@@ -126,10 +126,10 @@ async function lockAccount({ tx, access }: Workspace, id: string) {
   return account
 }
 
-/** Accounts for a payment, for the cost of a bill line, or for a stock difference. */
+/** Accounts for a payment, for the cost of a bill line, a stock difference or a fixed asset. */
 export async function listAccountChoices(
   { tx, access }: Workspace,
-  purpose: "money" | "costs" | "stock"
+  purpose: "money" | "costs" | "stock" | "assets"
 ) {
   const own = isNull(accounts.systemKey)
   const fits = {
@@ -142,6 +142,7 @@ export async function listAccountChoices(
       eq(accounts.systemKey, "stock_differences"),
       and(own, inArray(accounts.type, ["expense", "equity"]))
     ),
+    assets: and(eq(accounts.type, "asset"), own, eq(accounts.holdsMoney, false)),
   }[purpose]
   return tx
     .select({ id: accounts.id, name: accounts.name })
