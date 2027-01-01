@@ -25,7 +25,7 @@ import {
 import { approveChange } from "./revising"
 import { requestApproval, withdrawRequest } from "../approvals/approvals.service"
 import { registerApprovalSubject } from "../approvals/subjects"
-import { findOpenContact } from "../contacts/contacts.service"
+import { checkCreditLimit, findOpenContact } from "../contacts/contacts.service"
 import { whileMonthOpen } from "../gst/tax-month"
 import { findChanges } from "../history/record"
 import { checkBooksOpen } from "../ledger/ledger.service"
@@ -178,6 +178,8 @@ async function checkReady(workspace: Workspace, document: Document) {
   if (DOCUMENT_KINDS[kind].posts || kind === "goodsReceipt")
     checkBooksOpen(workspace, document.date)
   await checkGoods(workspace, document)
+  if (kind === "invoice")
+    await checkCreditLimit(workspace, document.contactId, document.total)
   if (kind === "bill" && document.reference === "")
     throw new AppError("INVALID", "Enter the vendor's own bill number.", "reference")
   if (isNote(kind)) return

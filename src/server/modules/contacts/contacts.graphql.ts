@@ -46,6 +46,11 @@ const Contact = builder
       email: t.exposeString("email"),
       phone: t.exposeString("phone"),
       termsDays: t.exposeInt("termsDays"),
+      creditLimit: t.expose("creditLimit", {
+        type: "Paise",
+        nullable: true,
+        description: "The most a customer may owe. Empty for no limit.",
+      }),
       closed: t.boolean({ resolve: (contact) => contact.closedAt !== null }),
       owesUs: t.expose("owesUs", { type: "Paise" }),
       weOwe: t.expose("weOwe", { type: "Paise" }),
@@ -63,6 +68,7 @@ const ContactInput = builder.inputType("ContactInput", {
     email: t.string({ required: true }),
     phone: t.string({ required: true }),
     termsDays: t.int({ required: true }),
+    creditLimit: t.field({ type: "Paise" }),
   }),
 })
 

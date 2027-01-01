@@ -1,6 +1,7 @@
 import "server-only"
 import { and, eq, isNull, or, sql } from "drizzle-orm"
 import { stateName } from "@/shared/india"
+import { formatMoney } from "@/shared/money"
 import type { ContactValues } from "@/shared/trade/contact.schema"
 import type { Side } from "@/shared/trade/document-kinds"
 import { contacts, documents, payments } from "../../db/schema"
@@ -33,6 +34,7 @@ const LABELS = {
   email: "Email",
   phone: "Phone",
   termsDays: "Days to pay",
+  limit: "Credit limit",
 }
 
 type Contact = typeof contacts.$inferSelect
@@ -40,6 +42,7 @@ type Contact = typeof contacts.$inferSelect
 const describe = (contact: Contact) => ({
   ...contact,
   state: stateName(contact.stateCode),
+  limit: contact.creditLimit === null ? "No limit" : formatMoney(contact.creditLimit),
   role: [contact.isCustomer && "Customer", contact.isVendor && "Vendor"]
     .filter(Boolean)
     .join(" and "),
@@ -210,6 +213,34 @@ export async function findOpenContact(
   return contact
 }
 
+/**
+ * Refuses an invoice that takes its customer over the credit limit. What they owe in branches that
+ * this person cannot see counts too, so the database adds it up.
+ */
+export async function checkCreditLimit(
+  workspace: Workspace,
+  contactId: string,
+  amount: number
+) {
+  const { tx } = workspace
+  const [contact] = await tx
+    .select({ name: contacts.name, limit: contacts.creditLimit })
+    .from(contacts)
+    .where(eq(contacts.id, contactId))
+  if (!contact || contact.limit === null) return
+  // Two invoices at the same moment must not both fit.
+  await takeTurnsFor(workspace, `credit ${contactId}`)
+  const { rows } = await tx.execute<{ owes: string }>(
+    sql`select customer_owes(${contactId}) as owes`
+  )
+  const owes = Number(rows[0].owes)
+  if (owes + amount <= contact.limit) return
+  throw new AppError(
+    "CONFLICT",
+    `${contact.name} may owe ${formatMoney(contact.limit)} at most. They owe ${formatMoney(Math.max(owes, 0))} now, and this invoice adds ${formatMoney(amount)}. Record a payment first, or raise the limit on the customer's page.`
+  )
+}
+
 // ---------- Reading ----------
 
 export type ContactSort = "name" | "owed"
@@ -290,6 +321,7 @@ export async function getContact(workspace: Workspace, id: string) {
       isVendor: contacts.isVendor,
       address: contacts.address,
       termsDays: contacts.termsDays,
+      creditLimit: contacts.creditLimit,
       owesUs: owed(workspace, "sales"),
       weOwe: owed(workspace, "purchases"),
     })

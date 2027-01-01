@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
   // Read while the app runs, so they have to go along to the server.
   outputFileTracingIncludes: {
     "/api/papers/*": ["./src/server/pdf/fonts/*.ttf"],
+    "/api/statements": ["./src/server/pdf/fonts/*.ttf"],
     // Pictures are drawn by native code. The build finds its first file, but not the ones that needs.
     "/api/**": ["./node_modules/.pnpm/@img+sharp-*/node_modules/@img/**/*"],
   },

@@ -15,6 +15,22 @@ export async function emailPaper(
   )
 }
 
+type Statement = {
+  at: { organisation: string; branch: string | null }
+  contactId: string
+  from: string
+  to: string
+}
+const askForStatement = ({ at, ...asked }: Statement, email?: PaperEmailValues) =>
+  sendRequest("/api/statements", () => JSON.stringify({ ...at, ...asked, email }))
+
+/** Lets the server draw the statement of a customer and email it. */
+export async function emailStatement(asked: Statement, email: PaperEmailValues) {
+  await askForStatement(asked, email)
+}
+export const saveStatement = async (asked: Statement) =>
+  saveAnswer(await askForStatement(asked), "Statement.pdf")
+
 /** Lets the server draw an invoice, order or bill, and gives the person the PDF. */
 export async function savePaper(
   organisation: string,
@@ -24,8 +40,12 @@ export async function savePaper(
   const response = await sendRequest(`/api/papers/${id}`, () =>
     JSON.stringify({ organisation, choices })
   )
+  await saveAnswer(response, "Paper.pdf")
+}
+
+async function saveAnswer(response: Response, usualName: string) {
   const name = /filename\*=UTF-8''([^;]+)/.exec(
     response.headers.get("content-disposition") ?? ""
   )
-  saveBlob(name ? decodeURIComponent(name[1]) : "Paper.pdf", await response.blob())
+  saveBlob(name ? decodeURIComponent(name[1]) : usualName, await response.blob())
 }

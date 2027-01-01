@@ -56,6 +56,14 @@ export async function requireSession(
   return session
 }
 
+export function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new AppError("INVALID", "This request cannot be read.")
+  }
+}
+
 /** What every file is sent with, so that a browser can never run it as a page of the app. */
 export const FILE_HEADERS = {
   "Content-Security-Policy": "default-src 'none'; sandbox",

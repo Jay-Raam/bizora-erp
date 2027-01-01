@@ -816,6 +816,9 @@ input CompanyInput {
 type Contact {
   address: String!
   closed: Boolean!
+
+  """The most a customer may owe. Empty for no limit."""
+  creditLimit: Paise
   email: String!
   gstin: String
   id: ID!
@@ -831,6 +834,7 @@ type Contact {
 
 input ContactInput {
   address: String!
+  creditLimit: Paise
   email: String!
   gstin: String!
   isCustomer: Boolean!

@@ -1,8 +1,7 @@
 import "server-only"
 import { eq, sql } from "drizzle-orm"
 import { formatDate, todayInIndia } from "@/shared/dates"
-import type { PaymentDetails } from "@/shared/documents/document-settings.schema"
-import type { PaperEmailValues } from "@/shared/documents/paper-sharing"
+import { howToPay, type PaperEmailValues } from "@/shared/documents/paper-sharing"
 import {
   describeReminderDay,
   FIRST_REMINDER_SETTINGS,
@@ -115,15 +114,6 @@ export async function sendReminder(
     branchId: document.branchId,
   })
 }
-
-const howToPay = (payment: PaymentDetails): string[] => [
-  ...(payment.upi ? [`UPI: ${payment.upi}`] : []),
-  ...(payment.accountNumber
-    ? [
-        `Account ${payment.accountNumber}, IFSC ${payment.ifsc}, ${payment.accountName}, ${payment.bankName}`,
-      ]
-    : []),
-]
 
 type Due = {
   document_id: string

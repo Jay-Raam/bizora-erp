@@ -77,6 +77,7 @@ const ACTIONS: Record<string, string> = {
   "bank.unmatched": "Took a bank match apart",
   "contact.added": "Added a customer or vendor",
   "contact.changed": "Changed a customer or vendor",
+  "contact.statementEmailed": "Emailed a statement to a customer",
   "contact.closed": "Closed a customer or vendor",
   "contact.reopened": "Used a customer or vendor again",
   "item.added": "Added an item",

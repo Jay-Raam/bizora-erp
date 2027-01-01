@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { MAX_AMOUNT } from "../money"
 import { isValidGstin, PARTY_STATES } from "../india"
 
 export const contactSchema = z
@@ -25,6 +26,13 @@ export const contactSchema = z
       .int("Use whole days.")
       .min(0, "0 or more.")
       .max(365, "365 at most."),
+    /** In paise. Empty for no limit. Left out, it stays as it was. */
+    creditLimit: z
+      .number("Enter an amount, or leave it empty.")
+      .int()
+      .min(0, "0 or more.")
+      .max(MAX_AMOUNT, "That is too much.")
+      .nullish(),
   })
   .superRefine((contact, context) => {
     const refuse = (path: string, message: string) =>

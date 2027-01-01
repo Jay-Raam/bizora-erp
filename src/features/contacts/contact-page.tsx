@@ -68,13 +68,16 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
       )}
       <Actions side={side} contact={contact} />
       <Facts
-        className="lg:grid-cols-5"
+        className={side === "sales" ? "lg:grid-cols-6" : "lg:grid-cols-5"}
         facts={[
           { label: "GSTIN", value: contact.gstin ?? "Not registered" },
           { label: "Address", value: contact.address },
           { label: "Email", value: contact.email },
           { label: "Phone", value: contact.phone },
           { label: "Days to pay", value: contact.termsDays },
+          ...(side === "sales"
+            ? [{ label: "Credit limit", value: describeLimit(contact, mayRead) }]
+            : []),
         ]}
       />
       {mayRead && (
@@ -88,6 +91,15 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
       <RecordHistory entityType="contact" entityId={contact.id} />
     </div>
   )
+}
+
+/** What is left of it only for people who may see what the customer owes. */
+function describeLimit({ creditLimit, owesUs }: Contact, showsLeft: boolean) {
+  if (creditLimit === null) return "No limit"
+  const left = creditLimit - owesUs
+  return showsLeft
+    ? `${formatMoney(creditLimit)}, ${left > 0 ? `${formatMoney(left)} left` : "used up"}`
+    : formatMoney(creditLimit)
 }
 
 function Actions({ side, contact }: { side: Side; contact: Contact }) {
@@ -112,6 +124,13 @@ function Actions({ side, contact }: { side: Side; contact: Contact }) {
         <Button variant="outline" asChild>
           <Link href={newPage(PAYMENTS[side].path)}>
             {side === "sales" ? "Record money received" : "Record a payment"}
+          </Link>
+        </Button>
+      )}
+      {side === "sales" && can("salesReport.view") && (
+        <Button variant="outline" asChild>
+          <Link href={`${basePath}/reports/customerStatement?contact=${contact.id}`}>
+            Statement
           </Link>
         </Button>
       )}

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { Paise } from "../money"
+import type { PaymentDetails } from "./document-settings.schema"
 
 /** What is typed before a paper is emailed. */
 export const paperEmailSchema = z.object({
@@ -13,6 +14,16 @@ export function upiLink(upi: string, payee: string, amount: Paise, note: string)
   const text = encodeURIComponent
   return `upi://pay?pa=${upi}&pn=${text(payee)}&am=${(amount / 100).toFixed(2)}&cu=INR&tn=${text(note)}`
 }
+
+/** Lines for an email or a paper. Empty when nothing is filled in. */
+export const howToPay = (payment: PaymentDetails): string[] => [
+  ...(payment.upi ? [`UPI: ${payment.upi}`] : []),
+  ...(payment.accountNumber
+    ? [
+        `Account ${payment.accountNumber}, IFSC ${payment.ifsc}, ${payment.accountName}, ${payment.bankName}`,
+      ]
+    : []),
+]
 
 /** Opens WhatsApp with the message typed. Without a usable number, the person picks who gets it. */
 export function whatsappLink(phone: string, message: string): string {

@@ -42,6 +42,7 @@ query Contact($at: PlaceInput!, $id: ID!) {
     email
     phone
     termsDays
+    creditLimit
     closed
     owesUs
     weOwe

@@ -37,6 +37,7 @@ import { PARTY } from "@/shared/trade/document-kinds"
 import { ExportMenu } from "@/components/common/export-menu"
 import { defaultPeriod, PeriodField } from "./period-field"
 import { ReportBody } from "./report-body"
+import { SendStatement } from "./send-statement"
 
 const isDay = (text: string) => /^20\d\d-\d\d-\d\d$/.test(text)
 
@@ -87,6 +88,9 @@ export function ReportScreen({ id }: { id: ReportId }) {
       <div>
         <BackLink href={`${basePath}/reports`}>Reports</BackLink>
         <PageHeader title={entry.label} description={place}>
+          {id === "customerStatement" && chosen.contact && can("export.view") && (
+            <SendStatement contactId={chosen.contact} period={typed} />
+          )}
           {isReady && (
             <ExportMenu
               title={entry.label}

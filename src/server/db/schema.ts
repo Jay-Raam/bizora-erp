@@ -940,6 +940,8 @@ export const contacts = pgTable(
     email: text("email").notNull().default(""),
     phone: text("phone").notNull().default(""),
     termsDays: smallint("terms_days").notNull().default(30),
+    /** The most that a customer may owe, over all branches. Empty for no limit. */
+    creditLimit: bigint("credit_limit", { mode: "number" }),
     closedAt: moment("closed_at"),
     /** The branches that see it. Empty (null) for every branch. */
     branchIds: uuid("branch_ids").array(),
@@ -953,6 +955,7 @@ export const contacts = pgTable(
       .where(sql`${table.gstin} is not null`),
     index("contacts_name").on(table.orgId, table.name, table.id),
     check("contacts_role", sql`${table.isCustomer} or ${table.isVendor}`),
+    check("contacts_credit_limit", sql`${table.creditLimit} >= 0`),
   ]
 )
 

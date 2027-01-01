@@ -4,7 +4,6 @@ import { paperChoicesSchema } from "@/shared/documents/paper-choices"
 import { paperEmailSchema } from "@/shared/documents/paper-sharing"
 import type { Permission } from "@/shared/permissions"
 import { ALL_DOCUMENT_KINDS } from "@/shared/trade/document-kinds"
-import { AppError } from "../errors"
 import { check } from "../graphql/builder"
 import { takingTurns } from "../graphql/turns"
 import { inWorkspace } from "../modules/access/workspace"
@@ -15,7 +14,13 @@ import {
   preparePaper,
 } from "../modules/branding/papers.service"
 import { limitRate } from "../security/rate-limit"
-import { answering, FILE_HEADERS, requireSession, saveAs } from "./file-requests"
+import {
+  answering,
+  FILE_HEADERS,
+  readJson,
+  requireSession,
+  saveAs,
+} from "./file-requests"
 import { checkSameSite, readBody, readClient } from "./request"
 
 const askSchema = z.object({
@@ -29,7 +34,7 @@ export async function handlePaper(request: Request, id: string): Promise<Respons
     checkSameSite(request.headers)
     const session = await requireSession(request)
     const body = new TextDecoder().decode(await readBody(request, 2_000))
-    const { organisation, choices } = check(askSchema, parse(body))
+    const { organisation, choices } = check(askSchema, readJson(body))
     const { name, content } = await takingTurns(async () => {
       const paper = await inWorkspace(
         session,
@@ -59,7 +64,7 @@ export async function handlePaperEmail(request: Request, id: string): Promise<Re
     checkSameSite(request.headers)
     const session = await requireSession(request)
     const body = new TextDecoder().decode(await readBody(request, 8_000))
-    const { organisation, choices, email } = check(emailSchema, parse(body))
+    const { organisation, choices, email } = check(emailSchema, readJson(body))
     const paperId = check(z.uuid(), id)
     const inside = <Value>(work: Parameters<typeof inWorkspace<Value>>[4]) =>
       inWorkspace(
@@ -81,12 +86,4 @@ export async function handlePaperEmail(request: Request, id: string): Promise<Re
     })
     return Response.json({ sent: true })
   })
-}
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new AppError("INVALID", "This request cannot be read.")
-  }
 }

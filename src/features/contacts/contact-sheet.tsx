@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, type Path } from "react-hook-form"
 import { toast } from "sonner"
@@ -7,7 +8,8 @@ import { SelectField } from "@/components/common/select-field"
 import { SubmitButton } from "@/components/common/submit-button"
 import { TextField } from "@/components/common/text-field"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import {
   Sheet,
   SheetContent,
@@ -24,6 +26,7 @@ import { showFormError } from "@/lib/form-errors"
 import { useRefresh } from "@/lib/use-change"
 import { useGoTo } from "@/lib/use-go-to"
 import { PARTY_STATES } from "@/shared/india"
+import { parseRupees } from "@/shared/money"
 import { contactSchema, type ContactValues } from "@/shared/trade/contact.schema"
 import { PARTY, type Side } from "@/shared/trade/document-kinds"
 
@@ -31,6 +34,39 @@ const STATE_OPTIONS = PARTY_STATES.map((state) => ({
   value: state.code,
   label: state.name,
 }))
+
+/** Keeps what is typed as text, and hands on paise. Something that is no amount is refused. */
+function LimitField({
+  value,
+  onChange,
+  error,
+}: {
+  value: number | null | undefined
+  onChange: (value: number | null) => void
+  error?: string
+}) {
+  const [text, setText] = useState(value == null ? "" : (value / 100).toFixed(2))
+  return (
+    <Field data-invalid={!!error}>
+      <FieldLabel htmlFor="creditLimit">Credit limit</FieldLabel>
+      <Input
+        id="creditLimit"
+        className="h-9 bg-background"
+        inputMode="decimal"
+        placeholder="No limit"
+        value={text}
+        aria-invalid={!!error}
+        onChange={(event) => {
+          const typed = event.target.value
+          setText(typed)
+          onChange(typed.trim() === "" ? null : (parseRupees(typed) ?? Number.NaN))
+        }}
+      />
+      <FieldDescription>In rupees. The most a customer may owe.</FieldDescription>
+      <FieldError>{error}</FieldError>
+    </Field>
+  )
+}
 
 /** Adds a customer or vendor, or changes the one given. */
 export function ContactSheet({
@@ -60,6 +96,7 @@ export function ContactSheet({
           email: contact.email,
           phone: contact.phone,
           termsDays: contact.termsDays,
+          creditLimit: contact.creditLimit,
         }
       : {
           name: "",
@@ -71,6 +108,7 @@ export function ContactSheet({
           email: "",
           phone: "",
           termsDays: 30,
+          creditLimit: null,
         },
   })
   const { errors, isSubmitting } = form.formState
@@ -149,7 +187,18 @@ export function ContactSheet({
             registration={form.register("termsDays", { valueAsNumber: true })}
             error={errors.termsDays}
           />
-          <fieldset className="flex flex-col gap-3 sm:pt-7">
+          <Controller
+            control={form.control}
+            name="creditLimit"
+            render={({ field, fieldState }) => (
+              <LimitField
+                value={field.value}
+                onChange={field.onChange}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+          <fieldset className="flex flex-col gap-3 sm:col-span-2">
             {(["isCustomer", "isVendor"] as const).map((name) => (
               <Controller
                 key={name}

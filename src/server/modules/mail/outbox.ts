@@ -53,6 +53,17 @@ export type EmailMessage =
       file: { name: string; content: string }
     } & FromCompany)
   | ({
+      kind: "statement"
+      to: string
+      /** Such as "1 Apr 2026 to 31 Mar 2027". */
+      days: string
+      closing: string
+      message: string
+      howToPay: string[]
+      replyTo: string
+      file: { name: string; content: string }
+    } & FromCompany)
+  | ({
       kind: "payment-reminder"
       to: string
       customer: string
