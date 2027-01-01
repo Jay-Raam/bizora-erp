@@ -252,7 +252,14 @@ function AdjustmentSheet({ id, onClose }: { id: string; onClose: () => void }) {
               <ul className="flex flex-col divide-y border-y text-sm">
                 {adjustment.lines.map((line, index) => (
                   <li key={index} className="flex justify-between gap-4 py-3">
-                    <span className="font-medium">{line.item}</span>
+                    <span className="font-medium">
+                      {line.item}
+                      {line.batch && (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          Batch {line.batch}
+                        </span>
+                      )}
+                    </span>
                     <span>
                       {line.quantity > 0 ? "+" : "−"}
                       {formatQuantity(Math.abs(line.quantity))} {line.unit}

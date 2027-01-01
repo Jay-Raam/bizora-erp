@@ -160,6 +160,9 @@ query Document($at: PlaceInput!, $id: ID!) {
       description
       hsn
       unit
+      batch
+      expiresOn
+      moved
       quantity
       left
       rate

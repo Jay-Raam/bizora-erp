@@ -135,6 +135,13 @@ export const IMPORTS: Record<
         required: true,
         example: "900",
       },
+      { key: "batch", heading: "Batch", also: ["Batch number", "Lot"], example: "" },
+      {
+        key: "expiresOn",
+        heading: "Expires on",
+        also: ["Expiry", "Expiry date"],
+        example: "",
+      },
     ],
   },
   openingBalances: {

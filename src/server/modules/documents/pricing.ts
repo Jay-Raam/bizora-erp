@@ -74,6 +74,8 @@ export async function priceDocument(workspace: Workspace, facts: PricingFacts) {
       description: line.description || item!.name,
       hsn: item?.hsn ?? line.hsn,
       unit: item?.unit ?? "",
+      batch: item?.tracksBatches ? (line.batch ?? "") : "",
+      expiresOn: item?.tracksBatches ? (line.expiresOn ?? null) : null,
       gstRate,
       ...lineAmounts({ ...line, gstRate }, interState),
     }

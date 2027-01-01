@@ -35,6 +35,7 @@ query Items(
       saleRate
       purchaseRate
       tracksStock
+      tracksBatches
       reorderLevel
       gstRate
       stock
@@ -54,6 +55,7 @@ query Item($at: PlaceInput!, $id: ID!) {
     saleRate
     purchaseRate
     tracksStock
+    tracksBatches
     reorderLevel
     closed
     gstRates {
@@ -86,6 +88,7 @@ query StockMovements($at: PlaceInput!, $itemId: ID!, $after: ID) {
       sourceType
       sourceId
       label
+      batches
     }
   }
 }
@@ -127,6 +130,7 @@ query Adjustment($at: PlaceInput!, $id: ID!) {
       unit
       quantity
       unitCost
+      batch
     }
   }
 }
@@ -202,6 +206,7 @@ query Transfer($at: PlaceInput!, $id: ID!) {
       value
       gstRate
       tax
+      batches
     }
   }
 }
@@ -213,4 +218,38 @@ mutation ReceiveTransfer($at: PlaceInput!, $id: ID!, $date: Day!) {
 }
 mutation CancelTransfer($at: PlaceInput!, $id: ID!, $date: Day!) {
   cancelTransfer(at: $at, id: $id, date: $date)
+}
+query Batches(
+  $at: PlaceInput!
+  $itemId: ID
+  $view: BatchView
+  $first: Int
+  $after: String
+  $search: String
+  $sort: BatchSort
+) {
+  batches(
+    at: $at
+    itemId: $itemId
+    view: $view
+    first: $first
+    after: $after
+    search: $search
+    sort: $sort
+  ) {
+    total
+    nextCursor
+    rows {
+      id
+      number
+      expiresOn
+      itemId
+      item
+      unit
+      stock
+    }
+  }
+}
+mutation ChangeBatch($at: PlaceInput!, $id: ID!, $number: String!, $expiresOn: Day) {
+  changeBatch(at: $at, id: $id, number: $number, expiresOn: $expiresOn)
 }

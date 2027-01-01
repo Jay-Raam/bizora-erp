@@ -29,11 +29,12 @@ import {
   type TransferFormInput,
   type TransferValues,
 } from "@/shared/trade/document.schema"
+import { PickedBatch, useItemsWithBatches } from "./batch-fields"
 import { ItemSelect, type ItemRow } from "./item-select"
 import { ScanBox } from "./scan-box"
 import { scanInto } from "./scan-into"
 
-const EMPTY_LINE = { item: null, quantity: "" }
+const EMPTY_LINE = { item: null, quantity: "", batch: "" }
 
 export function TransferForm() {
   const { settings, basePath, branch, openBranches } = useWorkspace()
@@ -57,6 +58,9 @@ export function TransferForm() {
   const { errors, isSubmitting } = form.formState
   const lines = useFieldArray({ control, name: "lines" })
   const [fromId, toId] = useWatch({ control, name: ["fromBranchId", "toBranchId"] })
+  const watched = useWatch({ control, name: "lines" })
+  const fromSlug = senders.find((entry) => entry.id === fromId)?.slug ?? null
+  const withBatches = useItemsWithBatches(watched, fromSlug)
   if (!allowed) return <NoAccess what="transfers" />
 
   const addScanned = (item: ItemRow) => {
@@ -137,10 +141,7 @@ export function TransferForm() {
       )}
       <section>
         <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
-        <ScanBox
-          branchSlug={senders.find((entry) => entry.id === fromId)?.slug ?? null}
-          onFound={addScanned}
-        />
+        <ScanBox branchSlug={fromSlug} onFound={addScanned} />
         <div className="flex flex-col divide-y border-y">
           {lines.fields.map((line, index) => {
             const problem = errors.lines?.[index]
@@ -157,14 +158,13 @@ export function TransferForm() {
                       <FieldLabel htmlFor={`item-${index}`}>Item</FieldLabel>
                       <ItemSelect
                         id={`item-${index}`}
-                        branchSlug={
-                          senders.find((entry) => entry.id === fromId)?.slug ?? null
-                        }
+                        branchSlug={fromSlug}
                         onlyStock
                         value={field.value}
-                        onChange={(item) =>
+                        onChange={(item) => {
                           field.onChange(item && { id: item.id, name: item.name })
-                        }
+                          form.setValue(`lines.${index}.batch`, "")
+                        }}
                         invalid={!!problem?.item}
                       />
                       <FieldError errors={[problem?.item as { message?: string }]} />
@@ -189,6 +189,17 @@ export function TransferForm() {
                 >
                   <Trash2Icon />
                 </Button>
+                {withBatches.has(watched[index]?.item?.id ?? "") && (
+                  <div className="col-span-2">
+                    <PickedBatch
+                      id={String(index)}
+                      itemId={watched[index].item!.id}
+                      branchSlug={fromSlug}
+                      value={watched[index].batch}
+                      onChange={(batch) => form.setValue(`lines.${index}.batch`, batch)}
+                    />
+                  </div>
+                )}
               </div>
             )
           })}

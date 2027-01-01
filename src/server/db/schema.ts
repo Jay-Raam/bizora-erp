@@ -23,6 +23,7 @@ import {
 import { LEAVING } from "../../shared/accounting/asset.schema"
 import { METHODS } from "../../shared/accounting/depreciation"
 import { ALL_TDS_KINDS } from "../../shared/tds"
+import type { BatchPart } from "../../shared/trade/batch"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
 import { EVERY } from "../../shared/trade/recurring"
 import { EXPENSE_STATUSES } from "../../shared/trade/expense.schema"
@@ -1008,6 +1009,8 @@ export const items = pgTable(
     purchaseRate: paise("purchase_rate").notNull().default(0),
     /** Counts quantity and value in each branch. Cannot change once the item has moved. */
     tracksStock: boolean("tracks_stock").notNull(),
+    /** Goods come in with a batch number, and leave by what expires first. */
+    tracksBatches: boolean("tracks_batches").notNull().default(false),
     reorderLevel: thousandths("reorder_level").notNull().default(0),
     closedAt: moment("closed_at"),
     /** The branches that see it. Empty (null) for every branch. */
@@ -1533,6 +1536,11 @@ export const documentLines = pgTable(
     igst: paise("igst").notNull(),
     /** What the goods had cost, filled in when the stock moves. */
     cost: paise("cost").notNull().default(0),
+    /** Typed: the batch that comes in, or the one to take. Empty for what expires first. */
+    batch: text("batch").notNull().default(""),
+    expiresOn: date("expires_on", { mode: "string" }),
+    /** What really moved, filled in like the cost. */
+    batches: jsonb("batches").$type<BatchPart[]>().notNull().default([]),
     /** The line of the invoice or bill that a note reduces. */
     sourceLineId: uuid("source_line_id"),
   },
@@ -1660,6 +1668,51 @@ export const settlements = pgTable(
 // ---------- Stock ----------
 
 /** What each branch has now, and what it cost. */
+/** The batches of items that have them. All branches share the number and the day. */
+export const batches = pgTable(
+  "batches",
+  {
+    id: id(),
+    orgId: orgId(),
+    itemId: uuid("item_id").notNull(),
+    number: text("number").notNull(),
+    expiresOn: date("expires_on", { mode: "string" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("batches_org_id").on(table.orgId, table.id),
+    uniqueIndex("batches_number").on(table.itemId, sql`lower(${table.number})`),
+    foreignKey({
+      columns: [table.orgId, table.itemId],
+      foreignColumns: [items.orgId, items.id],
+    }),
+  ]
+)
+
+/** How much of each batch is in a branch. It is a part of the branch's stock, never more. */
+export const batchStock = pgTable(
+  "batch_stock",
+  {
+    orgId: uuid("org_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    quantity: thousandths("quantity").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.branchId, table.batchId] }),
+    index("batch_stock_batch").on(table.orgId, table.batchId),
+    check("batch_stock_not_negative", sql`${table.quantity} >= 0`),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.batchId],
+      foreignColumns: [batches.orgId, batches.id],
+    }),
+  ]
+)
+
 export const branchStock = pgTable(
   "branch_stock",
   {
@@ -1706,6 +1759,8 @@ export const stockMovements = pgTable(
     sourceId: uuid("source_id").notNull(),
     /** The document's number, for lists. */
     label: text("label").notNull(),
+    /** Without the goods that have no batch. */
+    batches: jsonb("batches").$type<BatchPart[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1728,6 +1783,8 @@ export type AdjustmentLine = {
   quantity: number
   /** Cost of one unit, only when adding. */
   unitCost: number
+  batch?: string
+  expiresOn?: string | null
 }
 
 export const stockAdjustments = pgTable(
@@ -1777,6 +1834,8 @@ export type TransferLine = {
   cgst: number
   sgst: number
   igst: number
+  /** What was sent, so that the same arrives. */
+  batches?: BatchPart[]
 }
 
 /** Goods sent from one branch to another. They are on the road until the other branch receives them. */

@@ -109,6 +109,7 @@ export function TransferPage({ id }: { id: string }) {
                 {line.item}
                 <span className="block text-xs text-muted-foreground">
                   HSN {line.hsn}
+                  {line.batches && `, batch ${line.batches}`}
                 </span>
               </TableCell>
               <TableCell className="text-right">

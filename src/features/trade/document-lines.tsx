@@ -19,6 +19,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { PickedBatch, TypedBatch } from "@/features/stock/batch-fields"
 import { ItemSelect, type ItemRow } from "@/features/stock/item-select"
 import { ScanBox } from "@/features/stock/scan-box"
 import { useWorkspace } from "@/features/workspace/workspace-context"
@@ -55,17 +56,19 @@ export const EMPTY_ITEM: Line = {
   rate: "",
   discount: "",
   gstRate: "1800",
+  batch: "",
+  expiresOn: "",
 }
 
 export function DocumentLines({
   kind,
   level,
-  isDelivered = false,
+  hasMoved = false,
 }: {
   kind: DocumentKind
   level?: EditLevel
-  /** The goods left before, with a delivery challan. */
-  isDelivered?: boolean
+  /** The goods moved before, with a delivery challan or a goods receipt. */
+  hasMoved?: boolean
 }) {
   const { control, getValues, setValue } = useFormContext<DocumentFormInput>()
   const { branches } = useWorkspace()
@@ -119,7 +122,7 @@ export function DocumentLines({
               kind={kind}
               index={index}
               items={items}
-              isDelivered={isDelivered}
+              hasMoved={hasMoved}
               fixed={fixed}
               onRemove={
                 lines.fields.length > 1 && !fixed ? () => lines.remove(index) : undefined
@@ -151,14 +154,14 @@ function LineFields({
   kind,
   index,
   items,
-  isDelivered,
+  hasMoved,
   fixed,
   onRemove,
 }: {
   kind: DocumentKind
   index: number
   items: Map<string, ItemRow>
-  isDelivered: boolean
+  hasMoved: boolean
   /** The item and the quantity stay. */
   fixed: boolean
   onRemove?: () => void
@@ -181,7 +184,10 @@ function LineFields({
       <div className="col-span-6 @lg:col-span-5 @3xl:col-span-1">
         {line.type === "item" ? (
           <Locked when={fixed}>
-            <ItemField kind={kind} index={index} item={item} isDelivered={isDelivered} />
+            <ItemField kind={kind} index={index} item={item} hasMoved={hasMoved} />
+            {item?.tracksBatches && !hasMoved && BATCH_ON[kind] && (
+              <BatchField index={index} itemId={item.id} way={BATCH_ON[kind]} />
+            )}
           </Locked>
         ) : (
           <OtherFields kind={kind} index={index} />
@@ -230,6 +236,59 @@ function LineFields({
   )
 }
 
+/** The papers that move goods, and whether these come or go. */
+export const BATCH_ON: Partial<Record<DocumentKind, "in" | "out">> = {
+  bill: "in",
+  goodsReceipt: "in",
+  invoice: "out",
+  deliveryChallan: "out",
+}
+
+function BatchField({
+  index,
+  itemId,
+  way,
+}: {
+  index: number
+  itemId: string
+  way: "in" | "out"
+}) {
+  const { control, setValue, clearErrors } = useFormContext<DocumentFormInput>()
+  const { branches } = useWorkspace()
+  const problem = useLineErrors(index)
+  const [branchId, batch, expiresOn] = useWatch({
+    control,
+    name: ["branchId", `lines.${index}.batch`, `lines.${index}.expiresOn`],
+  })
+  const change = (name: "batch" | "expiresOn", value: string) => {
+    setValue(`lines.${index}.${name}`, value, { shouldDirty: true })
+    clearErrors(`lines.${index}.${name}`)
+  }
+  return (
+    <div className="mt-3">
+      {way === "in" ? (
+        <TypedBatch
+          id={String(index)}
+          batch={batch}
+          expiresOn={expiresOn}
+          onBatch={(value) => change("batch", value)}
+          onExpiresOn={(value) => change("expiresOn", value)}
+          problem={problem}
+        />
+      ) : (
+        <PickedBatch
+          id={String(index)}
+          itemId={itemId}
+          branchSlug={branches.find((branch) => branch.id === branchId)?.slug ?? null}
+          value={batch}
+          onChange={(value) => change("batch", value)}
+          onlyFresh
+        />
+      )}
+    </div>
+  )
+}
+
 function useLineErrors(index: number) {
   const { control } = useFormContext<DocumentFormInput>()
   return useFormState({ control }).errors.lines?.[index]
@@ -239,12 +298,12 @@ function ItemField({
   kind,
   index,
   item,
-  isDelivered,
+  hasMoved,
 }: {
   kind: DocumentKind
   index: number
   item: ItemRow | undefined
-  isDelivered: boolean
+  hasMoved: boolean
 }) {
   const { control, setValue } = useFormContext<DocumentFormInput>()
   const { branches } = useWorkspace()
@@ -257,7 +316,7 @@ function ItemField({
   const isSale = DOCUMENT_KINDS[kind].side === "sales"
   const short =
     isSale &&
-    !isDelivered &&
+    !hasMoved &&
     item?.tracksStock &&
     (parseQuantity(quantity) ?? 0) > item.stock
 
@@ -275,6 +334,8 @@ function ItemField({
             value={field.value}
             onChange={(picked) => {
               field.onChange(picked && { id: picked.id, name: picked.name })
+              setValue(`lines.${index}.batch`, "")
+              setValue(`lines.${index}.expiresOn`, "")
               const rate = isSale ? picked?.saleRate : picked?.purchaseRate
               if (rate) setValue(`lines.${index}.rate`, toRupeesText(rate))
               if (isSale && picked) void suggestRate(index, picked.id)

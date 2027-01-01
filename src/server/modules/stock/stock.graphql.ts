@@ -1,5 +1,6 @@
 import "server-only"
 import { z } from "zod"
+import { batchesText, describeBatch } from "@/shared/trade/batch"
 import {
   adjustmentSchema,
   tradeDate,
@@ -31,6 +32,7 @@ const StockMovement = builder
       sourceType: t.exposeString("sourceType"),
       sourceId: t.exposeID("sourceId"),
       label: t.exposeString("label"),
+      batches: t.string({ resolve: (row) => batchesText(row.batches) }),
     }),
   })
 const StockMovements = builder.objectRef<MovementsShape>("StockMovements").implement({
@@ -84,6 +86,10 @@ const AdjustmentLine = builder
       unit: t.exposeString("unit"),
       quantity: t.expose("quantity", { type: "Quantity" }),
       unitCost: t.expose("unitCost", { type: "Paise" }),
+      batch: t.string({
+        resolve: ({ batch, expiresOn = null }) =>
+          batch ? describeBatch({ number: batch, expiresOn }) : "",
+      }),
     }),
   })
 const Adjustment = builder.objectRef<AdjustmentShape>("Adjustment").implement({
@@ -106,6 +112,8 @@ const AdjustmentLineInput = builder.inputType("AdjustmentLineInput", {
     itemId: t.id({ required: true }),
     quantity: t.field({ type: "Quantity", required: true }),
     unitCost: t.field({ type: "Paise", required: true }),
+    batch: t.string(),
+    expiresOn: t.field({ type: "Day" }),
   }),
 })
 const AdjustmentInput = builder.inputType("AdjustmentInput", {
@@ -165,6 +173,7 @@ const TransferLine = builder
       value: t.expose("value", { type: "Paise" }),
       gstRate: t.exposeInt("gstRate"),
       tax: t.expose("tax", { type: "Paise" }),
+      batches: t.string({ resolve: (line) => batchesText(line.batches ?? []) }),
     }),
   })
 const Transfer = builder.objectRef<TransferShape>("Transfer").implement({
@@ -191,6 +200,7 @@ const TransferLineInput = builder.inputType("TransferLineInput", {
   fields: (t) => ({
     itemId: t.id({ required: true }),
     quantity: t.field({ type: "Quantity", required: true }),
+    batch: t.string({ description: "Left out, what expires first goes." }),
   }),
 })
 const TransferInput = builder.inputType("TransferInput", {

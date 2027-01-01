@@ -10,6 +10,7 @@ import { formatDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { OUTSIDE_INDIA, stateName } from "@/shared/india"
 import { amountInWords, formatMoney, formatQuantity } from "@/shared/money"
+import { batchesText } from "@/shared/trade/batch"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import type { PartyCopy } from "../db/schema"
 import type { getDocument } from "../modules/documents/document-list.service"
@@ -388,7 +389,12 @@ function Lines({ document }: { document: TradePaper["document"] }) {
         return (
           <View key={line.id} wrap={false} style={s.row}>
             <Text style={{ width: COLUMNS.number }}>{index + 1}</Text>
-            <Text style={{ flex: 1 }}>{line.description}</Text>
+            <View style={{ flex: 1 }}>
+              <Text>{line.description}</Text>
+              {line.batches.length > 0 && (
+                <Text style={s.gray}>Batch {batchesText(line.batches)}</Text>
+              )}
+            </View>
             <Text style={{ width: COLUMNS.code }}>{line.hsn}</Text>
             <View style={{ width: COLUMNS.tax }}>
               <Text style={s.right}>{formatRate(line.gstRate)}</Text>

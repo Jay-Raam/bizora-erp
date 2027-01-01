@@ -26,6 +26,8 @@ export const itemSchema = z
     saleRate: amount,
     purchaseRate: amount,
     tracksStock: z.boolean(),
+    /** Left out, it stays as it was. */
+    tracksBatches: z.boolean().optional(),
     reorderLevel: z.number("Enter a quantity.").int().min(0),
     gstRate: z.number("Choose a GST rate.").int(),
     /** The day from which this GST rate is used. */
@@ -37,6 +39,13 @@ export const itemSchema = z
         code: "custom",
         path: ["tracksStock"],
         message: "Services have no stock.",
+      })
+    }
+    if (item.tracksBatches && !item.tracksStock) {
+      context.addIssue({
+        code: "custom",
+        path: ["tracksBatches"],
+        message: "Only items with counted stock have batches.",
       })
     }
     if (!gstRatesOn(item.gstFrom).includes(item.gstRate)) {
@@ -61,6 +70,7 @@ export const itemFormSchema = z
     saleRate: amountText,
     purchaseRate: amountText,
     tracksStock: z.boolean(),
+    tracksBatches: z.boolean().optional(),
     reorderLevel: optionalQuantityText,
     gstRate: z.string().transform(Number),
     gstFrom: z.string(),

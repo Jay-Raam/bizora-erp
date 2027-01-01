@@ -666,6 +666,13 @@
       "when": 1798817503884,
       "tag": "0094_barcodes",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798818602372,
+      "tag": "0095_batches",
+      "breakpoints": true
     }
   ]
 }

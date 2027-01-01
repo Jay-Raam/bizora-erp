@@ -134,7 +134,8 @@ async function copy(workspace: Workspace, source: Source, date: IsoDate) {
     date,
     dueDate: addDays(date, contact.termsDays),
     reference: "",
-    lines,
+    // Next month's goods are another batch.
+    lines: lines.map((line) => ({ ...line, batch: "", expiresOn: null })),
   })
 }
 

@@ -1,5 +1,6 @@
 import "server-only"
 import { z } from "zod"
+import { batchSchema } from "@/shared/trade/batch"
 import { itemSchema } from "@/shared/trade/item.schema"
 import { rightFor } from "@/shared/permissions"
 import { ALL_DOCUMENT_KINDS } from "@/shared/trade/document-kinds"
@@ -7,6 +8,7 @@ import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
+import * as batches from "../stock/batches.service"
 import * as service from "./items.service"
 
 const ItemKind = builder.enumType("ItemKind", { values: ["goods", "service"] as const })
@@ -29,6 +31,7 @@ const ItemRow = builder.objectRef<ItemRowShape>("ItemRow").implement({
       description: "Only for people who may see purchases.",
     }),
     tracksStock: t.exposeBoolean("tracksStock"),
+    tracksBatches: t.exposeBoolean("tracksBatches"),
     reorderLevel: t.expose("reorderLevel", { type: "Quantity" }),
     closed: t.boolean({ resolve: (item) => item.closedAt !== null }),
     gstRate: t.exposeInt("gstRate"),
@@ -38,6 +41,22 @@ const ItemRow = builder.objectRef<ItemRowShape>("ItemRow").implement({
 })
 const ItemPage = definePage("ItemPage", ItemRow)
 const ItemSort = defineSort("Item", ["name", "code", "stock"])
+
+type BatchShape = Awaited<ReturnType<typeof batches.listBatches>>["rows"][number]
+const BatchRow = builder.objectRef<BatchShape>("BatchRow").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    number: t.exposeString("number"),
+    expiresOn: t.expose("expiresOn", { type: "Day", nullable: true }),
+    itemId: t.exposeID("itemId"),
+    item: t.exposeString("item"),
+    unit: t.exposeString("unit"),
+    stock: t.expose("stock", { type: "Quantity" }),
+  }),
+})
+const BatchPage = definePage("BatchPage", BatchRow)
+const BatchSort = defineSort("Batch", ["expiresOn", "item"])
+const BatchViewEnum = builder.enumType("BatchView", { values: batches.BATCH_VIEWS })
 
 type ItemShape = Awaited<ReturnType<typeof service.getItem>>
 
@@ -72,6 +91,7 @@ const ItemType = builder.objectRef<ItemShape>("Item").implement({
     saleRate: t.expose("saleRate", { type: "Paise" }),
     purchaseRate: t.expose("purchaseRate", { type: "Paise", nullable: true }),
     tracksStock: t.exposeBoolean("tracksStock"),
+    tracksBatches: t.exposeBoolean("tracksBatches"),
     reorderLevel: t.expose("reorderLevel", { type: "Quantity" }),
     closed: t.boolean({ resolve: (item) => item.closedAt !== null }),
     gstRates: t.expose("gstRates", { type: [ItemGstRate], description: "Newest first." }),
@@ -90,6 +110,7 @@ const ItemInput = builder.inputType("ItemInput", {
     saleRate: t.field({ type: "Paise", required: true }),
     purchaseRate: t.field({ type: "Paise", required: true }),
     tracksStock: t.boolean({ required: true }),
+    tracksBatches: t.boolean({ description: "Left out, it stays as it was." }),
     reorderLevel: t.field({ type: "Quantity", required: true }),
     gstRate: t.int({ required: true }),
     gstFrom: t.field({ type: "Day", required: true }),
@@ -107,6 +128,25 @@ const mayRead = allow([
 ])
 
 builder.queryFields((t) => ({
+  batches: t.field({
+    type: BatchPage,
+    description: "What is on the shelves, by batch.",
+    extensions: mayRead,
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      itemId: t.arg.id(),
+      view: t.arg({ type: BatchViewEnum }),
+      first: t.arg.int(),
+      after: t.arg.string(),
+      search: t.arg.string(),
+      sort: t.arg({ type: BatchSort }),
+    },
+    resolve: (_, { itemId, ...args }, context) =>
+      batches.listBatches(inside(context), {
+        ...args,
+        itemId: itemId ? check(z.uuid(), itemId) : null,
+      }),
+  }),
   items: t.field({
     type: ItemPage,
     extensions: mayRead,
@@ -142,6 +182,24 @@ builder.queryFields((t) => ({
 }))
 
 builder.mutationFields((t) => ({
+  changeBatch: t.boolean({
+    description: "For a number or an expiry date that was typed wrong.",
+    extensions: allow("item.edit"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      number: t.arg.string({ required: true }),
+      expiresOn: t.arg({ type: "Day" }),
+    },
+    resolve: async (_, { id, number, expiresOn }, context) => {
+      await batches.changeBatch(
+        inside(context),
+        check(z.uuid(), id),
+        check(batchSchema, { number, expiresOn: expiresOn ?? null })
+      )
+      return true
+    },
+  }),
   saveItem: t.id({
     description: "Leave the id out for a new item.",
     extensions: allow(["item.add", "item.edit"]),

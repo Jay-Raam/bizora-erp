@@ -126,15 +126,18 @@ async function post(workspace: Workspace, adjustment: Adjustment) {
   const count = await takeNumber(workspace, branchId, "document adjustment", date)
   const number = documentNumber(branch.code, date, "A", count)
   const source = { type: "adjustment", id: adjustment.id }
-  const costs = await moveStock(
+  const moved = await moveStock(
     workspace,
     { branchId, date, source, label: number },
-    lines.map(({ itemId, quantity, unitCost }) =>
-      quantity > 0
-        ? { itemId, type: "in", quantity, cost: multiplyByQuantity(unitCost, quantity) }
-        : { itemId, type: "out", quantity: -quantity, cost: 0 }
-    )
+    lines.map(({ itemId, quantity, unitCost, batch = "", expiresOn = null }) => ({
+      itemId,
+      batch: { number: batch, expiresOn },
+      ...(quantity > 0
+        ? { type: "in", quantity, cost: multiplyByQuantity(unitCost, quantity) }
+        : { type: "out", quantity: -quantity, cost: 0 }),
+    }))
   )
+  const costs = moved.map(({ cost }) => cost)
   const added = sum(costs.filter((_, index) => lines[index].quantity > 0))
   const removed = sum(costs.filter((_, index) => lines[index].quantity < 0))
   const entryLines = [

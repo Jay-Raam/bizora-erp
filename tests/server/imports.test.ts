@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { createOrganisation, join, type Person, type TestOrganisation } from "./browser"
+import { itemValues, SAVE_ITEM } from "./trade"
 
 const RUN = `mutation($at: PlaceInput!, $kind: ImportKind!, $table: [ImportLine!]!, $save: Boolean!, $branchId: ID, $date: Day, $accountId: ID) {
   runImport(at: $at, kind: $kind, table: $table, save: $save, branchId: $branchId, date: $date, accountId: $accountId) {
@@ -136,6 +137,40 @@ describe("importing", () => {
       firstDay
     )
     expect(stock).toMatchObject({ saved: true, problems: [] })
+
+    await owner.browser.do(SAVE_ITEM, {
+      at: chennai,
+      values: itemValues("SYRUP", { tracksBatches: true }),
+    })
+    const syrup = (...rows: string[][]) =>
+      run(
+        "openingStock",
+        [["Code", "Qty", "Rate", "Batch", "Expiry"], ...rows],
+        true,
+        firstDay
+      )
+    const unclear = await syrup(
+      ["SYRUP", "5", "90", "", ""],
+      ["SYRUP", "5", "90", "B1", "31/31/2030"]
+    )
+    expect(unclear.problems.map((problem) => problem.column)).toEqual([
+      "Batch",
+      "Expires on",
+    ])
+    expect(
+      await syrup(
+        ["SYRUP", "5", "90", "B1", "31/12/2030"],
+        ["SYRUP", "7", "90", "B2", ""]
+      )
+    ).toMatchObject({ saved: true, problems: [] })
+    const { rows: shelf } = await owner.browser.do<{ rows: object[] }>(
+      `query($at: PlaceInput!) { batches(at: $at) { rows { number expiresOn stock } } }`,
+      { at: chennai }
+    )
+    expect(shelf).toEqual([
+      { number: "B1", expiresOn: "2030-12-31", stock: 5_000 },
+      { number: "B2", expiresOn: null, stock: 7_000 },
+    ])
 
     const lines = (credit: string) => [
       ["Account", "Debit", "Credit"],

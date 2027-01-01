@@ -2,6 +2,7 @@ import "server-only"
 import { z } from "zod"
 import { todayInIndia } from "@/shared/dates"
 import { rightFor, type Permission } from "@/shared/permissions"
+import { batchesText } from "@/shared/trade/batch"
 import { ALL_DOCUMENT_KINDS, isNote } from "@/shared/trade/document-kinds"
 import { documentSchema, noteSchema } from "@/shared/trade/document.schema"
 import { DOCUMENT_STATUSES, type PartyCopy } from "../../db/schema"
@@ -78,6 +79,14 @@ const DocumentLine = builder
       description: t.exposeString("description"),
       hsn: t.exposeString("hsn"),
       unit: t.exposeString("unit"),
+      batch: t.exposeString("batch", {
+        description: "As typed. Empty for the first to expire.",
+      }),
+      expiresOn: t.expose("expiresOn", { type: "Day", nullable: true }),
+      moved: t.string({
+        description: "The batches that really moved, as text.",
+        resolve: (line) => batchesText(line.batches),
+      }),
       quantity: t.expose("quantity", { type: "Quantity" }),
       left: t.expose("left", {
         type: "Quantity",
@@ -184,6 +193,8 @@ const DocumentLineInput = builder.inputType("DocumentLineInput", {
     rate: t.field({ type: "Paise", required: true }),
     discount: t.int({ required: true }),
     gstRate: t.int({ required: true }),
+    batch: t.string({ description: "For items with batches." }),
+    expiresOn: t.field({ type: "Day" }),
   }),
 })
 const DocumentInput = builder.inputType("DocumentInput", {

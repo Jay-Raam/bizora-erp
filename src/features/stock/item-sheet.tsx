@@ -8,7 +8,7 @@ import { SubmitButton } from "@/components/common/submit-button"
 import { TextField } from "@/components/common/text-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldContent, FieldError, FieldLabel } from "@/components/ui/field"
 import {
   Sheet,
   SheetContent,
@@ -62,6 +62,7 @@ export function ItemSheet({
       saleRate: toRupeesText(item?.saleRate ?? 0),
       purchaseRate: toRupeesText(item?.purchaseRate ?? 0),
       tracksStock: item?.tracksStock ?? true,
+      tracksBatches: item?.tracksBatches ?? false,
       reorderLevel: item?.reorderLevel ? formatQuantity(item.reorderLevel) : "",
       gstRate: String(item?.gstRates[0]?.rate ?? 500),
       gstFrom: item?.gstRates[0]?.startsOn ?? startOfFinancialYear(today),
@@ -130,7 +131,10 @@ export function ItemSheet({
                 { value: "goods", label: "Goods" },
                 { value: "service", label: "Service" },
               ]}
-              onPick={(next) => form.setValue("tracksStock", next === "goods")}
+              onPick={(next) => {
+                form.setValue("tracksStock", next === "goods")
+                if (next !== "goods") form.setValue("tracksBatches", false)
+              }}
             />
           )}
           <SelectField
@@ -210,11 +214,35 @@ export function ItemSheet({
                   <Checkbox
                     id="tracksStock"
                     checked={field.value}
-                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked === true)
+                      if (checked !== true) form.setValue("tracksBatches", false)
+                    }}
                   />
                   <FieldLabel htmlFor="tracksStock" className="font-normal">
                     Count the stock of this item
                   </FieldLabel>
+                </Field>
+              )}
+            />
+          )}
+          {tracksStock && (
+            <Controller
+              control={form.control}
+              name="tracksBatches"
+              render={({ field }) => (
+                <Field orientation="horizontal" className="sm:col-span-2">
+                  <Checkbox
+                    id="tracksBatches"
+                    checked={field.value ?? false}
+                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor="tracksBatches" className="font-normal">
+                      It has batches, with or without an expiry date
+                    </FieldLabel>
+                    <FieldError errors={[errors.tracksBatches]} />
+                  </FieldContent>
                 </Field>
               )}
             />

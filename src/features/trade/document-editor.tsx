@@ -15,6 +15,7 @@ import {
   ContactDocument,
   DocumentDocument,
   EditDocumentDocument,
+  ItemsDocument,
   SaveDocumentDocument,
   SubmitDocumentDocument,
   type DocumentQuery,
@@ -38,7 +39,7 @@ import {
 } from "@/shared/trade/document.schema"
 import { DocumentFields } from "./document-fields"
 import type { EditLevel } from "./locked"
-import { DocumentLines, EMPTY_ITEM } from "./document-lines"
+import { DocumentLines, EMPTY_ITEM, BATCH_ON } from "./document-lines"
 import { DocumentTotals } from "./document-totals"
 
 type Draft = DocumentQuery["document"]
@@ -144,9 +145,36 @@ function DocumentForm({
   })
   const { errors, isSubmitting } = form.formState
 
+  const hasMoved =
+    draft?.source?.kind === "deliveryChallan" || draft?.source?.kind === "goodsReceipt"
+
+  /** Goods with batches cannot come in without a number. Better said here than after saving. */
+  async function isBatchMissing(lines: DocumentValues["lines"]): Promise<boolean> {
+    const open = lines.flatMap((line) => (line.itemId && !line.batch ? line.itemId : []))
+    if (BATCH_ON[kind] !== "in" || hasMoved || open.length === 0) return false
+    const { items } = await callApi(ItemsDocument, {
+      at,
+      on: today,
+      ids: [...new Set(open)],
+      first: 100,
+    })
+    const withBatches = new Set(
+      items.rows.flatMap((item) => (item.tracksBatches ? item.id : []))
+    )
+    const missing = lines.flatMap((line, index) =>
+      line.itemId && !line.batch && withBatches.has(line.itemId) ? index : []
+    )
+    for (const index of missing)
+      form.setError(`lines.${index}.batch`, { message: "Enter the batch number." })
+    if (missing.length > 0) document.getElementById(`batch-${missing[0]}`)?.focus()
+    return missing.length > 0
+  }
+
   function save(andSend: boolean) {
     return form.handleSubmit(async (values) => {
       try {
+        // A draft may wait for it. What counts at once may not.
+        if ((andSend || level) && (await isBatchMissing(values.lines))) return
         if (level) {
           const { editDocument: waits } = await callApi(EditDocumentDocument, {
             at,
@@ -213,7 +241,7 @@ function DocumentForm({
               kind={kind}
               level={level}
               // Its goods have left already, so what is there now does not matter.
-              isDelivered={draft?.source?.kind === "deliveryChallan"}
+              hasMoved={hasMoved}
             />
             <TextField
               label={side === "sales" ? "Note for the customer" : "Note"}
@@ -259,6 +287,8 @@ function fromDraft(draft: Draft): DocumentFormInput {
       rate: toRupeesText(line.rate),
       discount: line.discount === 0 ? "" : String(line.discount / 100),
       gstRate: String(line.gstRate),
+      batch: line.batch,
+      expiresOn: line.expiresOn ?? "",
     })),
   }
 }

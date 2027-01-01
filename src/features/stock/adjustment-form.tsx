@@ -27,11 +27,19 @@ import {
   type AdjustmentFormInput,
   type AdjustmentValues,
 } from "@/shared/trade/document.schema"
+import { PickedBatch, TypedBatch, useItemsWithBatches } from "./batch-fields"
 import { ItemSelect, type ItemRow } from "./item-select"
 import { ScanBox } from "./scan-box"
 import { scanInto } from "./scan-into"
 
-const EMPTY_LINE = { item: null, direction: "take" as const, quantity: "", unitCost: "" }
+const EMPTY_LINE = {
+  item: null,
+  direction: "take" as const,
+  quantity: "",
+  unitCost: "",
+  batch: "",
+  expiresOn: "",
+}
 
 export function AdjustmentForm() {
   const { settings, basePath, branch, openBranches } = useWorkspace()
@@ -62,6 +70,7 @@ export function AdjustmentForm() {
   const lines = useFieldArray({ control, name: "lines" })
   const [watched, branchId] = useWatch({ control, name: ["lines", "branchId"] })
   const slug = branches.find((entry) => entry.id === branchId)?.slug ?? null
+  const withBatches = useItemsWithBatches(watched, slug)
   if (!allowed) return <NoAccess what="stock corrections" />
 
   const addScanned = (item: ItemRow) => {
@@ -167,6 +176,8 @@ export function AdjustmentForm() {
                         value={field.value}
                         onChange={(item) => {
                           field.onChange(item && { id: item.id, name: item.name })
+                          form.setValue(`lines.${index}.batch`, "")
+                          form.setValue(`lines.${index}.expiresOn`, "")
                           if (item?.purchaseRate)
                             form.setValue(
                               `lines.${index}.unitCost`,
@@ -217,6 +228,30 @@ export function AdjustmentForm() {
                 >
                   <Trash2Icon />
                 </Button>
+                {withBatches.has(watched[index]?.item?.id ?? "") && (
+                  <div className="col-span-3 sm:col-span-4">
+                    {watched[index].direction === "add" ? (
+                      <TypedBatch
+                        id={String(index)}
+                        batch={watched[index].batch}
+                        expiresOn={watched[index].expiresOn}
+                        onBatch={(batch) => form.setValue(`lines.${index}.batch`, batch)}
+                        onExpiresOn={(day) =>
+                          form.setValue(`lines.${index}.expiresOn`, day)
+                        }
+                        problem={problem}
+                      />
+                    ) : (
+                      <PickedBatch
+                        id={String(index)}
+                        itemId={watched[index].item!.id}
+                        branchSlug={slug}
+                        value={watched[index].batch}
+                        onChange={(batch) => form.setValue(`lines.${index}.batch`, batch)}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}

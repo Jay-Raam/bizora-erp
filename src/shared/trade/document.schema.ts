@@ -9,6 +9,7 @@ import {
   percentText,
   quantityText,
 } from "../typed-numbers"
+import { batchFields, batchFormFields, batchNumber } from "./batch"
 
 const MAX_LINES = 100
 const day = z.iso.date("Choose a date.")
@@ -34,6 +35,7 @@ const lineSchema = z
       .max(10_000, "100 at most."),
     /** Used only without an item. An item has its own rate for each day. */
     gstRate: z.number().int().min(0).max(4000),
+    ...batchFields,
   })
   .superRefine((line, context) => {
     if (line.itemId || line.description !== "") return
@@ -104,6 +106,7 @@ const lineFormSchema = z
     rate: amountText,
     discount: percentText,
     gstRate: z.string(),
+    ...batchFormFields,
   })
   .superRefine((line, context) => {
     const refuse = (path: string, message: string) =>
@@ -200,6 +203,10 @@ export const paymentFormSchema = z
   }))
 export type PaymentFormInput = z.input<typeof paymentFormSchema>
 
+/** The same item may stand there once for each of its batches. */
+const ofOneBatch = ({ itemId, batch = "" }: { itemId: string; batch?: string }) =>
+  `${itemId} ${batch.toLowerCase()}`
+
 export const adjustmentSchema = z.object({
   branchId: z.uuid("Choose a branch."),
   date: tradeDate,
@@ -214,12 +221,13 @@ export const adjustmentSchema = z.object({
           .int()
           .refine((quantity) => quantity !== 0, "Enter a quantity."),
         unitCost: z.number("Enter a cost.").int().min(0).max(MAX_AMOUNT),
+        ...batchFields,
       })
     )
     .min(1, "Add at least one item.")
     .max(MAX_LINES)
     .refine(
-      (lines) => new Set(lines.map((line) => line.itemId)).size === lines.length,
+      (lines) => new Set(lines.map(ofOneBatch)).size === lines.length,
       "An item is listed twice."
     ),
 })
@@ -239,12 +247,24 @@ export const adjustmentFormSchema = z
             direction: z.enum(["add", "take"]),
             quantity: quantityText.refine((quantity) => quantity > 0, "Must be above 0."),
             unitCost: amountText,
+            ...batchFormFields,
           })
-          .transform(({ item, direction, quantity, unitCost }) => ({
-            itemId: item,
-            quantity: direction === "add" ? quantity : -quantity,
-            unitCost: direction === "add" ? unitCost : 0,
-          }))
+          .transform(
+            ({
+              item,
+              direction,
+              quantity,
+              unitCost,
+              batch,
+              expiresOn,
+            }): AdjustmentValues["lines"][number] => ({
+              batch,
+              expiresOn: direction === "add" ? expiresOn : null,
+              itemId: item,
+              quantity: direction === "add" ? quantity : -quantity,
+              unitCost: direction === "add" ? unitCost : 0,
+            })
+          )
       )
       .min(1, "Add at least one item."),
   })
@@ -262,12 +282,13 @@ export const transferSchema = z
         z.object({
           itemId: z.uuid("Choose an item."),
           quantity: z.number("Enter a quantity.").int().min(1, "Must be above 0."),
+          batch: batchNumber.optional(),
         })
       )
       .min(1, "Add at least one item.")
       .max(MAX_LINES)
       .refine(
-        (lines) => new Set(lines.map((line) => line.itemId)).size === lines.length,
+        (lines) => new Set(lines.map(ofOneBatch)).size === lines.length,
         "An item is listed twice."
       ),
   })
@@ -285,8 +306,15 @@ export const transferFormSchema = z
     notes: z.string(),
     lines: z.array(
       z
-        .object({ item: picked("Choose an item."), quantity: quantityText })
-        .transform(({ item, quantity }) => ({ itemId: item, quantity }))
+        .object({
+          item: picked("Choose an item."),
+          quantity: quantityText,
+          batch: batchNumber,
+        })
+        .transform(({ item, ...line }): TransferValues["lines"][number] => ({
+          ...line,
+          itemId: item,
+        }))
     ),
   })
   .pipe(transferSchema)

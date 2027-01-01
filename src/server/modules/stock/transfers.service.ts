@@ -71,16 +71,24 @@ export async function sendTransfer(
   const number = documentNumber(from.code, date, isTaxInvoice ? "T" : "H", count)
   const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7() as id`)
   const source = { type: "transfer", id: rows[0].id }
-  const costs = await moveStock(
+  const moved = await moveStock(
     workspace,
     { branchId: from.id, date, source, label: number },
-    values.lines.map((line) => ({ ...line, type: "out", cost: 0 }))
+    values.lines.map(({ itemId, quantity, batch = "" }) => ({
+      itemId,
+      quantity,
+      type: "out",
+      cost: 0,
+      batch: { number: batch, expiresOn: null },
+    }))
   )
-  const lines = values.lines.map((line, index) => {
-    const value = costs[index]
-    const gstRate = isTaxInvoice ? rates.get(line.itemId)! : 0
+  const lines = values.lines.map(({ itemId, quantity }, index) => {
+    const { cost: value, batches } = moved[index]
+    const gstRate = isTaxInvoice ? rates.get(itemId)! : 0
     return {
-      ...line,
+      itemId,
+      quantity,
+      batches,
       value,
       gstRate,
       ...taxOn(value, gstRate, from.stateCode !== to.stateCode),
@@ -174,6 +182,7 @@ export async function receiveTransfer(workspace: Workspace, id: string, date: Is
       quantity: line.quantity,
       type: "in",
       cost: costOf(line),
+      parts: line.batches ?? [],
     }))
   )
   const account = await systemAccounts(workspace)
@@ -235,11 +244,12 @@ export async function cancelTransfer(workspace: Workspace, id: string, date: Iso
       source,
       label: `${transfer.number}, cancelled`,
     },
-    transfer.lines.map(({ itemId, quantity, value }) => ({
+    transfer.lines.map(({ itemId, quantity, value, batches }) => ({
       itemId,
       quantity,
       type: "in",
       cost: value,
+      parts: batches ?? [],
     }))
   )
   await reverseEntry(workspace, transfer.sentEntryId, {

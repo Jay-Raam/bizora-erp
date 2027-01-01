@@ -204,7 +204,12 @@ function Lines({ document }: { document: TradeDocument }) {
               <TableCell className="whitespace-normal">
                 {line.description}
                 <span className="block text-xs text-muted-foreground">
-                  {[line.hsn && `HSN ${line.hsn}`, line.account]
+                  {[
+                    line.hsn && `HSN ${line.hsn}`,
+                    line.account,
+                    // Before it is issued, only what was typed is known.
+                    (line.moved || line.batch) && `batch ${line.moved || line.batch}`,
+                  ]
                     .filter(Boolean)
                     .join(", ")}
                 </span>

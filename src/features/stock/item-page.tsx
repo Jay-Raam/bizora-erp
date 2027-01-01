@@ -34,6 +34,7 @@ import { formatDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { formatMoney, formatQuantity, sum } from "@/shared/money"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
+import { ItemBatches } from "./item-batches"
 import { ItemSheet } from "./item-sheet"
 import { LabelsDialog } from "./labels-dialog"
 
@@ -93,6 +94,9 @@ export function ItemPage({ id }: { id: string }) {
       {item.tracksStock && (
         <>
           <Branches item={item} />
+          {item.tracksBatches && (
+            <ItemBatches itemId={item.id} stock={stock} unit={item.unit} />
+          )}
           <Movements item={item} />
         </>
       )}
@@ -235,6 +239,11 @@ function Movements({ item }: { item: StockItem }) {
                   >
                     {row.label}
                   </Link>
+                  {row.batches && (
+                    <span className="block text-xs whitespace-normal text-muted-foreground">
+                      {row.batches}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">{row.branch}</TableCell>
                 <TableCell className="text-right">

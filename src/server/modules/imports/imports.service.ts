@@ -1,6 +1,6 @@
 import "server-only"
 import { and, eq, inArray, isNull } from "drizzle-orm"
-import { startOfFinancialYear, todayInIndia, type IsoDate } from "@/shared/dates"
+import { readDay, startOfFinancialYear, todayInIndia, type IsoDate } from "@/shared/dates"
 import { PARTY_STATES } from "@/shared/india"
 import {
   headingOf,
@@ -251,13 +251,17 @@ async function openingStock(
     }
     if (!item) refuse("code", "This branch has no item with this code.")
     else if (!item.tracksStock) refuse("code", "Stock of this item is not counted.")
-    if (seen.has(values.code)) refuse("code", "This item is listed twice.")
-    seen.add(values.code)
+    const expiresOn = values.expiresOn ? readDay(values.expiresOn) : null
+    const place = `${values.code} ${values.batch.toLowerCase()}`
+    if (seen.has(place)) refuse("code", "This item is listed twice.")
+    seen.add(place)
+    if (item?.tracksBatches && !values.batch) refuse("batch", "Enter the batch number.")
+    if (values.expiresOn && !expiresOn) refuse("expiresOn", "Write it as 31/12/2027.")
     if (quantity === null || quantity <= 0)
       refuse("quantity", "Enter a quantity above 0.")
     if (unitCost === null) refuse("cost", "Enter a cost.")
     return item && quantity !== null && unitCost !== null
-      ? [{ itemId: item.id, quantity, unitCost }]
+      ? [{ itemId: item.id, quantity, unitCost, batch: values.batch, expiresOn }]
       : []
   })
   if (problems.length > 0) return false

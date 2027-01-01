@@ -2,10 +2,12 @@ import "server-only"
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import { formatQuantity, type Paise, type Thousandths } from "@/shared/money"
+import type { BatchPart } from "@/shared/trade/batch"
 import { branches, branchStock, items, stockMovements } from "../../db/schema"
 import { AppError } from "../../errors"
 import type { Workspace } from "../access/workspace"
 import { whereAllowed } from "../access/workspace"
+import { moveBatches, openShelves, saveShelves } from "./batches.service"
 import { addStock, takeStock, takeStockAtCost, type StockLevel } from "./stock.rules"
 
 /**
@@ -23,21 +25,29 @@ export type StockChange = {
   type: "in" | "out" | "back"
   /** Not used for `out`. */
   cost: Paise
+  /** The batch typed for goods that come in, or the one chosen for goods that leave. */
+  batch?: { number: string; expiresOn: IsoDate | null }
+  /** For goods that go back to where they came from: exactly these batches. */
+  parts?: BatchPart[]
 }
+
+export type Moved = { cost: Paise; batches: BatchPart[] }
 
 type Movement = {
   branchId: string
   date: IsoDate
   source: { type: string; id: string }
   label: string
+  /** For a sale: goods that have expired stay. */
+  onlyFresh?: boolean
 }
 
-/** Returns what the goods of each change cost, in the same order. */
+/** Returns what the goods of each change cost and their batches, in the same order. */
 export async function moveStock(
   workspace: Workspace,
   movement: Movement,
   changes: StockChange[]
-): Promise<Paise[]> {
+): Promise<Moved[]> {
   if (changes.length === 0) return []
   const { tx, access } = workspace
   const orgId = access.organisation.id
@@ -47,13 +57,23 @@ export async function moveStock(
     changes.map((change) => change.itemId)
   )
 
+  const shelves = await openShelves(
+    workspace,
+    movement.branchId,
+    changes.map((change) => change.itemId)
+  )
+
   const rows: (typeof stockMovements.$inferInsert)[] = []
-  const costs: Paise[] = []
+  const moved: Moved[] = []
   for (const change of changes) {
     const before = levels.get(change.itemId)!
     const { level, cost } = await applyChange(workspace, before, change)
+    const shelf = shelves.get(change.itemId)
+    const parts = shelf
+      ? await moveBatches(workspace, movement, shelf, before.quantity, change)
+      : []
     levels.set(change.itemId, level)
-    costs.push(cost)
+    moved.push({ cost, batches: parts })
     const sign = change.type === "in" ? 1 : -1
     rows.push({
       orgId,
@@ -67,8 +87,10 @@ export async function moveStock(
       sourceType: movement.source.type,
       sourceId: movement.source.id,
       label: movement.label,
+      batches: parts,
     })
   }
+  await saveShelves(workspace, movement.branchId, shelves)
   for (const [itemId, level] of levels) {
     await tx
       .update(branchStock)
@@ -78,7 +100,7 @@ export async function moveStock(
       )
   }
   await tx.insert(stockMovements).values(rows)
-  return costs
+  return moved
 }
 
 async function applyChange(
@@ -167,6 +189,7 @@ export async function listMovements(
       sourceType: stockMovements.sourceType,
       sourceId: stockMovements.sourceId,
       label: stockMovements.label,
+      batches: stockMovements.batches,
     })
     .from(stockMovements)
     .innerJoin(branches, eq(branches.id, stockMovements.branchId))

@@ -1,8 +1,9 @@
 import "server-only"
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, ne } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import { documentNumber } from "@/shared/gst"
 import { sum, type Paise } from "@/shared/money"
+import { nextParts, type BatchPart } from "@/shared/trade/batch"
 import {
   DOCUMENT_KINDS,
   isNote,
@@ -28,7 +29,7 @@ import {
   whileMonthOpen,
 } from "../gst/tax-month"
 import { findBranch } from "../organisation/organisation.service"
-import { moveStock, type StockChange } from "../stock/stock.service"
+import { moveStock, type Moved, type StockChange } from "../stock/stock.service"
 import { postingsOf, swapSides, type Posting } from "./posting.rules"
 import type { Document } from "./settling"
 
@@ -175,6 +176,15 @@ export async function movedBefore(workspace: Workspace, document: Document) {
   return source?.kind === by ? loadLines(workspace, document.sourceId) : null
 }
 
+/** The batch written on a line. Empty for goods that leave by what expires first. */
+const typedBatch = ({ batch, expiresOn }: Line) => ({ number: batch, expiresOn })
+
+/** Writes down what the goods of each line cost, and which batches they were. */
+async function noteMoved({ tx }: Workspace, lines: Line[], moved: Moved[]) {
+  for (const [index, { id }] of lines.entries())
+    await tx.update(documentLines).set(moved[index]).where(eq(documentLines.id, id))
+}
+
 /** Goods come into stock at what they were ordered for. The bill settles the difference. */
 async function postReceipt(
   workspace: Workspace,
@@ -183,7 +193,7 @@ async function postReceipt(
 ) {
   const lines = await loadLines(workspace, document.id)
   const values = lines.map((line) => line.taxable + (claimsTax ? 0 : taxOf(line)))
-  await moveStock(
+  const moved = await moveStock(
     workspace,
     {
       branchId: document.branchId,
@@ -196,13 +206,10 @@ async function postReceipt(
       quantity: line.quantity,
       type: "in" as const,
       cost: values[index],
+      batch: typedBatch(line),
     }))
   )
-  for (const [index, line] of lines.entries())
-    await workspace.tx
-      .update(documentLines)
-      .set({ cost: values[index] })
-      .where(eq(documentLines.id, line.id))
+  await noteMoved(workspace, lines, moved)
   const total = sum(values)
   return postEntry(workspace, {
     branchId: document.branchId,
@@ -225,22 +232,25 @@ async function postDelivery(
 ) {
   const lines = await loadLines(workspace, document.id)
   const source = { type: "deliveryChallan", id: document.id }
-  const costs = await moveStock(
+  const moved = await moveStock(
     workspace,
-    { branchId: document.branchId, date: document.date, source, label: number },
+    {
+      branchId: document.branchId,
+      date: document.date,
+      source,
+      label: number,
+      onlyFresh: true,
+    },
     lines.map((line) => ({
       itemId: line.itemId!,
       quantity: line.quantity,
       type: "out" as const,
       cost: 0,
+      batch: typedBatch(line),
     }))
   )
-  for (const [index, line] of lines.entries())
-    await workspace.tx
-      .update(documentLines)
-      .set({ cost: costs[index] })
-      .where(eq(documentLines.id, line.id))
-  const total = sum(costs)
+  await noteMoved(workspace, lines, moved)
+  const total = sum(moved.map(({ cost }) => cost))
   // Goods that came for nothing leave for nothing, and the books have no empty entries.
   if (total === 0) return null
   return postEntry(workspace, {
@@ -276,6 +286,63 @@ function shareCosts(lines: Line[], delivered: Line[]): Map<string, Paise> {
   return costs
 }
 
+/** The batches that left with the challan or came with the receipt, shared out to these lines. */
+function shareBatches(lines: Line[], moved: Line[]): Map<string, BatchPart[]> {
+  const shared = new Map<string, BatchPart[]>()
+  const gone = new Map<string, BatchPart[]>()
+  for (const line of lines) {
+    const all = moved
+      .filter((one) => one.itemId === line.itemId)
+      .flatMap((one) => one.batches)
+    const before = gone.get(line.itemId!) ?? []
+    const parts = nextParts(all, before, line.quantity)
+    shared.set(line.id, parts)
+    gone.set(line.itemId!, [...before, ...parts])
+  }
+  return shared
+}
+
+/**
+ * The batches that a note takes back: those of its line on the invoice or bill, after what
+ * earlier notes took back of them.
+ */
+async function batchesTakenBack(
+  { tx }: Workspace,
+  note: Document,
+  lines: Line[]
+): Promise<Map<string, BatchPart[]>> {
+  const ids = lines.flatMap((line) => line.sourceLineId ?? [])
+  if (ids.length === 0) return new Map()
+  const sources = await tx
+    .select({ id: documentLines.id, batches: documentLines.batches })
+    .from(documentLines)
+    .where(inArray(documentLines.id, ids))
+  const earlier = await tx
+    .select({ sourceId: documentLines.sourceLineId, batches: documentLines.batches })
+    .from(documentLines)
+    .innerJoin(documents, eq(documents.id, documentLines.documentId))
+    .where(
+      and(
+        inArray(documentLines.sourceLineId, ids),
+        eq(documents.returnsStock, true),
+        inArray(documents.status, ["open", "closed"]),
+        ne(documents.id, note.id)
+      )
+    )
+  return new Map(
+    lines.map((line) => [
+      line.id,
+      nextParts(
+        sources.find((source) => source.id === line.sourceLineId)?.batches ?? [],
+        earlier
+          .filter((one) => one.sourceId === line.sourceLineId)
+          .flatMap((one) => one.batches),
+        line.quantity
+      ),
+    ])
+  )
+}
+
 async function post(
   workspace: Workspace,
   document: Document,
@@ -300,25 +367,35 @@ async function post(
   const type = { invoice: "out", creditNote: "in", bill: "in", debitNote: "back" }[
     kind as "invoice" | "creditNote" | "bill" | "debitNote"
   ] as StockChange["type"]
-  const costs = await moveStock(
+  const back = isNote(kind) ? await batchesTakenBack(workspace, document, moving) : null
+  const moved = await moveStock(
     workspace,
     {
       branchId: document.branchId,
       date: document.date,
       source: { type: kind, id: document.id },
       label: number,
+      onlyFresh: kind === "invoice",
     },
     moving.map((line) => ({
       itemId: line.itemId!,
       quantity: line.quantity,
       type,
       cost: costOf(line),
+      ...(back ? { parts: back.get(line.id) ?? [] } : { batch: typedBatch(line) }),
     }))
   )
+  const costs = moved.map(({ cost }) => cost)
   const costByLine = new Map(moving.map((line, index) => [line.id, costs[index]]))
   for (const line of lines) if (billed.has(line.id)) costByLine.set(line.id, costOf(line))
+  const batchesByLine = received
+    ? shareBatches(counted, received)
+    : new Map(moving.map((line, index) => [line.id, moved[index].batches]))
   for (const [id, cost] of costByLine) {
-    await tx.update(documentLines).set({ cost }).where(eq(documentLines.id, id))
+    await tx
+      .update(documentLines)
+      .set({ cost, batches: batchesByLine.get(id) ?? [] })
+      .where(eq(documentLines.id, id))
   }
 
   const postings = postingsOf({
@@ -432,17 +509,19 @@ export async function unpostDocument(
       source,
       label: `${document.number}, cancelled`,
     },
-    moved.map(({ itemId, quantity, cost }) => ({
+    moved.map(({ itemId, quantity, cost, batches }) => ({
       itemId: itemId!,
       quantity,
       type: cameIn ? "back" : "in",
       cost,
+      parts: batches,
     }))
   )
   const memo = `Cancelled: ${DOCUMENT_KINDS[kind].label} ${document.number}`
   if (document.entryId)
     await reverseEntry(workspace, document.entryId, { date, memo, source })
-  const difference = sum(moved.map((line) => line.cost)) - sum(costs)
+  const difference =
+    sum(moved.map((line) => line.cost)) - sum(costs.map(({ cost }) => cost))
   if (difference === 0) return
   await postEntry(workspace, {
     branchId: document.branchId,
@@ -489,14 +568,16 @@ export async function repostBill(
       source: { type: "bill", id: before.id },
       label: `${before.number}, changed`,
     },
-    moved.map(({ itemId, quantity, cost }) => ({
+    moved.map(({ itemId, quantity, cost, batches }) => ({
       itemId: itemId!,
       quantity,
       type: "back",
       cost,
+      parts: batches,
     }))
   )
-  const difference = sum(moved.map((line) => line.cost)) - sum(costs)
+  const difference =
+    sum(moved.map((line) => line.cost)) - sum(costs.map(({ cost }) => cost))
   if (difference === 0) return
   await postEntry(workspace, {
     branchId: before.branchId,

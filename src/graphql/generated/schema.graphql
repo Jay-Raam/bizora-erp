@@ -55,6 +55,7 @@ input AdjustmentInput {
 }
 
 type AdjustmentLine {
+  batch: String!
   item: String!
   quantity: Quantity!
   unit: String!
@@ -62,6 +63,8 @@ type AdjustmentLine {
 }
 
 input AdjustmentLineInput {
+  batch: String
+  expiresOn: Day
   itemId: ID!
   quantity: Quantity!
   unitCost: Paise!
@@ -505,6 +508,38 @@ type BankSuggestion {
 type BankSuggestionList {
   rows: [BankSuggestion!]!
   total: Int!
+}
+
+type BatchPage {
+  nextCursor: String
+  rows: [BatchRow!]!
+  total: Int!
+}
+
+type BatchRow {
+  expiresOn: Day
+  id: ID!
+  item: String!
+  itemId: ID!
+  number: String!
+  stock: Quantity!
+  unit: String!
+}
+
+input BatchSort {
+  descending: Boolean!
+  field: BatchSortField!
+}
+
+enum BatchSortField {
+  expiresOn
+  item
+}
+
+enum BatchView {
+  all
+  expired
+  soon
 }
 
 type BonusLine {
@@ -1195,9 +1230,13 @@ enum DocumentKind {
 type DocumentLine {
   account: String
   accountId: ID
+
+  """As typed. Empty for the first to expire."""
+  batch: String!
   cgst: Paise!
   description: String!
   discount: Int!
+  expiresOn: Day
   gstRate: Int!
   hsn: String!
   id: ID!
@@ -1206,6 +1245,9 @@ type DocumentLine {
 
   """What no credit or debit note has taken back yet."""
   left: Quantity!
+
+  """The batches that really moved, as text."""
+  moved: String!
   quantity: Quantity!
   rate: Paise!
   sgst: Paise!
@@ -1215,8 +1257,12 @@ type DocumentLine {
 
 input DocumentLineInput {
   accountId: ID
+
+  """For items with batches."""
+  batch: String
   description: String!
   discount: Int!
+  expiresOn: Day
   gstRate: Int!
   hsn: String!
   itemId: ID
@@ -1716,6 +1762,7 @@ type Item {
   purchaseRate: Paise
   reorderLevel: Quantity!
   saleRate: Paise!
+  tracksBatches: Boolean!
   tracksStock: Boolean!
   unit: String!
 }
@@ -1744,6 +1791,9 @@ input ItemInput {
   purchaseRate: Paise!
   reorderLevel: Quantity!
   saleRate: Paise!
+
+  """Left out, it stays as it was."""
+  tracksBatches: Boolean
   tracksStock: Boolean!
   unit: String!
 }
@@ -1774,6 +1824,7 @@ type ItemRow {
   reorderLevel: Quantity!
   saleRate: Paise!
   stock: Quantity!
+  tracksBatches: Boolean!
   tracksStock: Boolean!
   unit: String!
   value: Paise
@@ -2111,6 +2162,9 @@ type Mutation {
   cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
   cancelTdsPayment(at: PlaceInput!, id: ID!): Boolean!
   cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
+
+  """For a number or an expiry date that was typed wrong."""
+  changeBatch(at: PlaceInput!, expiresOn: Day, id: ID!, number: String!): Boolean!
   changeMeeting(at: PlaceInput!, id: ID!, values: MeetingInput!): Boolean!
   changePassword(next: String!): Boolean!
   changePerson(at: PlaceInput!, id: ID!, values: PersonInput!): Boolean!
@@ -3354,6 +3408,9 @@ type Query {
   bankOverview(accountId: ID!, at: PlaceInput!): BankOverview
   bankStatements(accountId: ID!, at: PlaceInput!): [BankStatement!]!
   bankSuggestions(accountId: ID!, at: PlaceInput!): BankSuggestionList!
+
+  """What is on the shelves, by batch."""
+  batches(after: String, at: PlaceInput!, first: Int, itemId: ID, search: String, sort: BatchSort, view: BatchView): BatchPage!
   budget(at: PlaceInput!, branchId: ID!, month: String!): [BudgetLine!]!
   chat(at: PlaceInput!, before: ID, id: ID!): Chat!
   chatAdminKeys(at: PlaceInput!): [LockedChatAdminKey!]!
@@ -3926,6 +3983,7 @@ type StatementRow {
 }
 
 type StockMovement {
+  batches: String!
   branch: String!
   date: Day!
   id: ID!
@@ -4102,6 +4160,7 @@ input TransferInput {
 }
 
 type TransferLine {
+  batches: String!
   gstRate: Int!
   hsn: String!
   item: String!
@@ -4112,6 +4171,8 @@ type TransferLine {
 }
 
 input TransferLineInput {
+  """Left out, what expires first goes."""
+  batch: String
   itemId: ID!
   quantity: Quantity!
 }

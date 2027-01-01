@@ -24,6 +24,7 @@ import {
   type BranchList,
 } from "../access/branch-lists"
 import { findChanges, recordHistory } from "../history/record"
+import { hasBatchStock } from "../stock/batches.service"
 
 export type Item = typeof items.$inferSelect
 
@@ -37,6 +38,7 @@ const LABELS = {
   purchase: "Buying rate",
   reorder: "Order again below",
   gst: "GST",
+  batches: "Batches",
 }
 
 const describe = (item: Item, gst: string) => ({
@@ -44,6 +46,7 @@ const describe = (item: Item, gst: string) => ({
   sale: formatMoney(item.saleRate),
   purchase: formatMoney(item.purchaseRate),
   reorder: formatQuantity(item.reorderLevel),
+  batches: item.tracksBatches ? "Yes" : null,
   gst,
 })
 
@@ -72,12 +75,37 @@ export async function saveItem(
         fixed
       )
   }
+  if (before?.tracksBatches && values.tracksBatches === false)
+    if (await hasBatchStock(workspace, before.id))
+      throw new AppError(
+        "CONFLICT",
+        "There is stock in batches of this item, so it keeps them until that is gone.",
+        "tracksBatches"
+      )
   try {
-    const { name, unit, hsn, barcode, saleRate, purchaseRate, reorderLevel } = values
+    const {
+      name,
+      unit,
+      hsn,
+      barcode,
+      tracksBatches,
+      saleRate,
+      purchaseRate,
+      reorderLevel,
+    } = values
     const [after] = before
       ? await tx
           .update(items)
-          .set({ name, unit, hsn, barcode, saleRate, purchaseRate, reorderLevel })
+          .set({
+            name,
+            unit,
+            hsn,
+            barcode,
+            tracksBatches,
+            saleRate,
+            purchaseRate,
+            reorderLevel,
+          })
           .where(eq(items.id, before.id))
           .returning()
       : await tx
