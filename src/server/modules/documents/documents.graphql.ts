@@ -10,6 +10,7 @@ import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
+import { TdsKindEnum } from "../tds/tds-kind"
 import * as lists from "./document-list.service"
 import * as service from "./documents.service"
 import { editDocument } from "./revising"
@@ -35,6 +36,7 @@ const DocumentRow = builder.objectRef<Page["rows"][number]>("DocumentRow").imple
     branch: t.exposeString("branch"),
     total: t.expose("total", { type: "Paise" }),
     settled: t.expose("settled", { type: "Paise" }),
+    tds: t.expose("tds", { type: "Paise" }),
     status: t.expose("status", { type: StatusEnum }),
   }),
 })
@@ -142,7 +144,14 @@ const DocumentType = builder.objectRef<DocumentShape>("Document").implement({
     sgst: t.expose("sgst", { type: "Paise" }),
     igst: t.expose("igst", { type: "Paise" }),
     total: t.expose("total", { type: "Paise" }),
-    settled: t.expose("settled", { type: "Paise" }),
+    settled: t.expose("settled", {
+      type: "Paise",
+      description: "Paid, covered by notes, or held back as tax.",
+    }),
+    tdsKind: t.expose("tdsKind", { type: TdsKindEnum, nullable: true }),
+    tdsBase: t.expose("tdsBase", { type: "Paise" }),
+    tdsRate: t.exposeInt("tdsRate"),
+    tds: t.expose("tds", { type: "Paise" }),
     status: t.expose("status", { type: StatusEnum }),
     createdBy: t.exposeString("createdBy"),
     seller: t.expose("seller", { type: Party, nullable: true }),
@@ -188,6 +197,11 @@ const DocumentInput = builder.inputType("DocumentInput", {
     reverseCharge: t.boolean({ required: true }),
     notes: t.string({ required: true }),
     shipToId: t.id({ description: "Only on orders. Empty for the branch itself." }),
+    tdsKind: t.field({
+      type: TdsKindEnum,
+      description:
+        "Only on bills: what is held back as tax. Left out, as usual for the vendor. Null for none.",
+    }),
     lines: t.field({ type: [DocumentLineInput], required: true }),
   }),
 })

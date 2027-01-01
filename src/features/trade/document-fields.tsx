@@ -16,6 +16,7 @@ import { PARTY_STATES } from "@/shared/india"
 import { DOCUMENT_KINDS, PARTY, type DocumentKind } from "@/shared/trade/document-kinds"
 import type { DocumentFormInput, PickedRecord } from "@/shared/trade/document.schema"
 import { Locked, type EditLevel } from "./locked"
+import { TDS_OPTIONS } from "./kinds"
 
 const STATE_OPTIONS = PARTY_STATES.map((state) => ({
   value: state.code,
@@ -80,6 +81,7 @@ export function DocumentFields({
     if (getValues("contact")?.id !== contact.id) return
     setValue("dueDate", addDays(getValues("date"), details.termsDays))
     setValue("placeOfSupply", details.stateCode)
+    setValue("tdsKind", details.tdsKind ?? "")
   }
 
   return (
@@ -153,6 +155,18 @@ export function DocumentFields({
             label={posts ? "Vendor's bill number" : "Vendor's reference"}
             registration={register("reference")}
             error={errors.reference}
+          />
+        </Locked>
+      )}
+      {kind === "bill" && (
+        <Locked when={level === "paper" || level === "notes"}>
+          <SelectField
+            control={control}
+            name="tdsKind"
+            label="Hold back tax (TDS)"
+            hint="Worked out when it is saved, with the other bills of this vendor."
+            emptyValue="none"
+            options={TDS_OPTIONS}
           />
         </Locked>
       )}

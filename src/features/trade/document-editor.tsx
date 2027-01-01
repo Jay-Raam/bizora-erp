@@ -28,6 +28,7 @@ import { useGoTo } from "@/lib/use-go-to"
 import { addDays, todayInIndia } from "@/shared/dates"
 import { formatQuantity, toRupeesText } from "@/shared/money"
 import { rightFor } from "@/shared/permissions"
+import type { TdsKind } from "@/shared/tds"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import {
   documentFormSchema,
@@ -101,7 +102,13 @@ function DocumentForm({
 }: {
   kind: DocumentKind
   draft: Draft | null
-  contact: (PickedRecord & { termsDays: number; stateCode: string }) | null
+  contact:
+    | (PickedRecord & {
+        termsDays: number
+        stateCode: string
+        tdsKind: TdsKind | null
+      })
+    | null
 }) {
   const { settings, basePath, branch, openBranches } = useWorkspace()
   const { at } = settings
@@ -131,6 +138,7 @@ function DocumentForm({
           reverseCharge: false,
           notes: "",
           shipToId: "",
+          tdsKind: contact?.tdsKind ?? "",
           lines: [EMPTY_ITEM],
         },
   })
@@ -230,6 +238,7 @@ function fromDraft(draft: Draft): DocumentFormInput {
     dueDate,
     placeOfSupply,
     shipToId: draft.shipToId ?? "",
+    tdsKind: draft.tdsKind ?? "",
     reference,
     reverseCharge,
     notes,

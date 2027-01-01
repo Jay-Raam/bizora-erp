@@ -22,6 +22,7 @@ import {
   titleOf,
 } from "./handling"
 import { loadLines, receiptOf, repostBill } from "./posting"
+import { findTds } from "../tds/work-out"
 import type { Document } from "./settling"
 
 /**
@@ -61,7 +62,7 @@ export async function editLock(
       "notes",
       `The books are closed for ${formatDate(document.date)}, so only the due date and the note can change.`
     )
-  if (document.settled > 0 || (await findDerived(workspace, document.id)))
+  if (document.settled > document.tds || (await findDerived(workspace, document.id)))
     return only("paper", "This bill is paid or reduced, so its items and amounts stay.")
   if (await receiptOf(workspace, document))
     return only(
@@ -105,6 +106,12 @@ async function prepare(
     notes: typed.notes,
     shipToId: freeOrder ? (typed.shipToId ?? null) : document.shipToId,
     reverseCharge: freeOrder ? typed.reverseCharge : document.reverseCharge,
+    tdsKind:
+      document.kind === "bill" &&
+      (level === "all" || level === "rates") &&
+      typed.tdsKind !== undefined
+        ? typed.tdsKind
+        : document.tdsKind,
   }
   if (header.dueDate < header.date)
     throw new AppError("INVALID", "This is before the document's own date.", "dueDate")
@@ -141,6 +148,7 @@ async function prepare(
   if (
     priced &&
     header.reverseCharge === document.reverseCharge &&
+    header.tdsKind === document.tdsKind &&
     JSON.stringify(priced.lines.map(facts)) === JSON.stringify(old.map(facts))
   )
     priced = null
@@ -167,6 +175,19 @@ async function apply(
       : header.shipToId
         ? await findShipTo(workspace, header.shipToId)
         : null
+  const tds =
+    priced && document.kind === "bill"
+      ? await findTds(
+          workspace,
+          {
+            contactId: document.contactId,
+            date: document.date,
+            tdsKind: header.tdsKind,
+            ...priced.header,
+          },
+          document.id
+        )
+      : null
   let after = document
   const write = async () => {
     const [row] = await savingReference(() =>
@@ -177,6 +198,7 @@ async function apply(
             ...header,
             shipTo,
             ...priced?.header,
+            ...(tds && { ...tds, settled: document.settled - document.tds + tds.tds }),
             pendingChange: null,
             revision: document.revision + 1,
             version: document.version + 1,

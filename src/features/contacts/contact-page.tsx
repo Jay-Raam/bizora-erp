@@ -24,6 +24,7 @@ import { useApi } from "@/lib/use-api"
 import { useChange } from "@/lib/use-change"
 import { stateName } from "@/shared/india"
 import { formatMoney } from "@/shared/money"
+import { TDS_KINDS } from "@/shared/tds"
 import { DOCUMENT_KINDS, PARTY, type Side } from "@/shared/trade/document-kinds"
 import { ContactSheet } from "./contact-sheet"
 
@@ -68,7 +69,7 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
       )}
       <Actions side={side} contact={contact} />
       <Facts
-        className={side === "sales" ? "lg:grid-cols-6" : "lg:grid-cols-5"}
+        className="lg:grid-cols-6"
         facts={[
           { label: "GSTIN", value: contact.gstin ?? "Not registered" },
           { label: "Address", value: contact.address },
@@ -77,7 +78,7 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
           { label: "Days to pay", value: contact.termsDays },
           ...(side === "sales"
             ? [{ label: "Credit limit", value: describeLimit(contact, mayRead) }]
-            : []),
+            : [{ label: "TDS", value: describeTds(contact) }]),
         ]}
       />
       {mayRead && (
@@ -91,6 +92,12 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
       <RecordHistory entityType="contact" entityId={contact.id} />
     </div>
   )
+}
+
+function describeTds({ tdsKind, hasPan }: Contact) {
+  if (!tdsKind) return "None"
+  const { label } = TDS_KINDS[tdsKind]
+  return hasPan ? label : `${label}. The PAN is missing.`
 }
 
 /** What is left of it only for people who may see what the customer owes. */

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Controller, useForm, type Path } from "react-hook-form"
+import { Controller, useForm, useWatch, type Path } from "react-hook-form"
 import { toast } from "sonner"
 import { SelectField } from "@/components/common/select-field"
 import { SubmitButton } from "@/components/common/submit-button"
@@ -18,6 +18,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { TDS_OPTIONS } from "@/features/trade/kinds"
 import { useBranchNote } from "@/features/workspace/branch-note"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { SaveContactDocument, type ContactQuery } from "@/graphql/generated/graphql"
@@ -97,6 +105,8 @@ export function ContactSheet({
           phone: contact.phone,
           termsDays: contact.termsDays,
           creditLimit: contact.creditLimit,
+          pan: contact.gstin ? "" : (contact.pan ?? ""),
+          tdsKind: contact.tdsKind,
         }
       : {
           name: "",
@@ -109,9 +119,15 @@ export function ContactSheet({
           phone: "",
           termsDays: 30,
           creditLimit: null,
+          pan: "",
+          tdsKind: null,
         },
   })
   const { errors, isSubmitting } = form.formState
+  const [isVendor, gstin] = useWatch({
+    control: form.control,
+    name: ["isVendor", "gstin"],
+  })
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -198,6 +214,45 @@ export function ContactSheet({
               />
             )}
           />
+          {isVendor && (
+            <>
+              <Controller
+                control={form.control}
+                name="tdsKind"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel htmlFor="tdsKind">Hold back tax (TDS)</FieldLabel>
+                    <Select
+                      value={field.value ?? "none"}
+                      onValueChange={(value) =>
+                        field.onChange(value === "none" ? null : value)
+                      }
+                    >
+                      <SelectTrigger id="tdsKind" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TDS_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>Each new bill starts with this.</FieldDescription>
+                  </Field>
+                )}
+              />
+              {gstin.trim() === "" && (
+                <TextField
+                  label="PAN"
+                  className="[&_input]:uppercase"
+                  hint="Kept encrypted. Without it, much more tax is held back."
+                  {...text("pan")}
+                />
+              )}
+            </>
+          )}
           <fieldset className="flex flex-col gap-3 sm:col-span-2">
             {(["isCustomer", "isVendor"] as const).map((name) => (
               <Controller

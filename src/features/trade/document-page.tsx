@@ -23,6 +23,7 @@ import { formatDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { stateName } from "@/shared/india"
 import { formatMoney, formatQuantity } from "@/shared/money"
+import { TDS_KINDS } from "@/shared/tds"
 import {
   DOCUMENT_KINDS,
   isNote,
@@ -132,6 +133,7 @@ function Details({ document }: { document: TradeDocument }) {
           label: "Reverse charge",
           value: document.reverseCharge ? "Yes, we pay the GST" : null,
         },
+        { label: "TDS", value: describeTds(document) },
         {
           label: "Goods",
           value: isNote(document.kind)
@@ -153,6 +155,12 @@ function Details({ document }: { document: TradeDocument }) {
       ]}
     />
   )
+}
+
+function describeTds({ tdsKind, tds }: TradeDocument) {
+  if (!tdsKind) return null
+  const { label } = TDS_KINDS[tdsKind]
+  return tds > 0 ? label : `${label}, below the limit`
 }
 
 function DocumentLink({ link }: { link: Pick<TradeDocument, "id" | "kind" | "number"> }) {
@@ -227,6 +235,20 @@ function Lines({ document }: { document: TradeDocument }) {
           <dt>Total</dt>
           <dd>{formatMoney(document.total)}</dd>
         </div>
+        {document.tds > 0 && (
+          <>
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">
+                TDS, {formatRate(document.tdsRate)} of {formatMoney(document.tdsBase)}
+              </dt>
+              <dd>- {formatMoney(document.tds)}</dd>
+            </div>
+            <div className="flex justify-between font-medium">
+              <dt>Goes to the vendor</dt>
+              <dd>{formatMoney(document.total - document.tds)}</dd>
+            </div>
+          </>
+        )}
       </dl>
     </section>
   )

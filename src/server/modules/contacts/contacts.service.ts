@@ -2,12 +2,14 @@ import "server-only"
 import { and, eq, isNull, or, sql } from "drizzle-orm"
 import { stateName } from "@/shared/india"
 import { formatMoney } from "@/shared/money"
+import { panOf, TDS_KINDS } from "@/shared/tds"
 import type { ContactValues } from "@/shared/trade/contact.schema"
 import type { Side } from "@/shared/trade/document-kinds"
 import { contacts, documents, payments } from "../../db/schema"
 import { outerColumn } from "../../db/outer-column"
 import type { Permission } from "@/shared/permissions"
 import { AppError, notAllowed, notFound } from "../../errors"
+import { decrypt, encrypt } from "../../security/crypto"
 import {
   contains,
   pageAfter,
@@ -35,12 +37,27 @@ const LABELS = {
   phone: "Phone",
   termsDays: "Days to pay",
   limit: "Credit limit",
+  panEnd: "PAN",
+  tds: "TDS",
 }
 
 type Contact = typeof contacts.$inferSelect
 
+const panContext = (id: string) => `contact-pan:${id}`
+/** As a whole only for the tax itself and for whoever may change the contact. */
+export const readContactPan = ({
+  id,
+  gstin,
+  pan,
+}: Pick<Contact, "id" | "gstin" | "pan">) =>
+  panOf(gstin, pan && decrypt(pan, panContext(id)))
+
 const describe = (contact: Contact) => ({
   ...contact,
+  panEnd: contact.pan
+    ? `Ends in ${readContactPan({ ...contact, gstin: null })!.slice(-4)}`
+    : "",
+  tds: contact.tdsKind ? TDS_KINDS[contact.tdsKind].label : "",
   state: stateName(contact.stateCode),
   limit: contact.creditLimit === null ? "No limit" : formatMoney(contact.creditLimit),
   role: [contact.isCustomer && "Customer", contact.isVendor && "Vendor"]
@@ -102,7 +119,8 @@ export async function saveContact(
   input: ContactValues
 ): Promise<string> {
   const { tx, access } = workspace
-  const values = { ...input, gstin: input.gstin || null }
+  const { pan, ...typed } = input
+  const values = { ...typed, gstin: input.gstin || null }
   const before = id ? await lockContact(workspace, id) : null
   const branchIds = before ? before.branchIds : newList(workspace)
   checkMay(
@@ -112,12 +130,21 @@ export async function saveContact(
     ...(before ? [before] : [])
   )
   await refuseSameGstin(workspace, id, values.gstin, branchIds)
-  const [after] = id
+  const [saved] = id
     ? await tx.update(contacts).set(values).where(eq(contacts.id, id)).returning()
     : await tx
         .insert(contacts)
         .values({ ...values, branchIds, orgId: access.organisation.id })
         .returning()
+  // Locked to the contact it belongs to, so that it opens nowhere else.
+  const [after] =
+    pan === undefined || pan === null
+      ? [saved]
+      : await tx
+          .update(contacts)
+          .set({ pan: pan === "" ? null : encrypt(pan, panContext(saved.id)) })
+          .where(eq(contacts.id, saved.id))
+          .returning()
   const changes = findChanges(LABELS, before ? describe(before) : {}, describe(after))
   if (changes.length > 0) {
     await recordHistory(workspace, {
@@ -322,6 +349,8 @@ export async function getContact(workspace: Workspace, id: string) {
       address: contacts.address,
       termsDays: contacts.termsDays,
       creditLimit: contacts.creditLimit,
+      pan: contacts.pan,
+      tdsKind: contacts.tdsKind,
       owesUs: owed(workspace, "sales"),
       weOwe: owed(workspace, "purchases"),
     })
@@ -339,5 +368,8 @@ export async function getContact(workspace: Workspace, id: string) {
         (right) => contact.isVendor && access.canSomewhere(right)
       ))
   if (!mayRead) throw notFound("The contact")
-  return contact
+  const pan = readContactPan(contact)
+  const mayChangeIt =
+    access.canSomewhere("vendor.edit") || access.canSomewhere("customer.edit")
+  return { ...contact, hasPan: pan !== null, pan: mayChangeIt ? pan : null }
 }

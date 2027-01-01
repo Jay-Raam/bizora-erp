@@ -9,6 +9,8 @@ type Facts = {
   dueDate: string
   total: number
   settled: number
+  /** The part of it that was held back as tax, before anything was paid. */
+  tds: number
 }
 
 const STATES = {
@@ -33,11 +35,11 @@ export const isLate = (document: Facts) =>
 
 /** What a person wants to know: paid, late or still open. The API stores only that it is open. */
 export function documentState(document: Facts): keyof typeof STATES {
-  const { kind, status, settled, total } = document
+  const { kind, status, settled, total, tds } = document
   if (status !== "open" || !DOCUMENT_KINDS[kind].posts) return status
   if (settled >= total) return isNote(kind) ? "used" : "paid"
   if (isLate(document)) return "overdue"
-  return settled > 0 && !isNote(kind) ? "partial" : "open"
+  return settled > tds && !isNote(kind) ? "partial" : "open"
 }
 
 export const documentStateText = (document: Facts) =>

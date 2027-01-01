@@ -11,6 +11,8 @@ export type SystemKey =
   | "inventory"
   | "cost_of_goods"
   | "reverse_charge"
+  /** Held back from vendors, and owed to the government. */
+  | "tds_vendors"
   /** Goods that are in stock and not billed yet. */
   | "goods_received"
   | "stock_differences"

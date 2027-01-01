@@ -43,6 +43,9 @@ query Contact($at: PlaceInput!, $id: ID!) {
     phone
     termsDays
     creditLimit
+    pan
+    hasPan
+    tdsKind
     closed
     owesUs
     weOwe
@@ -94,6 +97,7 @@ query Documents(
       branch
       total
       settled
+      tds
       status
     }
   }
@@ -125,6 +129,10 @@ query Document($at: PlaceInput!, $id: ID!) {
     igst
     total
     settled
+    tdsKind
+    tdsBase
+    tdsRate
+    tds
     status
     editable
     editWhy

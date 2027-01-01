@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { MAX_AMOUNT } from "../money"
+import { ALL_TDS_KINDS, PAN } from "../tds"
 import { isValidGstin, PARTY_STATES } from "../india"
 
 export const contactSchema = z
@@ -33,6 +34,14 @@ export const contactSchema = z
       .min(0, "0 or more.")
       .max(MAX_AMOUNT, "That is too much.")
       .nullish(),
+    /** Left out, both stay as they were. */
+    pan: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine((pan) => pan === "" || PAN.test(pan), "A PAN looks like ABCPK1234F.")
+      .nullish(),
+    tdsKind: z.enum(ALL_TDS_KINDS).nullish(),
   })
   .superRefine((contact, context) => {
     const refuse = (path: string, message: string) =>

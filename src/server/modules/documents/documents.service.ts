@@ -29,6 +29,7 @@ import { checkCreditLimit, findOpenContact } from "../contacts/contacts.service"
 import { whileMonthOpen } from "../gst/tax-month"
 import { findChanges } from "../history/record"
 import { checkBooksOpen } from "../ledger/ledger.service"
+import { findTds, tdsKindOf, updateTds } from "../tds/work-out"
 import { findShipTo } from "../organisation/profile.service"
 import {
   issueDocument,
@@ -73,7 +74,9 @@ export async function saveDocument(
   const shipToId = kind === "purchaseOrder" ? (values.shipToId ?? null) : null
   // Written down as text already now, so that the draft shows where the goods will go.
   const shipTo = shipToId ? await findShipTo(workspace, shipToId) : null
+  const tdsKind = kind === "bill" ? await tdsKindOf(workspace, values) : null
   const row = {
+    ...(await findTds(workspace, { contactId, date, tdsKind, ...header }, id)),
     branchId,
     contactId,
     date,
@@ -219,7 +222,10 @@ async function checkGoods(workspace: Workspace, document: Document) {
     )
 }
 
-async function issue(workspace: Workspace, document: Document) {
+async function issue(workspace: Workspace, draft: Document) {
+  // Other bills of this vendor may have been issued since it was written.
+  const document =
+    draft.kind === "bill" ? { ...draft, ...(await updateTds(workspace, draft)) } : draft
   const issued = await issueDocument(workspace, document)
   await record(workspace, issued, "issued", [
     { field: "Number", before: null, after: issued.number },
@@ -290,7 +296,7 @@ export async function cancelDocument(workspace: Workspace, id: string) {
     await undoSettlements(workspace, now)
     await addSettled(workspace.tx, id, -document.settled)
   } else {
-    if (document.settled > 0)
+    if (document.settled > document.tds)
       throw conflict(`This ${label} is already paid or reduced. Cancel that first.`)
     if (await findDerived(workspace, id))
       throw conflict(`Another document was made from this ${label}. Cancel that first.`)
@@ -331,6 +337,7 @@ export async function convertDocument(
     date: today,
     dueDate: addDays(today, contact.termsDays),
     reference: "",
+    tdsKind: contact.tdsKind,
     lines,
   })
   await tx

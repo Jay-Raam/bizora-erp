@@ -68,6 +68,7 @@ export const LABELS = {
   reference: "Vendor's number",
   taxable: "Before tax",
   total: "Total",
+  tds: "TDS",
 }
 export const describe = (document: Document) => ({
   date: formatDate(document.date),
@@ -76,6 +77,7 @@ export const describe = (document: Document) => ({
   reference: document.reference,
   taxable: formatMoney(document.taxable),
   total: formatMoney(document.total),
+  tds: document.tds > 0 ? formatMoney(document.tds) : "",
 })
 
 export async function price(

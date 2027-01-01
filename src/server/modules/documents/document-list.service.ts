@@ -82,6 +82,7 @@ const listFields = {
   branch: branches.name,
   total: documents.total,
   settled: documents.settled,
+  tds: documents.tds,
   status: documents.status,
 }
 

@@ -281,6 +281,13 @@ function statement(side: Side): RunReport {
           from ${events(side)} v join documents d on d.id = v.id
           where v.org_id = ${orgId} and v.contact_id = ${contactId} and v.date <= ${period.to}
           union all
+          -- Held back as tax, so the vendor is not owed it.
+          select v.date::text, case when v.sign = 1 then 'tds' else 'tds.cancelled' end, d.id, d.number, d.reference,
+            (-v.sign * d.tds)::text
+          from ${events(side)} v join documents d on d.id = v.id
+          where v.org_id = ${orgId} and v.contact_id = ${contactId} and v.date <= ${period.to}
+            and d.kind = 'bill' and d.tds > 0
+          union all
           select e.date::text, e.source_type, p.id, p.number, p.reference,
             (case when e.source_type = ${source} then -p.amount else p.amount end)::text
           from journal_entries e join payments p on p.org_id = e.org_id and p.id = e.source_id
@@ -306,13 +313,16 @@ function statement(side: Side): RunReport {
       const [kind, cancelled] = line.type.split(".")
       const isRefund = kind === "refund"
       const isPayment = kind === source || isRefund
+      const document = kind === "tds" ? "bill" : (kind as DocumentKind)
       const label = isRefund
         ? "Advance refunded"
-        : isPayment
-          ? side === "sales"
-            ? "Received"
-            : "Paid"
-          : DOCUMENT_KINDS[kind as DocumentKind].label
+        : kind === "tds"
+          ? "TDS held back"
+          : isPayment
+            ? side === "sales"
+              ? "Received"
+              : "Paid"
+            : DOCUMENT_KINDS[document].label
       rows.push(
         row(
           [
@@ -326,7 +336,7 @@ function statement(side: Side): RunReport {
           ],
           isPayment
             ? `${path}?open=${line.id}`
-            : `${DOCUMENT_KINDS[kind as DocumentKind].path}/${line.id}`
+            : `${DOCUMENT_KINDS[document].path}/${line.id}`
         )
       )
     }

@@ -113,6 +113,7 @@ export async function issueDocument(
         entryId: entry?.id,
         taxPeriod,
         terms,
+        ...(kind === "bill" && { settled: document.tds }),
         // Invoices carry the name of the business. The branch gives the address and the GSTIN.
         ...copyParties(
           kind,
@@ -264,6 +265,7 @@ async function post(
     revision: document.revision,
     lines: await toEntryLines(workspace, [
       ...(isNote(kind) ? swapSides(postings) : postings),
+      ...(kind === "bill" ? heldBack(document.tds) : []),
       ...differencePostings(difference),
       ...priceChange(
         sum(counted.filter((line) => billed.has(line.id)).map(costOf)) -
@@ -272,6 +274,15 @@ async function post(
     ]),
   })
 }
+
+/** The vendor gets this much less, and the government gets it. */
+const heldBack = (tds: Paise): Posting[] =>
+  tds === 0
+    ? []
+    : [
+        { account: "payables", debit: tds, credit: 0 },
+        { account: "tds_vendors", debit: 0, credit: tds },
+      ]
 
 /** The bill asks `more` than the goods were received at. The receipt is cleared exactly. */
 function priceChange(more: Paise): Posting[] {

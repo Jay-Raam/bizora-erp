@@ -237,7 +237,7 @@ function OpenActions({
   const [taking, setTaking] = useState(false)
   const cancel = useChange(CancelDocumentDocument, `${label} cancelled`)
   const close = useChange(CloseDocumentDocument, `${label} closed`)
-  const isUntouched = document.settled === 0 && document.madeFrom.length === 0
+  const isUntouched = document.settled <= document.tds && document.madeFrom.length === 0
   const payment = PAYMENTS[side]
 
   return (

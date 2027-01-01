@@ -464,10 +464,16 @@ function Totals({
             <Text>Total</Text>
             <Text>{formatMoney(document.total)}</Text>
           </View>
-          {isOwed && document.settled > 0 && (
+          {isOwed && document.tds > 0 && (
+            <View style={s.between}>
+              <Text>TDS held back</Text>
+              <Text>{formatMoney(document.tds)}</Text>
+            </View>
+          )}
+          {isOwed && document.settled > document.tds && (
             <View style={s.between}>
               <Text>Paid or credited</Text>
-              <Text>{formatMoney(document.settled)}</Text>
+              <Text>{formatMoney(document.settled - document.tds)}</Text>
             </View>
           )}
         </View>

@@ -821,13 +821,18 @@ type Contact {
   creditLimit: Paise
   email: String!
   gstin: String
+  hasPan: Boolean!
   id: ID!
   isCustomer: Boolean!
   isVendor: Boolean!
   name: String!
   owesUs: Paise!
+
+  """Only for people who may change contacts."""
+  pan: String
   phone: String!
   stateCode: String!
+  tdsKind: TdsKind
   termsDays: Int!
   weOwe: Paise!
 }
@@ -840,8 +845,10 @@ input ContactInput {
   isCustomer: Boolean!
   isVendor: Boolean!
   name: String!
+  pan: String
   phone: String!
   stateCode: String!
+  tdsKind: TdsKind
   termsDays: Int!
 }
 
@@ -957,6 +964,8 @@ type Document {
   reverseCharge: Boolean!
   selfNumber: String
   seller: Party
+
+  """Paid, covered by notes, or held back as tax."""
   settled: Paise!
   settledBy: [Settlement!]!
   sgst: Paise!
@@ -965,6 +974,10 @@ type Document {
   source: DocumentLink
   status: DocumentStatus!
   taxable: Paise!
+  tds: Paise!
+  tdsBase: Paise!
+  tdsKind: TdsKind
+  tdsRate: Int!
   total: Paise!
 }
 
@@ -1008,6 +1021,11 @@ input DocumentInput {
 
   """Only on orders. Empty for the branch itself."""
   shipToId: ID
+
+  """
+  Only on bills: what is held back as tax. Left out, as usual for the vendor. Null for none.
+  """
+  tdsKind: TdsKind
 }
 
 enum DocumentKind {
@@ -1087,6 +1105,7 @@ type DocumentRow {
   reference: String!
   settled: Paise!
   status: DocumentStatus!
+  tds: Paise!
   total: Paise!
 }
 
@@ -1932,6 +1951,7 @@ type Mutation {
   cancelPayment(at: PlaceInput!, id: ID!): Boolean!
   cancelRefund(at: PlaceInput!, id: ID!): Boolean!
   cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
+  cancelTdsPayment(at: PlaceInput!, id: ID!): Boolean!
   cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
   changeMeeting(at: PlaceInput!, id: ID!, values: MeetingInput!): Boolean!
   changePassword(next: String!): Boolean!
@@ -2071,6 +2091,7 @@ type Mutation {
   openChatAsAdmin(at: PlaceInput!, id: ID!, reason: String!): Boolean!
   openChatPin(at: PlaceInput!, proof: String!): OpenedChatPin!
   payExpense(at: PlaceInput!, date: Day!, id: ID!, paidFromId: ID!): Boolean!
+  payTds(at: PlaceInput!, values: TdsPaymentInput!): ID!
   planMeeting(at: PlaceInput!, people: [ID!]!, values: MeetingInput!): ID!
 
   """Takes the authenticator code, or the password when no app is set up."""
@@ -2297,6 +2318,9 @@ type Mutation {
   """An admin takes somebody out. With one's own id it means leaving."""
   takeFromChatGroup(at: PlaceInput!, id: ID!, personId: ID!): Boolean!
   takeRole(at: PlaceInput!, id: ID!): Boolean!
+
+  """Every bill of a quarter with its tax, each PAN in full."""
+  tdsBillsFile(at: PlaceInput!, quarter: Int!, year: Int!): String!
 
   """Pay and tax of one quarter, with each PAN, for the TDS statement."""
   tdsFile(at: PlaceInput!, quarter: Int!, year: Int!): String!
@@ -3295,6 +3319,9 @@ type Query {
   settlement(at: PlaceInput!, employeeId: ID!, lastDay: Day!, needsYears: Int!): LeaverSettlement!
   statutoryBonus(at: PlaceInput!, limit: Paise!, rate: Int!, year: Int!): [BonusLine!]!
   stockMovements(after: ID, at: PlaceInput!, itemId: ID!): StockMovements!
+
+  """Tax held back from vendors, and what was paid to the government."""
+  tdsYear(at: PlaceInput!, year: Int!): TdsYear!
   team(after: String, at: PlaceInput!, first: Int, search: String, sort: TeamSort): TeamPage!
   transfer(at: PlaceInput!, id: ID!): Transfer!
 
@@ -3717,6 +3744,63 @@ input TaxesInput {
   cgst: Paise!
   igst: Paise!
   sgst: Paise!
+}
+
+enum TdsKind {
+  commission
+  contractor
+  director
+  goods
+  professional
+  rentBuilding
+  rentMachine
+  technical
+}
+
+type TdsMonth {
+  deducted: Paise!
+  dueOn: Day!
+  kinds: [TdsOfKind!]!
+
+  """Below zero when a bill was changed after its tax was paid."""
+  left: Paise!
+  month: String!
+  paid: Paise!
+}
+
+type TdsOfKind {
+  bills: Int!
+
+  """To choose on the income tax portal."""
+  code: String!
+  kind: TdsKind!
+  tax: Paise!
+}
+
+type TdsPayment {
+  account: String!
+  amount: Paise!
+  bsrCode: String!
+  cancelled: Boolean!
+  challan: String!
+  date: Day!
+  id: ID!
+  month: String!
+}
+
+input TdsPaymentInput {
+  accountId: ID!
+  amount: Paise!
+  branchId: ID!
+  bsrCode: String!
+  challan: String!
+  date: Day!
+  month: String!
+}
+
+type TdsYear {
+  months: [TdsMonth!]!
+  payments: [TdsPayment!]!
 }
 
 type TeamPage {

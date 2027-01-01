@@ -20,6 +20,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core"
+import { ALL_TDS_KINDS } from "../../shared/tds"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
 import { EVERY } from "../../shared/trade/recurring"
 import { EXPENSE_STATUSES } from "../../shared/trade/expense.schema"
@@ -942,6 +943,10 @@ export const contacts = pgTable(
     termsDays: smallint("terms_days").notNull().default(30),
     /** The most that a customer may owe, over all branches. Empty for no limit. */
     creditLimit: bigint("credit_limit", { mode: "number" }),
+    /** Encrypted. Only for vendors without a GSTIN, which would hold it. */
+    pan: bytes("pan"),
+    /** What is usually held back from a vendor as tax. Each bill can say otherwise. */
+    tdsKind: text("tds_kind", { enum: ALL_TDS_KINDS }),
     closedAt: moment("closed_at"),
     /** The branches that see it. Empty (null) for every branch. */
     branchIds: uuid("branch_ids").array(),
@@ -1065,7 +1070,14 @@ export const documents = pgTable(
     igst: paise("igst").notNull(),
     /** What the other party owes or is owed. Without the tax when the charge is reversed. */
     total: paise("total").notNull(),
-    /** Paid, or covered by notes. */
+    /** Held back from a bill as tax. It counts as settled, because the vendor is not owed it. */
+    tdsKind: text("tds_kind", { enum: ALL_TDS_KINDS }),
+    /** The amount it is worked out from, which can include earlier bills. */
+    tdsBase: paise("tds_base").notNull().default(0),
+    /** In hundredths of a percent. */
+    tdsRate: integer("tds_rate").notNull().default(0),
+    tds: paise("tds").notNull().default(0),
+    /** Paid, covered by notes, or held back as tax. */
     settled: paise("settled").notNull().default(0),
     status: text("status", { enum: DOCUMENT_STATUSES }).notNull().default("draft"),
     version: integer("version").notNull().default(1),
@@ -1112,6 +1124,7 @@ export const documents = pgTable(
         sql`${table.kind} = 'bill' and ${table.reference} <> '' and ${table.status} not in ('cancelled', 'discarded')`
       ),
     check("documents_settled", sql`${table.settled} between 0 and ${table.total}`),
+    check("documents_tds", sql`${table.tds} between 0 and ${table.total}`),
     foreignKey({
       columns: [table.orgId, table.branchId],
       foreignColumns: [branches.orgId, branches.id],
@@ -2763,6 +2776,44 @@ export const bankMatchEntries = pgTable(
     foreignKey({
       columns: [table.entryId, table.lineNumber],
       foreignColumns: [journalLines.entryId, journalLines.lineNumber],
+    }),
+  ]
+)
+
+/** Tax held back from vendors in one month, paid to the government with one challan. */
+export const tdsPayments = pgTable(
+  "tds_payments",
+  {
+    id: id(),
+    orgId: orgId(),
+    /** Whose bank paid. */
+    branchId: uuid("branch_id").notNull(),
+    /** The month of the bills, such as "2026-12". */
+    month: text("month").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    amount: paise("amount").notNull(),
+    /** How much of it was held back in which branch. */
+    parts: jsonb("parts").$type<{ branchId: string; amount: number }[]>().notNull(),
+    accountId: uuid("account_id").notNull(),
+    bsrCode: text("bsr_code").notNull(),
+    challan: text("challan").notNull(),
+    entryId: uuid("entry_id").notNull(),
+    cancelledAt: moment("cancelled_at"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("tds_payments_month").on(table.orgId, table.month),
+    check("tds_payments_amount", sql`${table.amount} > 0`),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.entryId],
+      foreignColumns: [journalEntries.orgId, journalEntries.id],
     }),
   ]
 )

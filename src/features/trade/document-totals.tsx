@@ -40,6 +40,7 @@ export function DocumentTotals({
   const { treatment, taxable, cgst, sgst, igst, tax } = useTotals(kind)
   const total = treatment?.reverseCharge ? taxable : taxable + tax
   const branchId = useWatch<DocumentFormInput, "branchId">({ name: "branchId" })
+  const tdsKind = useWatch<DocumentFormInput, "tdsKind">({ name: "tdsKind" })
   const levels = useApprovalWhileTyping(
     { kind: isApprovalKind(kind) ? kind : "bill", branchId, amount: total },
     isApprovalKind(kind) && !change
@@ -72,6 +73,11 @@ export function DocumentTotals({
       </dl>
       {treatment && (
         <p className="text-sm text-muted-foreground">{explain(side, treatment)}</p>
+      )}
+      {kind === "bill" && tdsKind !== "" && (
+        <p className="text-sm">
+          TDS comes off this once the bill is saved. The vendor then gets the rest.
+        </p>
       )}
       <Separator />
       <p className="text-sm text-muted-foreground">

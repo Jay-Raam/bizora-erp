@@ -122,6 +122,7 @@ export const NAVIGATION: NavigationItem[] = [
     children: [
       { title: "Returns", path: "/gst", rights: ["gstReturn.view"] },
       { title: "Match purchases", path: "/gst/matching", rights: ["gstMatching.view"] },
+      { title: "TDS on bills", path: "/gst/tds", rights: ["tds.view"] },
     ],
   },
   {

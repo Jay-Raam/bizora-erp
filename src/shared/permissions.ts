@@ -294,6 +294,17 @@ export const PAGES = {
     path: "",
     actions: { view: "See the bank balance and what is due" },
   },
+  tds: {
+    menu: "GST",
+    label: "TDS on bills",
+    path: "/gst/tds",
+    actions: {
+      view: "See the tax held back from vendors",
+      add: "Record that it was paid to the government",
+      delete: "Cancel such a payment",
+    },
+    whole: ["view", "add", "delete"],
+  },
   gstReturn: {
     menu: "GST",
     label: "Returns",
@@ -648,7 +659,7 @@ export const STARTER_ROLES: StarterRole[] = [
       ...on(["item", "adjustment", "account", "journal", "closing", "bank"], WRITE),
       ...on(["expense"], WRITE),
       ...on(["budget"], ["view", "edit"]),
-      ...on(["trialBalance", "moneyAhead", "gstReturn", "gstMatching"]),
+      ...on(["trialBalance", "moneyAhead", "gstReturn", "gstMatching", "tds"]),
       ...on(["financeReport", "salesReport", "purchaseReport", "stockReport"]),
       ...on(["peopleReport", "payReport", "export"]),
       ...on(["employee", "salary", "transfer"], ["view"]),
@@ -738,7 +749,7 @@ export const STARTER_ROLES: StarterRole[] = [
         ["view"]
       ),
       ...on(["trialBalance", "moneyAhead", "bank", "employee", "team", "role"], ["view"]),
-      ...on(["gstReturn", "gstMatching"], ["view"]),
+      ...on(["gstReturn", "gstMatching", "tds"], ["view"]),
       ...on(["financeReport", "salesReport", "purchaseReport", "stockReport"]),
       ...on(["peopleReport", "export", "history"]),
       ...allWith("history"),

@@ -1,3 +1,5 @@
+import { formatRate } from "@/shared/gst"
+import { ALL_TDS_KINDS, TDS_KINDS } from "@/shared/tds"
 import {
   ALL_DOCUMENT_KINDS,
   DOCUMENT_KINDS,
@@ -32,3 +34,12 @@ export const PAYMENTS = {
     path: "/purchases/payments",
   },
 } as const
+
+/** For a vendor and for each of their bills. */
+export const TDS_OPTIONS = [
+  { value: "none", label: "No TDS" },
+  ...ALL_TDS_KINDS.map((kind) => ({
+    value: kind as string,
+    label: `${TDS_KINDS[kind].label}, ${formatRate(TDS_KINDS[kind].rate)}`,
+  })),
+]

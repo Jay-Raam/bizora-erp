@@ -2,6 +2,7 @@ import { z } from "zod"
 import { addDays, todayInIndia } from "../dates"
 import { PARTY_STATES } from "../india"
 import { MAX_AMOUNT } from "../money"
+import { ALL_TDS_KINDS } from "../tds"
 import {
   amountText,
   optionalQuantityText,
@@ -58,6 +59,8 @@ const documentFields = {
   notes: z.string().trim().max(500, "Use 500 characters at most."),
   /** Only on orders: the unit where the goods go. Empty for the branch itself. */
   shipToId: z.uuid("Choose a unit.").nullish(),
+  /** Only on bills: what is held back as tax. Left out, as usual for the vendor. Null for none. */
+  tdsKind: z.enum(ALL_TDS_KINDS).nullish(),
 }
 const dueAfterDate = (document: { date: string; dueDate: string }) =>
   document.dueDate >= document.date
@@ -122,6 +125,9 @@ export const documentFormSchema = z
     ...documentFields,
     contact: picked("Choose who it is for."),
     shipToId: z.string().transform((id) => id || null),
+    tdsKind: z
+      .enum(["", ...ALL_TDS_KINDS])
+      .transform((kind) => (kind === "" ? null : kind)),
     lines: z.array(lineFormSchema).min(1, "Add at least one line.").max(MAX_LINES),
   })
   .refine(dueAfterDate, dueTooEarly)

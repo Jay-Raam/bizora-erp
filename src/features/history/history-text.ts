@@ -95,6 +95,8 @@ const ACTIONS: Record<string, string> = {
   "payment.withdrawn": "Took a payment back from approval",
   "credit.used": "Used an advance or note",
   "data.exported": "Took data out",
+  "tds.paid": "Recorded TDS paid to the government",
+  "tds.cancelled": "Cancelled a payment of TDS",
   "gst.filed": "Marked a GST return as filed",
   "gst.reopened": "Opened a GST month again",
   "gst.vendorReport": "Loaded a GSTR-2B file",

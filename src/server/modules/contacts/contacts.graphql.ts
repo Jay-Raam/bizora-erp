@@ -5,6 +5,7 @@ import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
+import { TdsKindEnum } from "../tds/tds-kind"
 import * as service from "./contacts.service"
 import { mayReadContacts } from "./contacts.service"
 
@@ -51,6 +52,12 @@ const Contact = builder
         nullable: true,
         description: "The most a customer may owe. Empty for no limit.",
       }),
+      pan: t.exposeString("pan", {
+        nullable: true,
+        description: "Only for people who may change contacts.",
+      }),
+      hasPan: t.exposeBoolean("hasPan"),
+      tdsKind: t.expose("tdsKind", { type: TdsKindEnum, nullable: true }),
       closed: t.boolean({ resolve: (contact) => contact.closedAt !== null }),
       owesUs: t.expose("owesUs", { type: "Paise" }),
       weOwe: t.expose("weOwe", { type: "Paise" }),
@@ -69,6 +76,8 @@ const ContactInput = builder.inputType("ContactInput", {
     phone: t.string({ required: true }),
     termsDays: t.int({ required: true }),
     creditLimit: t.field({ type: "Paise" }),
+    pan: t.string(),
+    tdsKind: t.field({ type: TdsKindEnum }),
   }),
 })
 

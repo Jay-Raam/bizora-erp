@@ -40,6 +40,7 @@ import "../modules/payroll/payroll.graphql"
 import "../modules/bank/bank.graphql"
 import "../modules/reports/reports.graphql"
 import "../modules/gst/gst.graphql"
+import "../modules/tds/tds.graphql"
 import "../modules/approval-subjects"
 
 export const schema = guardSchema(builder.toSchema())

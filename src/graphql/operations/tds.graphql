@@ -1,0 +1,39 @@
+query TdsYear($at: PlaceInput!, $year: Int!) {
+  tdsYear(at: $at, year: $year) {
+    months {
+      month
+      deducted
+      paid
+      left
+      dueOn
+      kinds {
+        kind
+        code
+        bills
+        tax
+      }
+    }
+    payments {
+      id
+      month
+      date
+      amount
+      account
+      bsrCode
+      challan
+      cancelled
+    }
+  }
+}
+
+mutation PayTds($at: PlaceInput!, $values: TdsPaymentInput!) {
+  payTds(at: $at, values: $values)
+}
+
+mutation CancelTdsPayment($at: PlaceInput!, $id: ID!) {
+  cancelTdsPayment(at: $at, id: $id)
+}
+
+mutation TdsBillsFile($at: PlaceInput!, $year: Int!, $quarter: Int!) {
+  tdsBillsFile(at: $at, year: $year, quarter: $quarter)
+}
