@@ -32,7 +32,7 @@ export function NewAdminKey({ onDone }: { onDone?: () => void }) {
       })
     },
     onSuccess: async () => {
-      toast.success("Super admin key saved")
+      toast.success("Secret phrase saved")
       onDone?.()
       await refresh()
     },
@@ -75,12 +75,11 @@ export function NewAdminKey({ onDone }: { onDone?: () => void }) {
           <CopyIcon /> Copy
         </Button>
         <p className="mt-2 text-muted-foreground">
-          It is shown only now. If it is lost, chats from before cannot be opened by the
-          super admin again.
+          It is shown only now. Nobody can look it up for you.
         </p>
       </div>
       <Field data-invalid={save.isError}>
-        <FieldLabel htmlFor="phrase">Type the phrase to show that you have it</FieldLabel>
+        <FieldLabel htmlFor="phrase">Type the phrase above again, to be sure you have it</FieldLabel>
         <Input
           id="phrase"
           autoComplete="off"

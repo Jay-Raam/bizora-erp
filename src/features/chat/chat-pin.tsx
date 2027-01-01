@@ -122,7 +122,7 @@ export function NewPin({
       <p className="text-muted-foreground">
         {forgotten
           ? "Your old messages cannot be opened again with a new PIN. New messages work as before."
-          : "Your messages are end-to-end encrypted. The PIN opens them when you use another phone or computer. Nobody can look it up for you, so keep it safe."}
+          : "Your messages are encrypted. The PIN opens them when you use another phone or computer. Nobody can look it up for you, so keep it safe. This is a work chat: your company can open chats when it has a reason."}
       </p>
       <form noValidate onSubmit={submit}>
         <FieldGroup>

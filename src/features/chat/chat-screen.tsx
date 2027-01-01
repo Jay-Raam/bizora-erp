@@ -58,8 +58,8 @@ function SwitchOn() {
   return (
     <ChatStep title="Switch chat on for your company">
       <p className="text-muted-foreground">
-        Messages are end-to-end encrypted: only the people in a chat can read them. As the
-        super admin you can open a chat too, with a secret phrase that only you have.
+        Messages are encrypted. Your secret phrase switches chat on. Write it down and
+        keep it safe.
       </p>
       <NewAdminKey />
     </ChatStep>

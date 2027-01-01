@@ -49,8 +49,8 @@ export function MeetingDialog({ open, onClose, ...form }: Props) {
         <DialogHeader>
           <DialogTitle>{form.meeting ? "Change meeting" : "New meeting"}</DialogTitle>
           <DialogDescription>
-            Its call and chat are end-to-end encrypted. Its title and time are not,
-            because reminders need them.
+            Its call and chat are encrypted. Its title and time are not, because reminders
+            need them.
           </DialogDescription>
         </DialogHeader>
         <MeetingForm {...form} onClose={onClose} />

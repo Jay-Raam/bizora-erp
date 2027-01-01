@@ -114,8 +114,7 @@ export function StatusList({
           <DialogHeader>
             <DialogTitle>Add to my status</DialogTitle>
             <DialogDescription>
-              Your whole team sees it for 24 hours. Then it is erased. It is end-to-end
-              encrypted, and your super admin can open it.
+              Your whole team sees it for 24 hours. Then it is erased.
             </DialogDescription>
           </DialogHeader>
           <StatusForm

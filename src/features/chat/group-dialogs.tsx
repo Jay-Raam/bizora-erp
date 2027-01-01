@@ -35,7 +35,7 @@ export function NewGroupDialog({ people, open, onClose }: Props & { people: Pers
         <DialogHeader>
           <DialogTitle>New group</DialogTitle>
           <DialogDescription>
-            You are its admin. Messages in it are end-to-end encrypted. Its name is not.
+            You are its admin. Messages in it are encrypted. Its name is not.
           </DialogDescription>
         </DialogHeader>
         <NewGroupForm people={people} onClose={onClose} />
