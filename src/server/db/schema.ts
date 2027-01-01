@@ -31,6 +31,7 @@ import {
 } from "../../shared/onboarding/company.schema"
 import { STAGES } from "../../shared/onboarding/setup.schema"
 import { PLACE_KINDS } from "../../shared/organisation/profile.schema"
+import { REPORT_REASONS } from "../../shared/chat/reports"
 import type { Address, OrganisationProfile } from "@/shared/organisation/profile.schema"
 import { IMAGE_KINDS } from "../../shared/documents/branding"
 import type {
@@ -3071,6 +3072,73 @@ export const chatSeen = pgTable(
       .notNull()
       .references(() => users.id),
     seenAt: moment("seen_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
+)
+
+/** Which words are not wanted. Without a row the starting list of the app counts. */
+export const chatWordRules = pgTable("chat_word_rules", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organisations.id),
+  isOn: boolean("is_on").notNull(),
+  usesStarter: boolean("uses_starter").notNull(),
+  words: text("words").array().notNull(),
+})
+
+/**
+ * A message that somebody showed to the owner, as it was then. It is as sealed as it was: the
+ * device of the owner opens it, and sees from the signature that the author really wrote it.
+ */
+export const chatReports = pgTable(
+  "chat_reports",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    reportedBy: uuid("reported_by")
+      .notNull()
+      .references(() => users.id),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    reason: text("reason", { enum: REPORT_REASONS }).notNull(),
+    version: integer("version").notNull(),
+    senderKeysId: uuid("sender_keys_id").notNull(),
+    clientId: uuid("client_id").notNull(),
+    sentAt: moment("sent_at").notNull(),
+    /** Erased once the owner is done with it. */
+    sealed: text("sealed"),
+    createdAt: createdAt(),
+    doneAt: moment("done_at"),
+  },
+  (table) => [
+    unique("chat_reports_once").on(table.messageId, table.reportedBy),
+    index("chat_reports_open")
+      .on(table.orgId)
+      .where(sql`${table.doneAt} is null`),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+    check("chat_reports_sealed", isSealed(table.sealed)),
+  ]
+)
+
+/** Who may only read for a while. */
+export const chatStops = pgTable(
+  "chat_stops",
+  {
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    until: moment("until").notNull(),
+    stoppedBy: uuid("stopped_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.userId] })]
 )

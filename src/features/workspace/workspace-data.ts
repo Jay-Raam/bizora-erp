@@ -43,4 +43,6 @@ export type WorkspaceData = {
   branches: WorkspaceBranch[]
   /** What they may do for the whole organisation. */
   everywhere: Permission[]
+  /** Some things are for the owner alone, whatever rights others have. */
+  isOwner: boolean
 }

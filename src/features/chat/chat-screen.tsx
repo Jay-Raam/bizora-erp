@@ -7,6 +7,7 @@ import {
   BellIcon,
   CircleUserIcon,
   EllipsisVerticalIcon,
+  FlagIcon,
   LockIcon,
   ShieldCheckIcon,
   UsersIcon,
@@ -136,8 +137,16 @@ function Chats({
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Chat settings">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Chat settings"
+                  className="relative"
+                >
                   <EllipsisVerticalIcon />
+                  {home.reports > 0 && (
+                    <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+                  )}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
@@ -156,6 +165,18 @@ function Chats({
                   <DropdownMenuItem asChild>
                     <Link href={`${basePath}/chat/super-admin`}>
                       <ShieldCheckIcon /> Super admin access
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {home.isOwner && (
+                  <DropdownMenuItem asChild>
+                    <Link href={`${basePath}/settings/chat`}>
+                      <FlagIcon /> Chat rules
+                      {home.reports > 0 && (
+                        <span className="ml-auto text-xs font-medium text-primary">
+                          {home.reports} reported
+                        </span>
+                      )}
                     </Link>
                   </DropdownMenuItem>
                 )}

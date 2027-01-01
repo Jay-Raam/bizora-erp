@@ -18,6 +18,7 @@ import {
   sealedAgainSchema,
   type ChatNote,
 } from "@/shared/chat/chat.schema"
+import { REPORT_REASONS, stopDaysSchema, wordRulesSchema } from "@/shared/chat/reports"
 import { LARGEST_CHAT_FILE, SEAL_BYTES } from "@/shared/chat/files"
 import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
@@ -31,6 +32,7 @@ import * as meetings from "./meetings.service"
 import * as profiles from "./profiles.service"
 import * as rooms from "./rooms.service"
 import * as superAdmin from "./super-admin.service"
+import * as words from "./words.service"
 
 type Home = Awaited<ReturnType<typeof service.loadHome>>
 type Chat = Awaited<ReturnType<typeof service.loadChat>>
@@ -167,6 +169,13 @@ const MeetingType = builder.objectRef<Home["meetings"][number]>("ChatMeeting").i
     isCancelled: t.exposeBoolean("isCancelled"),
   }),
 })
+const WordRulesType = builder.objectRef<Home["wordRules"]>("ChatWordRules").implement({
+  fields: (t) => ({
+    isOn: t.exposeBoolean("isOn"),
+    usesStarter: t.exposeBoolean("usesStarter"),
+    words: t.exposeStringList("words"),
+  }),
+})
 const HomeType = builder.objectRef<Home>("ChatHome").implement({
   fields: (t) => ({
     isOwner: t.exposeBoolean("isOwner"),
@@ -176,6 +185,11 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
     pin: t.expose("pin", { type: PinType, nullable: true }),
+    wordRules: t.expose("wordRules", { type: WordRulesType }),
+    stoppedUntil: t.expose("stoppedUntil", { type: "DateTime", nullable: true }),
+    reports: t.exposeInt("reports", {
+      description: "How many messages wait for the owner. Zero for everybody else.",
+    }),
     me: t.expose("me", { type: PersonType, nullable: true }),
     people: t.expose("people", { type: [PersonType] }),
     chats: t.expose("chats", { type: [EntryType] }),
@@ -271,6 +285,46 @@ const LineType = builder.objectRef<Line>("ChatLine").implement({
     url: t.exposeString("url"),
     ticket: t.exposeString("ticket"),
     me: t.exposeID("me"),
+  }),
+})
+
+type Report = Awaited<ReturnType<typeof words.listReports>>[number]
+const ReportType = builder.objectRef<Report>("ChatReport").implement({
+  fields: (t) => ({
+    messageId: t.exposeID("messageId"),
+    chatId: t.exposeID("chatId"),
+    chatName: t.exposeString("chatName", { description: "Empty for two people." }),
+    authorId: t.exposeID("authorId"),
+    authorName: t.exposeString("authorName"),
+    reasons: t.exposeStringList("reasons"),
+    reporters: t.exposeStringList("reporters"),
+    before: t.exposeInt("before", {
+      description: "How many other messages of this person were reported before.",
+    }),
+    sentAt: t.expose("sentAt", { type: "DateTime" }),
+    version: t.exposeInt("version"),
+    senderKeysId: t.exposeID("senderKeysId"),
+    signingKey: t.exposeString("signingKey"),
+    clientId: t.exposeID("clientId"),
+    sealed: t.exposeString("sealed"),
+    adminKeyId: t.exposeID("adminKeyId"),
+    adminSealed: t.exposeString("adminSealed"),
+    makerSigningKey: t.exposeString("makerSigningKey"),
+  }),
+})
+type Stop = Awaited<ReturnType<typeof words.listStops>>[number]
+const StopType = builder.objectRef<Stop>("ChatStop").implement({
+  fields: (t) => ({
+    userId: t.exposeID("userId"),
+    name: t.exposeString("name"),
+    until: t.expose("until", { type: "DateTime" }),
+  }),
+})
+const WordRulesInput = builder.inputType("ChatWordRulesInput", {
+  fields: (t) => ({
+    isOn: t.boolean({ required: true }),
+    usesStarter: t.boolean({ required: true }),
+    words: t.stringList({ required: true }),
   }),
 })
 
@@ -477,6 +531,26 @@ builder.queryFields((t) => ({
     },
     resolve: (_, args, context) =>
       meetings.readInvitation(inside(context), check(id, args.id)),
+  }),
+  chatWordRules: t.field({
+    type: WordRulesType,
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => words.loadWordRules(inside(context)),
+  }),
+  chatReports: t.field({
+    type: [ReportType],
+    description: "Only for the owner.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => words.listReports(inside(context)),
+  }),
+  chatStops: t.field({
+    type: [StopType],
+    description: "Only for the owner: who may not write now.",
+    extensions: allow("member"),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: (_, _args, context) => words.listStops(inside(context)),
   }),
   chatFile: t.field({
     type: FileTicketType,
@@ -801,6 +875,64 @@ builder.mutationFields((t) => ({
         inside(context),
         check(id, args.id),
         args.values ? check(sealedAgainSchema, args.values) : null
+      )
+      return true
+    },
+  }),
+  saveChatWordRules: t.boolean({
+    description: "Only for the owner.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      rules: t.arg({ type: WordRulesInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await words.saveWordRules(inside(context), check(wordRulesSchema, args.rules))
+      return true
+    },
+  }),
+  reportChatMessage: t.boolean({
+    description: "Shows one message to the owner.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      reason: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await words.reportMessage(
+        inside(context),
+        check(id, args.id),
+        check(z.enum(REPORT_REASONS), args.reason)
+      )
+      return true
+    },
+  }),
+  finishChatReport: t.boolean({
+    description: "Only for the owner.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await words.finishReport(inside(context), check(id, args.id))
+      return true
+    },
+  }),
+  stopChatWriting: t.boolean({
+    description: "Only for the owner. Without days the person may write again.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      personId: t.arg.id({ required: true }),
+      days: t.arg.int(),
+    },
+    resolve: async (_, args, context) => {
+      await words.stopWriting(
+        inside(context),
+        check(id, args.personId),
+        check(stopDaysSchema.nullish(), args.days) ?? null
       )
       return true
     },

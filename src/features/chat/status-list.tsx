@@ -28,6 +28,7 @@ import { AvailabilityMenu } from "./availability"
 import { PersonAvatar } from "./chat-avatar"
 import { sendContent, type Home, type Me } from "./chat-device"
 import { sendPhoto, whyNot } from "./chat-files"
+import { needClean } from "./word-filter"
 
 type Props = { home: Home; me: Me; adminKey: NonNullable<Home["adminKey"]> }
 
@@ -140,6 +141,8 @@ function StatusForm({ home, me, adminKey, onDone }: Props & { onDone: () => void
     mutationFn: async () => {
       if (text.trim() === "" && !photo)
         throw new ApiError("Write something or choose a photo.", "INVALID")
+      // Before the photo is sent for nothing.
+      needClean({ text })
       const { startStatus } = await callApi(StartStatusDocument, { at })
       const file = photo ? await sendPhoto(at, startStatus, photo) : undefined
       await sendContent({ at, chatId: startStatus, adminKey, me }, crypto.randomUUID(), {

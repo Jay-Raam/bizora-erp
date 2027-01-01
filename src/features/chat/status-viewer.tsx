@@ -79,7 +79,9 @@ function Posts({
     chosen === null ? firstNew : posts.findIndex((post) => post.id === chosen)
   )
   const post = posts.at(index)
-  const isMine = chat.mayWrite
+  const isMine = home.statuses.some(
+    (status) => status.chatId === chatId && status.personId === home.me?.id
+  )
   const personId = post?.senderId
 
   const seen = post && !isMine && (myMark === null || post.id > myMark) ? post.id : null
@@ -182,7 +184,8 @@ function Posts({
             : `Seen by ${viewers.join(", ")}`}
         </p>
       ) : (
-        person?.ready && (
+        person?.ready &&
+        home.stoppedUntil === null && (
           <Reply
             key={post.id}
             name={person.name}

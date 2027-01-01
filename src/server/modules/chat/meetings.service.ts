@@ -10,6 +10,7 @@ import { makeWakeTicket } from "../../security/relay-ticket"
 import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { ask, list } from "./groups.service"
+import { needClean, needNotStopped } from "./words.service"
 
 /**
  * A meeting is a chat with a day and a time. So whoever is invited can write before and after it,
@@ -23,6 +24,8 @@ export async function planMeeting(
   people: string[]
 ) {
   refuseDemo(workspace.access.user, "plan meetings")
+  await needNotStopped(workspace)
+  await needClean(workspace, title, "title")
   const [{ id }] = await ask<{ id: string }>(
     workspace,
     sql`select plan_meeting(${title}, ${startsAt.toISOString()}::timestamptz, ${minutes}, ${isOpen}, ${list(people)}) as id`
@@ -30,15 +33,17 @@ export async function planMeeting(
   return id
 }
 
-export const changeMeeting = (
+export async function changeMeeting(
   workspace: Workspace,
   chatId: string,
   { title, startsAt, minutes, isOpen }: MeetingValues
-) =>
-  ask(
+) {
+  await needClean(workspace, title, "title")
+  await ask(
     workspace,
     sql`select change_meeting(${chatId}, ${title}, ${startsAt.toISOString()}::timestamptz, ${minutes}, ${isOpen})`
   )
+}
 
 export const cancelMeeting = (workspace: Workspace, chatId: string) =>
   ask(workspace, sql`select cancel_meeting(${chatId})`)

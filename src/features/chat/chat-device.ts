@@ -28,6 +28,7 @@ import {
   type Receiver,
 } from "@/shared/chat/crypto"
 import { readMyKeys } from "./my-keys"
+import { needClean } from "./word-filter"
 
 /** Everything that happens to a message before it leaves this device and after it arrives. */
 
@@ -78,7 +79,10 @@ export function readyKey(chatId: string, key: ChatKey, me: Me): Promise<CryptoKe
 /** Reads one message with its key. Whatever was changed on the way does not open. */
 export async function openWith(
   chatId: string,
-  message: Message,
+  message: Pick<
+    Message,
+    "version" | "senderKeysId" | "clientId" | "signingKey" | "sealed"
+  >,
   key: CryptoKey
 ): Promise<Opened> {
   const { version, senderKeysId, clientId, signingKey, sealed } = message
@@ -220,6 +224,7 @@ const seal = (
 
 export const sendContent = (chat: InChat, clientId: string, content: MessageContent) =>
   withFittingKey(chat, async (version, key, me) => {
+    needClean(content)
     const { chatId } = chat
     const sealed = await seal({ chatId, me }, version, key, clientId, content)
     const values = {
@@ -239,6 +244,7 @@ export const changeContent = (
   content: MessageContent
 ) =>
   withFittingKey(chat, async (version, key, me) => {
+    needClean(content)
     const { chatId } = chat
     const sealed = await seal({ chatId, me }, version, key, clientId, content)
     return callApi(EditChatMessageDocument, {

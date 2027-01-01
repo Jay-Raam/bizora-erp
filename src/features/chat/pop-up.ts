@@ -5,6 +5,7 @@ import { callApi } from "@/lib/api"
 import { openAll, type Place } from "./chat-device"
 import { describeOpened } from "./message-text"
 import { fetchMyKeys } from "./my-keys"
+import { filterOf, hideIn } from "./word-filter"
 
 /** The chat that is open on the screen, if one is. */
 function isOpenNow(chatId: string, personId: string | null) {
@@ -44,7 +45,7 @@ export async function popUp(
   // Of a locked chat only the name is shown.
   if (keys && entry.key && !entry.locked && !pin?.locksAll) {
     const opened = await openAll(chatId, [last], [entry.key], keys)
-    text = describeOpened(opened[last.id])
+    text = describeOpened(hideIn(opened[last.id], filterOf(chatHome.wordRules)))
   }
   const writer = people.find((person) => person.id === last.senderId)?.name
   toast(entry.name, {

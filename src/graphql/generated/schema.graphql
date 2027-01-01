@@ -567,7 +567,12 @@ type ChatHome {
   mine: MyChatKeys
   people: [ChatPerson!]!
   pin: ChatPin
+
+  """How many messages wait for the owner. Zero for everybody else."""
+  reports: Int!
   statuses: [ChatStatus!]!
+  stoppedUntil: DateTime
+  wordRules: ChatWordRules!
 }
 
 type ChatKey {
@@ -707,6 +712,30 @@ type ChatReceiver {
   userId: ID!
 }
 
+type ChatReport {
+  adminKeyId: ID!
+  adminSealed: String!
+  authorId: ID!
+  authorName: String!
+
+  """How many other messages of this person were reported before."""
+  before: Int!
+  chatId: ID!
+
+  """Empty for two people."""
+  chatName: String!
+  clientId: ID!
+  makerSigningKey: String!
+  messageId: ID!
+  reasons: [String!]!
+  reporters: [String!]!
+  sealed: String!
+  senderKeysId: ID!
+  sentAt: DateTime!
+  signingKey: String!
+  version: Int!
+}
+
 type ChatRoom {
   id: ID!
   people: Int!
@@ -726,6 +755,24 @@ type ChatStatus {
   personId: ID!
   posts: Int!
   unseen: Int!
+}
+
+type ChatStop {
+  name: String!
+  until: DateTime!
+  userId: ID!
+}
+
+type ChatWordRules {
+  isOn: Boolean!
+  usesStarter: Boolean!
+  words: [String!]!
+}
+
+input ChatWordRulesInput {
+  isOn: Boolean!
+  usesStarter: Boolean!
+  words: [String!]!
 }
 
 enum CheckLevel {
@@ -1945,6 +1992,9 @@ type Mutation {
   """The same report for a file. It is written into the history."""
   exportReport(at: PlaceInput!, format: ExportFormat!, request: ReportInput!): Report!
 
+  """Only for the owner."""
+  finishChatReport(at: PlaceInput!, id: ID!): Boolean!
+
   """Returns the recovery codes. They cannot be read again."""
   finishMfaSetup(code: String!): [String!]!
   finishOnboarding(at: PlaceInput!): Boolean!
@@ -2069,6 +2119,9 @@ type Mutation {
     through: Day
   ): Boolean!
 
+  """Shows one message to the owner."""
+  reportChatMessage(at: PlaceInput!, id: ID!, reason: String!): Boolean!
+
   """
   For somebody who is signed in and has no organisation of their own yet.
   """
@@ -2101,6 +2154,9 @@ type Mutation {
   """Only for the owner. A new key in place of one that they lost."""
   saveChatAdminKey(at: PlaceInput!, values: ChatAdminKeyInput!): Boolean!
   saveChatKey(at: PlaceInput!, id: ID!, values: NewChatKeyInput!): Boolean!
+
+  """Only for the owner."""
+  saveChatWordRules(at: PlaceInput!, rules: ChatWordRulesInput!): Boolean!
 
   """Leave the id out for a new contact."""
   saveContact(at: PlaceInput!, id: ID, values: ContactInput!): ID!
@@ -2208,6 +2264,9 @@ type Mutation {
 
   """The chat in which this person shows their day."""
   startStatus(at: PlaceInput!): ID!
+
+  """Only for the owner. Without days the person may write again."""
+  stopChatWriting(at: PlaceInput!, days: Int, personId: ID!): Boolean!
   stopRecurring(at: PlaceInput!, id: ID!): Boolean!
 
   """Sends it for approval, or issues it when no rule covers it."""
@@ -3058,12 +3117,19 @@ type Query {
   """How to reach the relay, which tells at once when something is new."""
   chatLine(at: PlaceInput!): ChatLine
 
+  """Only for the owner."""
+  chatReports(at: PlaceInput!): [ChatReport!]!
+
   """The call that is going on in this chat now."""
   chatRoom(at: PlaceInput!, chatId: ID!): ChatRoom
 
   """How many bytes the files of the chat take."""
   chatSpace(at: PlaceInput!): Paise!
+
+  """Only for the owner: who may not write now."""
+  chatStops(at: PlaceInput!): [ChatStop!]!
   chatUnread(at: PlaceInput!): Int!
+  chatWordRules(at: PlaceInput!): ChatWordRules!
   closings(at: PlaceInput!): [Closing!]!
 
   """Names only, for choosing a stand-in or an approver."""

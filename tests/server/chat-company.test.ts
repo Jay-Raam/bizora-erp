@@ -157,6 +157,9 @@ const tries = (who: Device): Record<string, object> => {
         adminSealed: sealed,
       },
     },
+    reportChatMessage: { id: message, reason: "other" },
+    finishChatReport: { id: message },
+    stopChatWriting: { personId: person, days: 1 },
     openChatAsAdmin: { id: direct, reason: "Only to see what happens" },
   }
 }

@@ -70,6 +70,7 @@ import { GroupSheet, PersonSheet } from "./info-sheet"
 import { MeetingBar } from "./meetings/meeting-bar"
 import { MessageBubble, WaitingBubble, type Tick } from "./message-bubble"
 import { describeContent, describeNote, describeOpened } from "./message-text"
+import { ReportDialog } from "./report-dialog"
 import { useIsOnline, useNewsEvery, useOpened, useReactions, useTyping } from "./use-chat"
 
 type Common = {
@@ -234,6 +235,7 @@ function Thread({
   const [editing, setEditing] = useState<{ message: Message; text: string } | null>(null)
   const [search, setSearch] = useState<string | null>(null)
   const [showsInfo, setShowsInfo] = useState(false)
+  const [reporting, setReporting] = useState<string | null>(null)
   const isGroup = entry !== undefined && entry.kind !== "direct"
   const isMeeting = entry?.kind === "meeting"
   const myId = home.me?.id ?? ""
@@ -248,6 +250,9 @@ function Thread({
   })
   const closed =
     whyClosed ??
+    (home.stoppedUntil
+      ? `You can only read until ${formatMoment(home.stoppedUntil)}. The owner of your company decided that.`
+      : null) ??
     (query.data?.pages[0]?.mayWrite === false
       ? "Only chosen people write here. You can react to what they write."
       : null)
@@ -565,6 +570,10 @@ function Thread({
                         onEdit: mayEdit(message)
                           ? () => setEditing({ message, text: textOf(message) })
                           : undefined,
+                        onReport:
+                          message.senderId === myId || home.isDemo
+                            ? undefined
+                            : () => setReporting(message.id),
                         onDelete: () =>
                           remove.mutate(
                             { at, id: message.id },
@@ -618,6 +627,7 @@ function Thread({
       ) : (
         <p className="border-t p-4 text-center text-sm text-muted-foreground">{closed}</p>
       )}
+      <ReportDialog messageId={reporting} onClose={() => setReporting(null)} />
       {isGroup ? (
         <GroupSheet
           entry={entry}

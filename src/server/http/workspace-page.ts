@@ -151,6 +151,7 @@ export const getWorkspace = cache(
         everywhere: ALL_PERMISSIONS.filter((permission) =>
           access.canEverywhere(permission)
         ),
+        isOwner: access.isOwner,
       }
     } catch (error) {
       if (!(error instanceof AppError)) throw error

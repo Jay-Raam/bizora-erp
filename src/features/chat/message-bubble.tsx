@@ -4,6 +4,7 @@ import {
   ChevronDownIcon,
   ClockIcon,
   CopyIcon,
+  FlagIcon,
   PencilIcon,
   PhoneIcon,
   ReplyIcon,
@@ -111,6 +112,8 @@ type Actions = {
   /** Only for a while after sending. */
   onEdit?: () => void
   onDelete: () => void
+  /** Only of what others wrote. */
+  onReport?: () => void
 }
 type Shown = { emoji: Reaction; name: string; isMine: boolean }
 
@@ -208,6 +211,11 @@ export function MessageBubble({
             {actions.onEdit && (
               <DropdownMenuItem onSelect={actions.onEdit}>
                 <PencilIcon /> Change
+              </DropdownMenuItem>
+            )}
+            {actions.onReport && (
+              <DropdownMenuItem onSelect={actions.onReport}>
+                <FlagIcon /> Report message
               </DropdownMenuItem>
             )}
             {isMine && (

@@ -7,6 +7,7 @@ import { LONGEST_MESSAGE } from "@/shared/chat/chat.schema"
 import { AttachedList, AttachMenu, takeFiles, type Attached } from "./attachments"
 import type { Recording } from "./chat-files"
 import { VoiceRecorder } from "./voice"
+import { whyNotClean } from "./word-filter"
 
 /** Where a message is written. With `startWith` it changes one that was sent already. */
 export function Composer({
@@ -33,11 +34,16 @@ export function Composer({
   const [toldAt, setToldAt] = useState(-3_000)
   const [attached, setAttached] = useState<Attached[]>([])
   const [isRecording, setIsRecording] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const isChange = startWith !== undefined
   const isEmpty = text.trim() === "" && attached.length === 0
   const attach = (more: Attached[]) => setAttached((all) => [...all, ...more])
   const submit = () => {
     if (isEmpty) return
+    // Here as well as before sending, so that the text stays and can be changed.
+    const why = whyNotClean(text)
+    setProblem(why)
+    if (why) return
     onSend(text.trim(), attached)
     setAttached([])
     setText("")
@@ -68,6 +74,11 @@ export function Composer({
           </Button>
         </div>
       )}
+      {problem && (
+        <p role="alert" className="mb-2 px-1 text-sm text-destructive">
+          {problem}
+        </p>
+      )}
       <AttachedList
         attached={attached}
         onRemove={(id) => setAttached((all) => all.filter((one) => one.id !== id))}
@@ -97,6 +108,7 @@ export function Composer({
             value={text}
             onChange={(event) => {
               setText(event.target.value)
+              setProblem(null)
               // The other side shows it for five seconds.
               if (event.target.value === "" || event.timeStamp - toldAt < 3_000) return
               setToldAt(event.timeStamp)

@@ -33,6 +33,13 @@ query ChatHome($at: PlaceInput!) {
       salt
       locksAll
     }
+    wordRules {
+      isOn
+      usesStarter
+      words
+    }
+    stoppedUntil
+    reports
     me {
       id
       name
@@ -441,4 +448,58 @@ mutation CancelMeeting($at: PlaceInput!, $id: ID!) {
 
 mutation JoinMeeting($at: PlaceInput!, $id: ID!) {
   joinMeeting(at: $at, id: $id)
+}
+
+query ChatWordRules($at: PlaceInput!) {
+  chatWordRules(at: $at) {
+    isOn
+    usesStarter
+    words
+  }
+}
+
+query ChatReports($at: PlaceInput!) {
+  chatReports(at: $at) {
+    messageId
+    chatId
+    chatName
+    authorId
+    authorName
+    reasons
+    reporters
+    before
+    sentAt
+    version
+    senderKeysId
+    signingKey
+    clientId
+    sealed
+    adminKeyId
+    adminSealed
+    makerSigningKey
+  }
+}
+
+query ChatStops($at: PlaceInput!) {
+  chatStops(at: $at) {
+    userId
+    name
+    until
+  }
+}
+
+mutation SaveChatWordRules($at: PlaceInput!, $rules: ChatWordRulesInput!) {
+  saveChatWordRules(at: $at, rules: $rules)
+}
+
+mutation ReportChatMessage($at: PlaceInput!, $id: ID!, $reason: String!) {
+  reportChatMessage(at: $at, id: $id, reason: $reason)
+}
+
+mutation FinishChatReport($at: PlaceInput!, $id: ID!) {
+  finishChatReport(at: $at, id: $id)
+}
+
+mutation StopChatWriting($at: PlaceInput!, $personId: ID!, $days: Int) {
+  stopChatWriting(at: $at, personId: $personId, days: $days)
 }

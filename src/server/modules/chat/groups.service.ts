@@ -2,6 +2,7 @@ import "server-only"
 import { sql, type SQL } from "drizzle-orm"
 import { AppError } from "../../errors"
 import type { Workspace } from "../access/workspace"
+import { needClean, needNotStopped } from "./words.service"
 
 /**
  * The rules for groups are functions in drizzle/0069_chat_groups_security.sql: who may change what,
@@ -28,6 +29,8 @@ export async function ask<Row extends Record<string, unknown>>(
 export const list = (people: string[]) => sql`${sql.param(people)}::uuid[]`
 
 export async function createGroup(workspace: Workspace, name: string, people: string[]) {
+  await needNotStopped(workspace)
+  await needClean(workspace, name, "name")
   const [{ id }] = await ask<{ id: string }>(
     workspace,
     sql`select create_group_chat(${name}, ${list(people)}) as id`
@@ -48,5 +51,7 @@ export const setGroupAdmin = (
   isAdmin: boolean
 ) => ask(workspace, sql`select set_group_admin(${chatId}, ${personId}, ${isAdmin})`)
 
-export const renameGroup = (workspace: Workspace, chatId: string, name: string) =>
-  ask(workspace, sql`select rename_group(${chatId}, ${name})`)
+export async function renameGroup(workspace: Workspace, chatId: string, name: string) {
+  await needClean(workspace, name, "name")
+  await ask(workspace, sql`select rename_group(${chatId}, ${name})`)
+}

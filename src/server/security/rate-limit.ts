@@ -26,6 +26,7 @@ const LIMITS = {
   chatPin: { limit: 10, seconds: HOUR },
   // Rings a phone that is locked.
   chatCall: { limit: 30, seconds: HOUR },
+  chatReport: { limit: 20, seconds: HOUR },
   chatFile: { limit: 120, seconds: HOUR },
   chatSend: { limit: 60, seconds: MINUTE },
   apiKey: { limit: 600, seconds: MINUTE },

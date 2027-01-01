@@ -22,6 +22,7 @@ type Link = {
   path: string
   /** Shown to people with at least one of these rights. Everyone sees links without any. */
   rights?: Permission[]
+  forOwner?: true
 }
 export type NavigationItem = Link & { icon: LucideIcon; children?: Link[] }
 
@@ -165,6 +166,7 @@ export const NAVIGATION: NavigationItem[] = [
         path: "/settings/approval-rules",
         rights: ["approvalRule.view"],
       },
+      { title: "Chat rules", path: "/settings/chat", forOwner: true },
       { title: "Import data", path: "/settings/import", rights: IMPORT_RIGHTS },
       { title: "Access keys", path: "/settings/access-keys", rights: ["apiKey.view"] },
       { title: "History", path: "/settings/history", rights: ["history.view"] },

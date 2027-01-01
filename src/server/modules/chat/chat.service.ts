@@ -45,6 +45,7 @@ import { describePin, findMine, mySets, needAnyPin } from "./keys.service"
 import { listMeetings } from "./meetings.service"
 import { listPeople } from "./profiles.service"
 import { hasRooms } from "./rooms.service"
+import { countReports, findMyStop, loadWordRules, needNotStopped } from "./words.service"
 import { queueChatNotices } from "../push/push.service"
 import { nameOrLeft } from "../team/person-name"
 
@@ -94,6 +95,9 @@ export async function loadHome(workspace: Workspace) {
     adminKey: adminKey ?? null,
     mine: mine ?? null,
     pin: await describePin(workspace),
+    wordRules: await loadWordRules(workspace),
+    stoppedUntil: await findMyStop(workspace),
+    reports: await countReports(workspace),
   }
   if (!mine || !adminKey)
     return {
@@ -418,6 +422,7 @@ async function mayWrite({ tx }: Workspace, chatId: string) {
 }
 
 export async function needMayWrite(workspace: Workspace, chatId: string) {
+  await needNotStopped(workspace)
   if (!(await mayWrite(workspace, chatId)))
     throw new AppError("NOT_ALLOWED", "Only chosen people write here.")
 }
@@ -572,6 +577,7 @@ export async function editMessage(
   { keysId, version, sealed }: SealedAgain
 ) {
   const { chatId } = await findMessage(workspace, id)
+  await needNotStopped(workspace)
   await needFittingKey(workspace, chatId, { keysId, version })
   const [changed] = await workspace.tx
     .update(chatMessages)

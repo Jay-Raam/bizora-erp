@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { ChatHomeDocument, ChatUnreadDocument } from "@/graphql/generated/graphql"
@@ -15,6 +16,7 @@ import {
   type OpenedReaction,
   type Chat,
 } from "./chat-device"
+import { hideIn, useWordFilter } from "./word-filter"
 
 /** How often an open chat asks for news. With the relay it hears of them, and this is a spare. */
 export const useNewsEvery = () => (useChatLine((line) => line.isOpen) ? 60_000 : 4_000)
@@ -64,7 +66,7 @@ export function useOpened(
   keys: ChatKey[],
   me: Me
 ): Record<string, Opened> {
-  return (
+  const opened =
     useQuery({
       queryKey: [
         "opened on this device",
@@ -80,6 +82,13 @@ export function useOpened(
       staleTime: Infinity,
       gcTime: 0,
     }).data ?? NOTHING
+  const filter = useWordFilter()
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(opened).map(([id, one]) => [id, hideIn(one, filter)])
+      ),
+    [opened, filter]
   )
 }
 

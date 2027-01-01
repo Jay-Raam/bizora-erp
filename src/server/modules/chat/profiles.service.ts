@@ -15,6 +15,7 @@ import { AppError, notFound } from "../../errors"
 import { decryptBytes, encrypt } from "../../security/crypto"
 import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
+import { needClean } from "./words.service"
 
 /** What people show of themselves: a photo, a few words, and their place in the company. */
 
@@ -94,6 +95,7 @@ export const saveProfile = (
 
 export async function saveAbout(workspace: Workspace, about: string) {
   refuseDemo(workspace.access.user, "change its profile")
+  await needClean(workspace, about, "about")
   await saveProfile(workspace, { about })
 }
 

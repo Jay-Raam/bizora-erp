@@ -582,6 +582,20 @@
       "when": 1798782371106,
       "tag": "0082_chat_devices_security",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798784508828,
+      "tag": "0083_chat_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798784512381,
+      "tag": "0084_chat_words_security",
+      "breakpoints": true
     }
   ]
 }

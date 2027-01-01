@@ -4,15 +4,24 @@ import { NAVIGATION, type NavigationItem } from "./navigation"
 
 /** The links that lead somewhere for this person. The pages and the API check the right again. */
 export function useNavigation(): NavigationItem[] {
-  const { can, canEverywhere, settings, branch, openBranches } = useWorkspace()
+  const { can, canEverywhere, settings, branch, openBranches, isOwner } = useWorkspace()
   // In the view of every branch, a page is left out only when each of them leaves it out.
   const isHidden = (path: string) =>
     branch
       ? branch.hiddenMenus.includes(path)
       : openBranches.length > 0 &&
         openBranches.every((one) => one.hiddenMenus.includes(path))
-  const shows = ({ path, rights }: { path: string; rights?: Permission[] }) =>
+  const shows = ({
+    path,
+    rights,
+    forOwner,
+  }: {
+    path: string
+    rights?: Permission[]
+    forOwner?: true
+  }) =>
     !isHidden(path) &&
+    (!forOwner || isOwner) &&
     (!rights ||
       rights.some((right) => {
         if (PERMISSIONS[right].wholeOrganisation) return canEverywhere(right)
