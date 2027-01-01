@@ -8,7 +8,7 @@ export function describeOpened(opened: Opened | undefined): string {
   if (!opened) return "…"
   if (opened.state === "open") return describeContent(opened.content)
   if (opened.state === "deleted") return "This message was deleted"
-  if (opened.state === "closed") return "Sent before your chat PIN was made"
+  if (opened.state === "closed") return "Sent before you chatted on this device"
   return "This message could not be opened"
 }
 

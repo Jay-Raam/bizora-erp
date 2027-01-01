@@ -19,7 +19,7 @@ export async function ask<Row extends Record<string, unknown>>(
     if (code === "23514")
       throw new AppError(
         "CONFLICT",
-        "Everybody here has to be in the team and to have a chat PIN. 200 people at most."
+        "Everybody here has to be in the team and to have opened Bizora once. 200 people at most."
       )
     throw error
   }

@@ -9,6 +9,7 @@ import { callApi } from "@/lib/api"
 import { useChatLine } from "@/stores/chat-line"
 import { hearCall } from "./calls/incoming"
 import type { Place } from "./chat-device"
+import { readMyKeys } from "./my-keys"
 import { popUp } from "./pop-up"
 
 type News =
@@ -19,6 +20,7 @@ type News =
 
 const TYPING_LASTS = 5_000
 const FIRST_WAIT = 1_000
+const KEYS_AFTER = 1_500
 const LONGEST_WAIT = 60_000
 /** Notices a line that broke without a word, as phones and Wi-Fi do. */
 const PING_EVERY = 25_000
@@ -42,6 +44,14 @@ export function ChatLine() {
     () => keepOpen({ organisation }, queries, (address) => open(address)),
     [organisation, queries]
   )
+  // So that others can write to somebody who never opened the chat. Not before the page is there.
+  useEffect(() => {
+    const later = setTimeout(
+      () => void readMyKeys({ organisation }).catch(() => {}),
+      KEYS_AFTER
+    )
+    return () => clearTimeout(later)
+  }, [organisation])
   return null
 }
 

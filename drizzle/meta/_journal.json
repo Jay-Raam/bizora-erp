@@ -568,6 +568,20 @@
       "when": 1798778668808,
       "tag": "0080_meetings_security",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798782362102,
+      "tag": "0081_chat_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798782371106,
+      "tag": "0082_chat_devices_security",
+      "breakpoints": true
     }
   ]
 }

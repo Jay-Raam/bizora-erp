@@ -88,11 +88,16 @@ export function NotificationsDialog({
 }
 
 /** Asks once, above the chats. A browser may ask its own question only after a click. */
-export function NotificationsBanner() {
+export function NotificationsBanner({
+  otherwise,
+}: {
+  /** What may be shown when there is nothing to ask here. */
+  otherwise: React.ReactNode
+}) {
   const state = usePushState().data
   const change = useSwitch()
   const [hidden, setHidden] = useState(() => localStorage.getItem(NOT_NOW) !== null)
-  if (hidden || state !== "off") return null
+  if (hidden || state !== "off") return otherwise
   return (
     <div className="mx-3 mt-3 flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
       <BellRingIcon className="mt-0.5 size-4 shrink-0" />

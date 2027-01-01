@@ -129,30 +129,12 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await page.waitForURL("**/b/salem")
   const home = page.url()
 
-  // The owner switches it on, and keeps the phrase.
+  // It opens at once.
   await page.getByRole("link", { name: "Chat", exact: true }).first().click()
-  await page.getByRole("button", { name: "Show my secret phrase" }).click()
-  const phrase = await page.getByTestId("phrase").innerText()
-  await page.getByLabel("Type the phrase").fill("ABCD-EFGH")
-  await page.getByRole("button", { name: "Save the key" }).click()
-  await expect(page.getByText("That is not the phrase above")).toBeVisible()
+  const opens = (who: Page) =>
+    expect(who.getByRole("heading", { name: "Chat", exact: true })).toBeVisible()
+  await opens(page)
   await checkPage(page)
-  await picture(page, "chat-phrase")
-  await page.getByLabel("Type the phrase").fill(phrase.toLowerCase())
-  await page.getByRole("button", { name: "Save the key" }).click()
-
-  const pin = "48201736"
-  const choosePin = async (who: Page) => {
-    await who.getByLabel("New chat PIN").fill(pin)
-    await who.getByLabel("Repeat the PIN").fill(pin)
-    await who.getByRole("button", { name: "Start chatting" }).click()
-    await expect(who.getByRole("heading", { name: "Chat", exact: true })).toBeVisible()
-  }
-  await page.getByLabel("New chat PIN").fill("12345678")
-  await page.getByRole("button", { name: "Start chatting" }).click()
-  await expect(page.getByText("too easy to guess")).toBeVisible()
-  await checkPage(page)
-  await choosePin(page)
   await expect(page.getByText("Nobody else is in the team yet")).toBeVisible()
 
   const guest = newEmail("guest")
@@ -171,12 +153,10 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await guestPage.getByRole("button", { name: "Join" }).click()
   await guestPage.waitForURL("**/organisations/chat-*")
 
-  // Somebody without a PIN cannot be written to yet.
+  await guestPage.goto(`${home}/chat`)
+  await opens(guestPage)
   await page.goto(`${home}/chat`)
   await page.getByRole("link", { name: /Guna Guest/ }).click()
-  await expect(page.getByText("Guna Guest has not opened chat yet. You")).toBeVisible()
-  await guestPage.goto(`${home}/chat`)
-  await choosePin(guestPage)
 
   const write = async (who: Page, text: string) => {
     await who.getByLabel(/^Message to/).fill(text)
@@ -406,22 +386,6 @@ test("two people chat, on a second device too, and the owner opens it with a rea
   await expect(messages(page).getByText("Guna Guest left the group")).toBeVisible()
 
   if (process.env.RELAY_URL) await sendEverything()
-  // Another device of the guest asks for the PIN, and then has the old messages.
-  const cookies = await guestContext.cookies()
-  const phone = await browser.newContext(test.info().project.use)
-  await phone.addCookies(cookies)
-  const phonePage = await phone.newPage()
-  await phonePage.goto(`${home}/chat`)
-  await phonePage.getByLabel("Chat PIN").fill("48201737")
-  await phonePage.getByRole("button", { name: "Open my messages" }).click()
-  await expect(phonePage.getByText("That is not your chat PIN")).toBeVisible()
-  await checkPage(phonePage)
-  await phonePage.getByLabel("Chat PIN").fill(pin)
-  await phonePage.getByRole("button", { name: "Open my messages" }).click()
-  await phonePage.locator("a[href*='?with=']").filter({ hasText: "Nila Owner" }).click()
-  await expect(messages(phonePage).getByText("stock counted").first()).toBeVisible()
-  await phone.close()
-
   await page.goto(`${home}/chat/super-admin`)
   await page
     .getByRole("listitem")
@@ -431,10 +395,6 @@ test("two people chat, on a second device too, and the owner opens it with a rea
     .first()
     .click()
   await dialog.getByLabel("Why do you open this chat?").fill("Stock of Salem is disputed")
-  await dialog.getByLabel("Your secret phrase").fill("ABCD-EFGH-ABCD-EFGH-ABCD-EFGH")
-  await dialog.getByRole("button", { name: "Open this chat" }).click()
-  await expect(dialog.getByText("That is not your secret phrase")).toBeVisible()
-  await dialog.getByLabel("Your secret phrase").fill(phrase)
   await dialog.getByRole("button", { name: "Open this chat" }).click()
   await expect(dialog.getByText("Yes, 48 sarees")).toBeVisible()
   await checkPage(page)

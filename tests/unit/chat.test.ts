@@ -6,18 +6,19 @@ import {
   keyContext,
   lockKeys,
   makeChatKey,
+  makeDeviceKey,
   makeKeys,
-  makePhrase,
   messageContext,
   openChatKey,
+  openSealed,
   openFile,
   openMessage,
   proveKnowing,
-  readPhrase,
   readyChatKey,
-  sealChatKey,
+  sealFor,
   sealFile,
   sealMessage,
+  setContext,
   toBase64,
   unlockKeys,
   readyKeys,
@@ -66,7 +67,7 @@ describe("the key of a chat", () => {
   it("opens for the person it was sealed for, and for nobody else", async () => {
     const [sender, receiver, stranger] = [await person(), await person(), await person()]
     const context = keyContext("chat-1", 1, "receiver")
-    const sealed = await sealChatKey(
+    const sealed = await sealFor(
       makeChatKey(),
       receiver.exchangeKey,
       sender.signing,
@@ -126,12 +127,21 @@ describe("a message", () => {
   })
 })
 
-describe("the phrase of the super admin", () => {
-  it("is long, different each time, and may be typed carelessly", () => {
-    const phrase = makePhrase()
-    expect(phrase).toMatch(/^([A-Z2-9]{4}-){5}[A-Z2-9]{4}$/)
-    expect(makePhrase()).not.toBe(phrase)
-    expect(readPhrase(` ${phrase.toLowerCase().replaceAll("-", " ")} `)).toBe(phrase)
+describe("the key of a device", () => {
+  it("opens what is sealed for it, and never leaves the browser", async () => {
+    const device = await makeDeviceKey()
+    const { publicKeys, secret } = await makeKeys()
+    const { signing } = await readyKeys(secret)
+    const context = setContext(publicKeys.exchangeKey, device.id)
+    const sealed = await sealFor(secret, device.exchangeKey, signing, context)
+    expect(await openSealed(sealed, device, publicKeys.signingKey, context)).toEqual(
+      secret
+    )
+    const elsewhere = setContext(publicKeys.exchangeKey, "another device")
+    await expect(
+      openSealed(sealed, device, publicKeys.signingKey, elsewhere)
+    ).rejects.toThrow()
+    await expect(crypto.subtle.exportKey("pkcs8", device.exchange)).rejects.toThrow()
   })
 })
 

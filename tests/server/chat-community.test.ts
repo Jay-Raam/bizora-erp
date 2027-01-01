@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { eraseOldStatuses } from "@/server/modules/chat/community.service"
-import { makePhrase } from "@/shared/chat/crypto"
 import {
   asDatabaseUser,
   createOrganisation,
@@ -29,8 +28,8 @@ beforeAll(async () => {
   anu = await device("chennai", "Anu")
   bala = await device("chennai", "Bala")
   chitra = await device("madurai", "Chitra")
-  await switchOn(owner, makePhrase())
-  await Promise.all([owner, anu, bala, chitra].map((one) => one.setPin("48201736")))
+  await switchOn(owner)
+  await Promise.all([anu, bala, chitra].map((one) => one.start()))
   await superuser(async (client) => {
     const { rows } = await client.query("select id from organisations where slug = $1", [
       place.slug,
@@ -136,7 +135,12 @@ describe("the community", () => {
     expect(
       await owner.codeOf(SEND, {
         id,
-        values: { clientId: crypto.randomUUID(), version: 1, sealed: "A".repeat(200) },
+        values: {
+          keysId: chitra.keysId,
+          clientId: crypto.randomUUID(),
+          version: 1,
+          sealed: "A".repeat(200),
+        },
       })
     ).toBe("NOT_FOUND")
     await owner.do(SWITCH, { on: true })

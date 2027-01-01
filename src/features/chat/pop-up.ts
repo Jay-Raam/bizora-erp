@@ -3,8 +3,8 @@ import { toast } from "sonner"
 import { ChatHomeDocument } from "@/graphql/generated/graphql"
 import { callApi } from "@/lib/api"
 import { openAll, type Place } from "./chat-device"
-import { readDeviceKeys } from "./device-store"
 import { describeOpened } from "./message-text"
+import { fetchMyKeys } from "./my-keys"
 
 /** The chat that is open on the screen, if one is. */
 function isOpenNow(chatId: string, personId: string | null) {
@@ -34,16 +34,16 @@ export async function popUp(
     staleTime: 1_000,
   })
   const entry = chatHome.chats.find((chat) => chat.id === chatId)
-  const { mine, me, people } = chatHome
+  const { mine, me, people, pin } = chatHome
   if (!entry || !mine || entry.muted || entry.unread === 0) return
   const { last, personId } = entry
   if (last.note || last.senderId === me?.id || isOpenNow(chatId, personId)) return
 
   let text = "New message"
-  const keys = await readDeviceKeys(mine.id).catch(() => null)
-  if (keys && entry.key) {
-    const onDevice = { keysId: mine.id, exchangeKey: mine.exchangeKey, keys }
-    const opened = await openAll(chatId, [last], [entry.key], onDevice)
+  const keys = await fetchMyKeys(queries, at, mine.id).catch(() => null)
+  // Of a locked chat only the name is shown.
+  if (keys && entry.key && !entry.locked && !pin?.locksAll) {
+    const opened = await openAll(chatId, [last], [entry.key], keys)
     text = describeOpened(opened[last.id])
   }
   const writer = people.find((person) => person.id === last.senderId)?.name

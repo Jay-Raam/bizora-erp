@@ -22,12 +22,16 @@ query ChatHome($at: PlaceInput!) {
     adminKey {
       id
       exchangeKey
+      isReady
     }
     mine {
       id
       exchangeKey
       signingKey
+    }
+    pin {
       salt
+      locksAll
     }
     me {
       id
@@ -65,6 +69,7 @@ query ChatHome($at: PlaceInput!) {
       isNew
       pinned
       muted
+      locked
       unread
       last {
         id
@@ -85,6 +90,7 @@ query ChatHome($at: PlaceInput!) {
       }
       key {
         version
+        keysId
         sealed
         makerSigningKey
       }
@@ -118,11 +124,13 @@ query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
     hasMore
     keys {
       version
+      keysId
       sealed
       makerSigningKey
     }
     version
     keyFits
+    myKeysId
     receivers {
       userId
       keysId
@@ -152,9 +160,32 @@ query ChatAdminKeys($at: PlaceInput!) {
   chatAdminKeys(at: $at) {
     id
     exchangeKey
-    salt
-    backup
+    ownerKeysId
+    sealed
     createdAt
+  }
+}
+
+query ChatKeys($at: PlaceInput!, $known: [ID!]!) {
+  chatKeys(at: $at, known: $known) {
+    deviceId
+    isDemo
+    needsAdminKey
+    sets {
+      id
+      exchangeKey
+      signingKey
+      isNow
+      sealed
+    }
+    devices {
+      id
+      exchangeKey
+      name
+      isPin
+      createdAt
+      keysIds
+    }
   }
 }
 
@@ -201,16 +232,44 @@ query OpenedChat($at: PlaceInput!, $id: ID!, $before: ID) {
   }
 }
 
-mutation SaveChatKeys($at: PlaceInput!, $values: ChatKeysInput!) {
-  saveChatKeys(at: $at, values: $values)
+mutation StartChatDevice($at: PlaceInput!, $values: NewChatDeviceInput!) {
+  startChatDevice(at: $at, values: $values)
 }
 
-mutation OpenChatBackup($at: PlaceInput!, $proof: String!) {
-  openChatBackup(at: $at, proof: $proof)
+mutation ShareChatKeys($at: PlaceInput!, $deviceId: ID!, $copies: [ChatKeyCopyInput!]!) {
+  shareChatKeys(at: $at, deviceId: $deviceId, copies: $copies)
 }
 
-mutation ChangeChatPin($at: PlaceInput!, $proof: String!, $values: LockedChatKeysInput!) {
-  changeChatPin(at: $at, proof: $proof, values: $values)
+mutation SetChatPin($at: PlaceInput!, $values: NewChatPinInput!) {
+  setChatPin(at: $at, values: $values)
+}
+
+mutation RemoveChatPin($at: PlaceInput!) {
+  removeChatPin(at: $at)
+}
+
+mutation CheckChatPin($at: PlaceInput!, $proof: String!) {
+  checkChatPin(at: $at, proof: $proof)
+}
+
+mutation OpenChatPin($at: PlaceInput!, $proof: String!) {
+  openChatPin(at: $at, proof: $proof) {
+    deviceId
+    exchangeKey
+    backup
+    copies {
+      keysId
+      sealed
+    }
+  }
+}
+
+mutation LockWholeChat($at: PlaceInput!, $on: Boolean!) {
+  lockWholeChat(at: $at, on: $on)
+}
+
+mutation SwitchChatOn($at: PlaceInput!, $values: ChatAdminKeyInput!) {
+  switchChatOn(at: $at, values: $values)
 }
 
 mutation StartChat($at: PlaceInput!, $personId: ID!) {
@@ -257,8 +316,14 @@ mutation ReactToChatMessage($at: PlaceInput!, $id: ID!, $values: SealedAgainInpu
   reactToChatMessage(at: $at, id: $id, values: $values)
 }
 
-mutation ArrangeChat($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) {
-  arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted)
+mutation ArrangeChat(
+  $at: PlaceInput!
+  $id: ID!
+  $pinned: Boolean!
+  $muted: Boolean!
+  $locked: Boolean!
+) {
+  arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted, locked: $locked)
 }
 
 mutation CreateChatGroup($at: PlaceInput!, $name: String!, $people: [ID!]!) {

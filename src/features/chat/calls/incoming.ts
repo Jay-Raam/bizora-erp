@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { ChatHomeDocument } from "@/graphql/generated/graphql"
 import { callApi } from "@/lib/api"
-import type { Me, Place } from "../chat-device"
-import { readDeviceKeys } from "../device-store"
+import type { Place } from "../chat-device"
+import { fetchMyKeys } from "../my-keys"
 import { hearSignal } from "./engine"
 import { joinRoom } from "./rooms"
 import { openSignal } from "./signals"
@@ -21,10 +21,7 @@ export async function hearCall(
   })
   const { mine, me: myself, adminKey, people } = chatHome
   if (!mine || !myself || !adminKey) return
-  const keys = await readDeviceKeys(mine.id)
-  // The chat PIN was not entered on this device, so it cannot take part.
-  if (!keys) return
-  const me: Me = { keysId: mine.id, exchangeKey: mine.exchangeKey, keys }
+  const me = await fetchMyKeys(queries, at, mine.id)
   const heard = await openSignal(at, me, note)
   if (!heard) return
   const personId = note.from

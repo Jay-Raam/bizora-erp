@@ -6,7 +6,6 @@ import { authDatabase } from "@/server/db/client"
 import { users } from "@/server/db/schema"
 import { sendWaitingNotices } from "@/server/modules/push/push.service"
 import { pushKeys } from "@/server/security/push-keys"
-import { makePhrase } from "@/shared/chat/crypto"
 import { pushAddressSchema } from "@/shared/push/push.schema"
 import {
   asDatabaseUser,
@@ -21,7 +20,7 @@ const SAVE = `mutation($endpoint: String!, $publicKey: String!, $secret: String!
 const KNOWN = `query($endpoint: String!) { pushDeviceKnown(endpoint: $endpoint) }`
 const REMOVE = `mutation($endpoint: String!) { removePushDevice(endpoint: $endpoint) }`
 const GROUP = `mutation($at: PlaceInput!, $name: String!, $people: [ID!]!) { createChatGroup(at: $at, name: $name, people: $people) }`
-const ARRANGE = `mutation($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) { arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted) }`
+const ARRANGE = `mutation($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) { arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted, locked: false) }`
 
 /** What a browser hands out when somebody allows notifications. */
 function newBrowser() {
@@ -71,8 +70,8 @@ beforeAll(async () => {
   anu = await device("Anu")
   bala = await device("Bala")
   chitra = await device("Chitra")
-  await switchOn(new Device(place.owner, place.at), makePhrase())
-  await Promise.all([anu, bala, chitra].map((one) => one.setPin("48201736")))
+  await switchOn(new Device(place.owner, place.at))
+  await Promise.all([anu, bala, chitra].map((one) => one.start()))
   chat = await anu.do<string>(START, { personId: bala.person.id })
   await bala.person.browser.do(SAVE, phone.values)
 })
@@ -265,7 +264,7 @@ describe("a call", () => {
         async (name) => new Device(await join(place, "Viewer", "chennai", name), place.at)
       )
     )
-    await Promise.all([dina, esha].map((one) => one.setPin("48201736")))
+    await Promise.all([dina, esha].map((one) => one.start()))
     const tablet = newBrowser()
     await esha.person.browser.do(SAVE, tablet.values)
     const own = await dina.do<string>(START, { personId: esha.person.id })

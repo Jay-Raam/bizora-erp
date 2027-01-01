@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, gt, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm"
 import type { AdminKeyValues } from "@/shared/chat/chat.schema"
 import {
   chatAdminKeys,
@@ -12,10 +12,12 @@ import { AppError, notAllowed, notFound } from "../../errors"
 import type { Workspace } from "../access/workspace"
 import { recordHistory } from "../history/record"
 import { currentAdminKey, loadMessages, orgOf } from "./chat.service"
+import { findMine } from "./keys.service"
 
 /**
  * The owner of the organisation may open any chat of it. That takes an authenticator app, a reason
- * that stays in the history, and a phrase that only the owner knows. The server never has it.
+ * that stays in the history, and a key that only the devices of the owner can open. The server
+ * never has it.
  */
 
 function needOwner({ access }: Workspace) {
@@ -23,19 +25,26 @@ function needOwner({ access }: Workspace) {
 }
 
 /** Without this key nobody can chat, so that no chat stays out of the owner's reach. */
-export async function saveAdminKey(workspace: Workspace, values: AdminKeyValues) {
+export async function saveAdminKey(
+  workspace: Workspace,
+  { exchangeKey, ownerKeysId, sealed }: AdminKeyValues
+) {
   needOwner(workspace)
   const { tx, access } = workspace
-  if (await currentAdminKey(workspace))
-    await tx
-      .update(chatAdminKeys)
-      .set({ replacedAt: sql`now()` })
-      .where(
-        and(eq(chatAdminKeys.orgId, orgOf(workspace)), isNull(chatAdminKeys.replacedAt))
-      )
+  const orgId = orgOf(workspace)
+  if ((await findMine(workspace))?.id !== ownerKeysId)
+    throw new AppError("CONFLICT", "Your keys changed meanwhile. Try again.", "key")
   await tx
-    .insert(chatAdminKeys)
-    .values({ orgId: orgOf(workspace), madeBy: access.user.id, ...values })
+    .update(chatAdminKeys)
+    .set({ replacedAt: sql`now()` })
+    .where(and(eq(chatAdminKeys.orgId, orgId), isNull(chatAdminKeys.replacedAt)))
+  await tx.insert(chatAdminKeys).values({
+    orgId,
+    madeBy: access.user.id,
+    exchangeKey,
+    ownerKeysId,
+    backup: sealed,
+  })
   await recordHistory(workspace, {
     action: "chat.adminKey",
     entityType: "chat",
@@ -43,12 +52,33 @@ export async function saveAdminKey(workspace: Workspace, values: AdminKeyValues)
   })
 }
 
+/**
+ * The first one, which the device of the owner makes by itself. It never takes the place of one
+ * that works: that needs the password or the app again.
+ */
+export async function switchChatOn(workspace: Workspace, values: AdminKeyValues) {
+  needOwner(workspace)
+  await workspace.tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`chat admin key ${orgOf(workspace)}`}, 0))`
+  )
+  if ((await currentAdminKey(workspace))?.ownerKeysId) return
+  await saveAdminKey(workspace, values)
+}
+
 export async function listAdminKeys(workspace: Workspace) {
   needOwner(workspace)
   return workspace.tx
-    .select()
+    .select({
+      id: chatAdminKeys.id,
+      exchangeKey: chatAdminKeys.exchangeKey,
+      ownerKeysId: sql<string>`${chatAdminKeys.ownerKeysId}`,
+      sealed: chatAdminKeys.backup,
+      createdAt: chatAdminKeys.createdAt,
+    })
     .from(chatAdminKeys)
-    .where(eq(chatAdminKeys.orgId, orgOf(workspace)))
+    .where(
+      and(eq(chatAdminKeys.orgId, orgOf(workspace)), isNotNull(chatAdminKeys.ownerKeysId))
+    )
     .orderBy(desc(chatAdminKeys.id))
 }
 

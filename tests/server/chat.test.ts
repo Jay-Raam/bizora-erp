@@ -1,18 +1,22 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import {
+  adminContext,
   keyContext,
-  lockKeys,
-  makePhrase,
+  makeDeviceKey,
   openChatKey,
-  proveKnowing,
+  openSealed,
   readyKeys,
-  unlockKeys,
-  type Bytes,
 } from "@/shared/chat/crypto"
 import {
   CHAT,
-  BACKUP,
-  CHANGE_PIN,
+  ARRANGE,
+  CHECK_PIN,
+  LOCK_ALL,
+  OPEN_PIN,
+  REMOVE_PIN,
+  SHARE,
+  START_DEVICE,
+  SWITCH_ON,
   START,
   SAVE_KEY,
   SEND,
@@ -25,6 +29,7 @@ import {
   OPEN,
   OPENED,
   Device,
+  newAdminKey,
   readWith,
   switchOn,
   type Key,
@@ -43,8 +48,6 @@ import {
 
 let place: TestOrganisation
 
-const phrase = makePhrase()
-let adminSecret: Bytes
 let owner: Device
 let anu: Device
 let bala: Device
@@ -58,12 +61,8 @@ beforeAll(async () => {
   anu = await device("Accountant", "chennai", "Anu")
   bala = await device("Viewer", "madurai", "Bala")
   chitra = await device("Accountant", "chennai", "Chitra")
-  adminSecret = await switchOn(owner, phrase)
-  await Promise.all([
-    anu.setPin("48201736"),
-    bala.setPin("blue kettle"),
-    chitra.setPin("73920518"),
-  ])
+  await switchOn(owner)
+  await Promise.all([anu.start(), bala.start(), chitra.start()])
   chat = await anu.do<string>(START, { personId: bala.person.id })
 })
 
@@ -104,7 +103,7 @@ describe("two people", () => {
     expect(people.find(({ name }) => name === "Bala")).toMatchObject({ ready: true })
     expect(people.find(({ name }) => name === "Bala")?.seenAt).not.toBeNull()
     expect(people.find(({ name }) => name === "Olive Owner")).toMatchObject({
-      ready: false,
+      ready: true,
     })
   })
 
@@ -148,8 +147,7 @@ describe("nobody else", () => {
   it("of another company reaches it", async () => {
     const other = await createOrganisation()
     const outsider = new Device(other.owner, other.at)
-    await switchOn(outsider, makePhrase())
-    await outsider.setPin("60718253")
+    await switchOn(outsider)
     expect(await outsider.codeOf(CHAT, { id: chat })).toBe("NOT_FOUND")
     expect(
       await outsider.codeOf(OPEN, { id: chat, reason: "Only looking around" })
@@ -183,16 +181,20 @@ describe("nobody else", () => {
       expect(await seen(chitra.person.id, table), table).toBe(0)
       expect(await seen(owner.person.id, table), table).toBe(0)
     }
-    expect(await seen(anu.person.id, "chat_backups")).toBe(1)
+    for (const table of ["chat_devices", "chat_device_keys"])
+      expect(await seen(anu.person.id, table), table).toBe(1)
+    expect(await seen(anu.person.id, "chat_pins")).toBe(0)
   })
 
   it("learns anything from a stolen copy of the database", async () => {
+    const { proof } = await chitra.setPin("48201736")
     await superuser(async (client) => {
       const tables = [
         "chat_messages",
         "chat_keys",
         "chat_key_copies",
-        "chat_backups",
+        "chat_device_keys",
+        "chat_pins",
         "chat_admin_keys",
       ]
       for (const table of tables) {
@@ -208,9 +210,15 @@ describe("nobody else", () => {
           expect(row).not.toMatch(/Vanakkam|1,250|48201736/)
         }
         // Not even the proof of the PIN, which would allow guessing it at leisure.
-        if (table === "chat_backups")
-          expect(rows.some(({ row }) => row.includes(anu.locked.proof))).toBe(false)
+        if (table === "chat_pins")
+          expect(rows.some(({ row }) => row.includes(proof))).toBe(false)
       }
+      // Whatever mistake there may be one day: a readable text is refused.
+      await expect(
+        client.query("update chat_messages set sealed = $1 where sealed is not null", [
+          "Vanakkam Bala, this is long enough to be a message that somebody could read, and it is not sealed.",
+        ])
+      ).rejects.toThrow(/chat_messages_sealed/)
     })
   })
 })
@@ -226,52 +234,136 @@ const orgId = async () => {
   return id
 }
 
+describe("a second device", () => {
+  let phone: Device
+  it("chats at once without a question, and the first one goes on", async () => {
+    phone = new Device(bala.person, place.at)
+    await phone.start()
+    // The other person seals for the new keys, which both devices have.
+    expect((await anu.chat(chat)).keyFits).toBe(false)
+    await anu.say(chat, "On both devices")
+    await bala.load()
+    for (const one of [phone, bala])
+      expect((await one.read(chat)).at(-1)).toBe("On both devices")
+    await bala.say(chat, "From the computer")
+    await phone.say(chat, "From the phone")
+    expect((await anu.read(chat)).slice(-2)).toEqual([
+      "From the computer",
+      "From the phone",
+    ])
+  })
+
+  it("shows older messages only after the first one shared its keys", async () => {
+    expect(await phone.read(chat)).not.toContain("Vanakkam Bala")
+    const { devices } = await bala.state()
+    const target = devices.find(({ id }) => id === phone.device!.id)!
+    const copies = await bala.copiesFor(target)
+    // Nobody else can put keys there, or learn that the device exists.
+    expect(await chitra.codeOf(SHARE, { deviceId: target.id, copies })).toBe("NOT_FOUND")
+    expect((await chitra.state()).devices).toHaveLength(2)
+    await bala.do(SHARE, { deviceId: target.id, copies })
+    await phone.load()
+    expect(await phone.read(chat)).toContain("Vanakkam Bala")
+  })
+
+  it("is refused when it forgets another one, or signs with old keys", async () => {
+    const values = await bala.newDevice(await makeDeviceKey(), [])
+    expect(await bala.codeOf(START_DEVICE, { values })).toBe("CONFLICT")
+    const old = await bala.seal(chat, "With old keys")
+    const third = new Device(bala.person, place.at)
+    await third.start()
+    expect(await bala.codeOf(SEND, { id: chat, values: old })).toBe("CONFLICT")
+    await bala.load()
+    await bala.say(chat, "With the new ones")
+    expect((await third.read(chat)).at(-1)).toBe("With the new ones")
+  })
+
+  it("is the last of eight that are kept", async () => {
+    const { person } = await (async () => chitra)()
+    for (let count = 0; count < 9; count++) await new Device(person, place.at).start()
+    const { devices, deviceId } = await chitra.state()
+    expect(devices.filter(({ isPin }) => !isPin)).toHaveLength(8)
+    expect(devices.filter(({ isPin }) => isPin)).toHaveLength(1)
+    // The one not used for longest starts again, as if it were new.
+    expect(deviceId).toBeNull()
+    await chitra.start()
+    expect((await chitra.state()).deviceId).toBe(chitra.device!.id)
+    await clearLimits()
+  })
+})
+
 describe("the chat PIN", () => {
-  it("brings the messages to a new device, and is not open to guessing", async () => {
-    const { salt } = (await anu.home()).mine!
-    const proof = await proveKnowing("48201736", salt)
-    const backup = await anu.do<string>(BACKUP, { proof })
+  it("brings old messages to a new device, and is not open to guessing", async () => {
+    await forgetProof(anu.person)
+    await expect(anu.setPin("48201736")).rejects.toThrow(/PROOF_REQUIRED/)
+    await anu.do(`mutation($answer: String!) { proveIdentity(answer: $answer) }`, {
+      answer: "correct horse battery",
+    })
+    await anu.setPin("48201736")
     const phone = new Device(anu.person, place.at)
-    Object.assign(phone, { keysId: anu.keysId, exchangeKey: anu.exchangeKey })
-    phone.keys = await readyKeys(await unlockKeys({ salt, backup }, "48201736"))
+    await phone.start()
+    expect(await phone.read(chat)).not.toContain("Vanakkam Bala")
+    await phone.bringBack("48201736")
     expect(await phone.read(chat)).toContain("Vanakkam Bala")
 
-    const wrong = await proveKnowing("48201737", salt)
-    expect(await anu.codeOf(BACKUP, { proof: wrong })).toBe("INVALID")
-    for (let count = 0; count < 8; count++) await anu.codeOf(BACKUP, { proof: wrong })
-    expect(await anu.codeOf(BACKUP, { proof })).toBe("TOO_MANY_REQUESTS")
+    // Right ones never use up the tries.
+    const proof = await anu.proofOf("48201736")
+    for (let count = 0; count < 12; count++) await anu.do(CHECK_PIN, { proof })
+    const wrong = await anu.proofOf("48201737")
+    for (let count = 0; count < 10; count++)
+      expect(await anu.codeOf(CHECK_PIN, { proof: wrong })).toBe("INVALID")
+    expect(await anu.codeOf(OPEN_PIN, { proof })).toBe("TOO_MANY_REQUESTS")
     await clearLimits()
   })
 
-  it("can be changed by somebody who knows the old one", async () => {
-    const { salt } = (await chitra.home()).mine!
-    const oldProof = await proveKnowing("73920518", salt)
-    const backup = await chitra.do<string>(BACKUP, { proof: oldProof })
-    const secret = await unlockKeys({ salt, backup }, "73920518")
-    const values = await lockKeys(secret, "green umbrella")
-    const wrong = await proveKnowing("73920519", salt)
-    expect(await chitra.codeOf(CHANGE_PIN, { proof: wrong, values })).toBe("INVALID")
-    await chitra.do(CHANGE_PIN, { proof: oldProof, values })
-    expect(await chitra.codeOf(BACKUP, { proof: oldProof })).toBe("INVALID")
-    expect(await chitra.do(BACKUP, { proof: values.proof })).toBe(values.backup)
+  it("locks one chat or all, and only where there is one", async () => {
+    for (const [query, values] of [
+      [LOCK_ALL, { on: true }],
+      [ARRANGE, { id: chat, locked: true }],
+    ] as const)
+      expect(await bala.codeOf(query, values)).toBe("CONFLICT")
+    await anu.do(LOCK_ALL, { on: true })
+    await anu.do(ARRANGE, { id: chat, locked: true })
+    const entryOf = ({ chats }: Awaited<ReturnType<Device["home"]>>) =>
+      chats.find(({ id }) => id === chat)
+    expect((await anu.home()).pin).toMatchObject({ locksAll: true })
+    expect(entryOf(await anu.home())).toMatchObject({ locked: true })
+    // The other person does not learn of it.
+    expect(entryOf(await bala.home())).toMatchObject({ locked: false })
   })
 
-  it("when forgotten gives a new start: old messages stay closed, new ones work", async () => {
-    await forgetProof(bala.person)
-    await expect(bala.setPin("silver spoon")).rejects.toThrow(/PROOF_REQUIRED/)
-    await bala.do(`mutation($answer: String!) { proveIdentity(answer: $answer) }`, {
+  it("can be changed, which keeps the locks, and removed, which takes them off", async () => {
+    await anu.load()
+    await anu.setPin("green umbrella")
+    expect((await anu.home()).pin).toMatchObject({ locksAll: true })
+    const old = await anu.proofOf("48201736")
+    expect(await anu.codeOf(CHECK_PIN, { proof: old })).toBe("INVALID")
+    await anu.do(CHECK_PIN, { proof: await anu.proofOf("green umbrella") })
+    await forgetProof(anu.person)
+    expect(await anu.codeOf(REMOVE_PIN)).toBe("PROOF_REQUIRED")
+    await anu.do(`mutation($answer: String!) { proveIdentity(answer: $answer) }`, {
       answer: "correct horse battery",
     })
-    await bala.setPin("silver spoon")
-    expect((await bala.read(chat)).every((text) => text === null)).toBe(true)
-    // The device of Anu notices, and makes a new key before the next message.
-    expect((await anu.chat(chat)).keyFits).toBe(false)
-    const { version } = await anu.chat(chat)
-    const old = { clientId: crypto.randomUUID(), version, sealed: "A".repeat(200) }
-    expect(await anu.codeOf(SEND, { id: chat, values: old })).toBe("CONFLICT")
-    await anu.say(chat, "Welcome back")
-    expect((await bala.read(chat)).at(-1)).toBe("Welcome back")
+    await anu.do(REMOVE_PIN)
+    const home = await anu.home()
+    expect(home.pin).toBeNull()
+    expect(home.chats.some(({ locked }) => locked)).toBe(false)
     expect(await anu.read(chat)).toContain("Vanakkam Bala")
+  })
+
+  it("is not for a login that strangers share", async () => {
+    const setDemo = (demo: boolean) =>
+      superuser((client) =>
+        client.query("update users set demo = $1 where id = $2", [demo, bala.person.id])
+      )
+    await setDemo(true)
+    await expect(bala.setPin("48201736")).rejects.toThrow(/NOT_ALLOWED/)
+    for (let count = 0; count < 4; count++)
+      await new Device(bala.person, place.at).start()
+    expect((await bala.state()).devices).toHaveLength(3)
+    await setDemo(false)
+    await bala.start()
+    await clearLimits()
   })
 })
 
@@ -281,6 +373,7 @@ describe("the super admin", () => {
     for (const query of [ALL, ADMIN_KEYS])
       expect(await anu.codeOf(query)).toBe("NOT_ALLOWED")
     expect(await anu.codeOf(OPEN, { id: chat, reason })).toBe("NOT_ALLOWED")
+    await anu.say(chat, "Welcome back")
     expect(await anu.codeOf(OPENED, { id: chat })).toBe("NOT_ALLOWED")
 
     const list = await owner.do<{ id: string; people: string[] }[]>(ALL)
@@ -297,16 +390,22 @@ describe("the super admin", () => {
       keys: (Key & { adminKeyId: string })[]
     }>(OPENED, { id: chat })
     const [adminKey] =
-      await owner.do<{ id: string; exchangeKey: string; salt: string; backup: string }[]>(
-        ADMIN_KEYS
-      )
-    await expect(unlockKeys(adminKey, makePhrase())).rejects.toThrow()
-    const secret = await unlockKeys(adminKey, phrase)
-    expect(secret).toEqual(adminSecret)
-    const mine = {
-      exchange: (await readyKeys(secret)).exchange,
-      exchangeKey: adminKey.exchangeKey,
-    }
+      await owner.do<
+        { id: string; exchangeKey: string; ownerKeysId: string; sealed: string }[]
+      >(ADMIN_KEYS)
+    const { exchangeKey, ownerKeysId, sealed } = adminKey
+    const [{ set }] = await owner.secrets()
+    const context = adminContext(exchangeKey, ownerKeysId)
+    await expect(
+      openSealed(sealed, [...anu.sets.values()][0], set.signingKey, context)
+    ).rejects.toThrow()
+    const secret = await openSealed(
+      sealed,
+      owner.sets.get(ownerKeysId)!,
+      set.signingKey,
+      context
+    )
+    const mine = { exchange: (await readyKeys(secret)).exchange, exchangeKey }
     const texts = await Promise.all(
       opened.messages.map(async (message) => {
         if (!message.sealed) return null
@@ -346,17 +445,15 @@ describe("the super admin", () => {
   })
 
   it("who makes a new key also makes the chats take a new one", async () => {
-    expect(
-      await anu.codeOf(ADMIN_KEY, {
-        values: {
-          exchangeKey: "A".repeat(88),
-          salt: "A".repeat(24),
-          backup: "A".repeat(200),
-        },
-      })
-    ).toBe("NOT_ALLOWED")
+    for (const query of [ADMIN_KEY, SWITCH_ON])
+      expect(await anu.codeOf(query, { values: await newAdminKey(anu) })).toBe(
+        "NOT_ALLOWED"
+      )
     expect((await anu.chat(chat)).keyFits).toBe(true)
-    await switchOn(owner, makePhrase())
+    // Another device of the owner does not take the place of a key that works.
+    await switchOn(owner)
+    expect((await anu.chat(chat)).keyFits).toBe(true)
+    await owner.do(ADMIN_KEY, { values: await newAdminKey(owner) })
     expect((await anu.chat(chat)).keyFits).toBe(false)
     await anu.say(chat, "With the new key")
     expect((await bala.read(chat)).at(-1)).toBe("With the new key")

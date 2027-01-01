@@ -27,22 +27,51 @@ const base64 = (smallest: number, largest: number) =>
     .max(largest)
     .regex(/^[A-Za-z0-9+/]+={0,2}$/)
 
+/** The ones used longest ago are forgotten when there are more. */
+export const MOST_DEVICES = 8
+
 /** A point on the curve P-256 is always 65 bytes. */
 const publicKey = base64(88, 88)
 
-export const lockedKeysSchema = z.object({
-  salt: base64(24, 24),
-  proof: base64(44, 44),
-  backup: base64(100, 2000),
-})
-export const chatKeysSchema = lockedKeysSchema.extend({
+/** Private keys, sealed for a device or for the keys of the owner. */
+const sealedSecret = base64(400, 2000)
+const copiesOfKeys = z
+  .array(z.object({ keysId: z.uuid(), sealed: sealedSecret }))
+  .min(1)
+  .max(500)
+
+/** A device that chats the first time. It makes new keys, and seals them for all devices. */
+export const newDeviceSchema = z.object({
+  deviceId: z.uuid(),
+  deviceKey: publicKey,
   exchangeKey: publicKey,
   signingKey: publicKey,
+  copies: z
+    .array(z.object({ deviceId: z.uuid(), sealed: sealedSecret }))
+    .min(1)
+    // With the PIN, and with itself.
+    .max(MOST_DEVICES + 2),
 })
-export const adminKeySchema = chatKeysSchema.omit({ signingKey: true, proof: true })
+export const sharedKeysSchema = z.object({ deviceId: z.uuid(), copies: copiesOfKeys })
+export const pinProofSchema = base64(44, 44)
+export const newPinSchema = z.object({
+  deviceId: z.uuid(),
+  deviceKey: publicKey,
+  salt: base64(24, 24),
+  proof: pinProofSchema,
+  backup: base64(100, 2000),
+  copies: copiesOfKeys,
+})
+export const adminKeySchema = z.object({
+  exchangeKey: publicKey,
+  ownerKeysId: z.uuid(),
+  sealed: sealedSecret,
+})
 
 const sealedKey = base64(200, 400)
 export const newChatKeySchema = z.object({
+  /** With which keys of their own the person signed it. Old ones are refused. */
+  keysId: z.uuid(),
   version: z.int().min(1).max(100_000),
   copies: z
     .array(z.object({ keysId: z.uuid(), sealed: sealedKey }))
@@ -53,6 +82,7 @@ export const newChatKeySchema = z.object({
 })
 
 export const newMessageSchema = z.object({
+  keysId: z.uuid(),
   clientId: z.uuid(),
   version: z.int().min(1),
   // A long message in Tamil takes three bytes for each letter, and a third more as text.
@@ -64,8 +94,9 @@ export const newMessageSchema = z.object({
 })
 export type NewMessage = z.infer<typeof newMessageSchema>
 export type NewChatKey = z.infer<typeof newChatKeySchema>
-export type ChatKeysValues = z.infer<typeof chatKeysSchema>
-export type LockedKeysValues = z.infer<typeof lockedKeysSchema>
+export type NewDevice = z.infer<typeof newDeviceSchema>
+export type SharedKeys = z.infer<typeof sharedKeysSchema>
+export type NewPin = z.infer<typeof newPinSchema>
 export type AdminKeyValues = z.infer<typeof adminKeySchema>
 
 export const openingReasonSchema = z
@@ -157,6 +188,7 @@ export type Reaction = (typeof REACTIONS)[number]
 export const reactionSchema = z.object({ emoji: z.enum(REACTIONS) })
 
 export const sealedAgainSchema = z.object({
+  keysId: z.uuid(),
   version: z.int().min(1),
   sealed: newMessageSchema.shape.sealed,
 })

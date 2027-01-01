@@ -1,14 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
 import {
   BellIcon,
   CircleUserIcon,
   EllipsisVerticalIcon,
-  KeyRoundIcon,
   LockIcon,
   ShieldCheckIcon,
   UsersIcon,
@@ -26,83 +24,60 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useWorkspace } from "@/features/workspace/workspace-context"
-import { NewAdminKey } from "./admin-key"
+import { openLock, showSecurity, useChatLock, watchLock } from "@/stores/chat-lock"
 import type { Entry, Home, Me } from "./chat-device"
 import { ChatList } from "./chat-list"
 import { EncryptionNote } from "./encryption-note"
-import { ChangePinDialog, ChatStep, EnterPin, NewPin } from "./chat-pin"
 import { DirectThread, GroupThread } from "./chat-thread"
 import { CommunityList } from "./community-list"
-import { readDeviceKeys } from "./device-store"
 import { NewGroupDialog } from "./group-dialogs"
 import { JoinByLink } from "./meetings/join-by-link"
 import { MeetingsList } from "./meetings/meetings-list"
+import { useMyKeys } from "./my-keys"
 import { MyProfileDialog } from "./my-profile"
-import { NotificationsBanner, NotificationsDialog } from "./notifications"
+import { NotificationsDialog } from "./notifications"
+import { Locked } from "./pin-form"
+import { ChatBanner, SecurityDialog } from "./security"
 import { StatusList } from "./status-list"
 import { StatusViewer } from "./status-viewer"
 import { useChatHome } from "./use-chat"
 
-/** One step after the other: the key of the super admin, the PIN of the person, then the chats. */
+/** Opens at once. The keys of this device are made by themselves, see my-keys.ts. */
 export function ChatScreen() {
   const home = useChatHome()
+  const me = useMyKeys(home.data?.chatHome)
+  const isOpen = useChatLock((lock) => lock.isOpen)
+  useEffect(watchLock, [])
   if (home.isPending) return <Skeleton className="h-96" />
   if (!home.data) return <LoadError error={home.error} onRetry={() => home.refetch()} />
-  const { adminKey, isOwner, mine } = home.data.chatHome
-  if (!adminKey) return isOwner ? <SwitchOn /> : <NotSwitchedOn />
-  if (!mine) return <NewPin />
-  return <OnThisDevice home={home.data.chatHome} mine={mine} adminKey={adminKey} />
-}
-
-function SwitchOn() {
-  return (
-    <ChatStep title="Switch chat on for your company">
-      <p className="text-muted-foreground">
-        Messages are encrypted. Your secret phrase switches chat on. Write it down and
-        keep it safe.
-      </p>
-      <NewAdminKey />
-    </ChatStep>
-  )
+  const { adminKey, isOwner, mine, pin } = home.data.chatHome
+  if (me.isError) return <LoadError error={me.error} onRetry={() => me.refetch()} />
+  if (!adminKey && !isOwner) return <NotSwitchedOn />
+  // For a moment, the first time.
+  if (!adminKey || !mine || !me.data) return <Skeleton className="h-96" />
+  if (pin?.locksAll && !isOpen)
+    return (
+      <div className="h-96">
+        <Locked title="Your chat is locked" salt={pin.salt} onOpen={() => openLock()} />
+      </div>
+    )
+  return <Chats home={home.data.chatHome} me={me.data} adminKey={adminKey} />
 }
 
 const NotSwitchedOn = () => (
   <ListEmpty
-    title="Chat is not switched on yet"
-    hint="The owner of your company opens this page once and switches it on."
+    title="Chat starts soon"
+    hint="It opens by itself as soon as the owner of your company has opened Bizora."
   />
 )
-
-function OnThisDevice({
-  home,
-  mine,
-  adminKey,
-}: {
-  home: Home
-  mine: NonNullable<Home["mine"]>
-  adminKey: NonNullable<Home["adminKey"]>
-}) {
-  const device = useQuery({
-    queryKey: ["chat keys on this device", mine.id],
-    queryFn: () => readDeviceKeys(mine.id),
-    networkMode: "always",
-    staleTime: Infinity,
-  })
-  if (device.isPending) return <Skeleton className="h-96" />
-  if (!device.data) return <EnterPin mine={mine} onOpen={() => device.refetch()} />
-  const me: Me = { keysId: mine.id, exchangeKey: mine.exchangeKey, keys: device.data }
-  return <Chats home={home} me={me} salt={mine.salt} adminKey={adminKey} />
-}
 
 function Chats({
   home,
   me,
-  salt,
   adminKey,
 }: {
   home: Home
   me: Me
-  salt: string
   adminKey: NonNullable<Home["adminKey"]>
 }) {
   const { basePath } = useWorkspace()
@@ -132,8 +107,17 @@ function Chats({
   const newIn = (chats: Entry[]) =>
     chats.reduce((sum, chat) => sum + (chat.muted ? 0 : chat.unread), 0)
   const newStatuses = home.statuses.filter((status) => status.unseen > 0).length
-  const [dialog, setDialog] = useState<"pin" | "group" | "profile" | "bell" | null>(null)
+  const [dialog, setDialog] = useState<"group" | "profile" | "bell" | null>(null)
   const close = () => setDialog(null)
+  const openedChats = useChatLock((lock) => lock.opened)
+  const lockedChat = home.chats.find(
+    (chat) =>
+      chat.locked &&
+      !openedChats.has(chat.id) &&
+      (groupId
+        ? chat.id === groupId
+        : chat.personId !== null && chat.personId === personId)
+  )
   return (
     <div className="grid h-[calc(100svh-5.5rem)] min-h-96 overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-8rem)] md:grid-cols-[21rem_minmax(0,1fr)]">
       <div
@@ -165,8 +149,8 @@ function Chats({
                     <BellIcon /> Notifications
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onSelect={() => setDialog("pin")}>
-                  <KeyRoundIcon /> Change chat PIN
+                <DropdownMenuItem onSelect={() => showSecurity(true)}>
+                  <LockIcon /> Security
                 </DropdownMenuItem>
                 {home.isOwner && (
                   <DropdownMenuItem asChild>
@@ -179,7 +163,7 @@ function Chats({
             </DropdownMenu>
           </div>
         </div>
-        {!home.isDemo && <NotificationsBanner />}
+        <ChatBanner home={home} me={me} />
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
           <TabsList className="mx-3 mt-2 w-auto">
             <Tab value="chats" count={newIn(own)}>
@@ -218,6 +202,13 @@ function Chats({
             me={me}
             adminKey={adminKey}
           />
+        ) : lockedChat && home.pin ? (
+          <Locked
+            key={lockedChat.id}
+            title={`${lockedChat.name} is locked`}
+            salt={home.pin.salt}
+            onOpen={() => openLock(lockedChat.id)}
+          />
         ) : groupId ? (
           <GroupThread
             key={groupId}
@@ -244,7 +235,7 @@ function Chats({
           </div>
         )}
       </div>
-      <ChangePinDialog salt={salt} open={dialog === "pin"} onClose={close} />
+      <SecurityDialog home={home} me={me} />
       <NotificationsDialog open={dialog === "bell"} onClose={close} />
       <NewGroupDialog people={home.people} open={dialog === "group"} onClose={close} />
       {home.me && (

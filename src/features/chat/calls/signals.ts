@@ -27,8 +27,7 @@ export const THIS_WINDOW = crypto.randomUUID()
 export type Seal = (signal: NewCallSignal) => Promise<string>
 
 export const makeSeal = (chat: InChat, callId: string): Promise<Seal> =>
-  withFittingKey(chat, async (version, key) => {
-    const { keysId, keys } = chat.me
+  withFittingKey(chat, async (version, key, { keysId, keys }) => {
     const context = callContext(chat.chatId, version, keysId, callId)
     return async (signal) => {
       const content = { ...signal, by: THIS_WINDOW }

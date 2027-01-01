@@ -7,7 +7,6 @@ import {
   makeWakeTicket,
   relayPublicKey,
 } from "@/server/security/relay-ticket"
-import { makePhrase } from "@/shared/chat/crypto"
 import { createOrganisation, join, superuser, type TestOrganisation } from "./browser"
 import { CHAT, Device, HOME, switchOn, type Chat, type Home } from "./chat-device"
 
@@ -59,8 +58,8 @@ beforeAll(async () => {
   anu = await device("Anu")
   bala = await device("Bala")
   chitra = await device("Chitra")
-  await switchOn(owner, makePhrase())
-  await Promise.all([anu, bala, chitra].map((one) => one.setPin("48201736")))
+  await switchOn(owner)
+  await Promise.all([anu, bala, chitra].map((one) => one.start()))
   const other = await createOrganisation("Other Mills")
   stranger = new Device(other.owner, other.at)
   for (const who of [anu, bala]) {

@@ -7,6 +7,8 @@ import {
   BellOffIcon,
   EllipsisVerticalIcon,
   InfoIcon,
+  LockIcon,
+  LockOpenIcon,
   PinIcon,
   PinOffIcon,
   SearchIcon,
@@ -44,6 +46,7 @@ import {
 import { formatDate, todayInIndia } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
 import { useChatLine } from "@/stores/chat-line"
+import { openLock, showSecurity } from "@/stores/chat-lock"
 import { describeAvailability } from "./availability"
 import type { Attached } from "./attachments"
 import { CallButtons } from "./calls/call-buttons"
@@ -99,7 +102,7 @@ export function DirectThread({ personId, ...rest }: Common & { personId: string 
             ? "This person left the team, so you can only read here."
             : person.ready
               ? null
-              : `${person.name} has to choose a chat PIN first.`
+              : `${person.name} has to open Bizora once first.`
         }
         {...rest}
       />
@@ -116,7 +119,7 @@ export function DirectThread({ personId, ...rest }: Common & { personId: string 
           {isPossible
             ? "Opening"
             : person
-              ? `${person.name} has not opened chat yet. You can write as soon as they have chosen a chat PIN.`
+              ? `${person.name} has not opened Bizora since there is a chat. You can write as soon as they have.`
               : "This person is not in the team."}
         </Middle>
       )}
@@ -432,7 +435,12 @@ function Thread({
           <RoomButtons inChat={inChat} name={entry.name} to={to} />
         )}
         {entry && (
-          <ThreadMenu entry={entry} onSearch={() => setSearch((old) => old ?? "")} />
+          <ThreadMenu
+            entry={entry}
+            hasPin={home.pin !== null}
+            isDemo={home.isDemo}
+            onSearch={() => setSearch((old) => old ?? "")}
+          />
         )}
       </Header>
       {entry && isMeeting && (
@@ -644,12 +652,28 @@ function once<Value>(work: () => Promise<Value>): () => Promise<Value> {
 const whyNotSent = (error: unknown) =>
   error instanceof ApiError ? error.message : "Something went wrong on this device."
 
-function ThreadMenu({ entry, onSearch }: { entry: Entry; onSearch: () => void }) {
+function ThreadMenu({
+  entry,
+  hasPin,
+  isDemo,
+  onSearch,
+}: {
+  entry: Entry
+  hasPin: boolean
+  isDemo: boolean
+  onSearch: () => void
+}) {
   const { at } = useWorkspace().settings
-  const { id, pinned, muted } = entry
+  const { id, pinned, muted, locked } = entry
   const arrange = useChange(ArrangeChatDocument, "Saved")
-  const set = (values: { pinned?: boolean; muted?: boolean }) =>
-    arrange.mutate({ at, id, pinned, muted, ...values })
+  const set = (values: { pinned?: boolean; muted?: boolean; locked?: boolean }) =>
+    arrange.mutate({ at, id, pinned, muted, locked, ...values })
+  const switchLock = () => {
+    if (!hasPin) return showSecurity(true)
+    // Not in front of somebody who is in it now.
+    openLock(id)
+    set({ locked: !locked })
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -667,6 +691,12 @@ function ThreadMenu({ entry, onSearch }: { entry: Entry; onSearch: () => void })
         <DropdownMenuItem onSelect={() => set({ muted: !muted })}>
           {muted ? <BellIcon /> : <BellOffIcon />} {muted ? "Unmute" : "Mute"}
         </DropdownMenuItem>
+        {!isDemo && (
+          <DropdownMenuItem onSelect={switchLock}>
+            {locked ? <LockOpenIcon /> : <LockIcon />}{" "}
+            {locked ? "Take the lock off" : "Lock this chat"}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -2764,9 +2764,14 @@ export const bankMatchEntries = pgTable(
 )
 
 // ---------- Chat ----------
+
+/** So that a mistake in the app can never save a readable text. */
+const isSealed = (column: AnyPgColumn) =>
+  sql`${column} ~ '^[A-Za-z0-9+/]+={0,2}$' and length(${column}) >= 100`
+
 // Messages are encrypted on the device of who writes them. The server cannot read `sealed`.
 
-/** The public keys of a person in one organisation. New ones are made when the PIN is forgotten. */
+/** The public keys of a person in one organisation. Each new device of theirs makes new ones. */
 export const chatPersonKeys = pgTable(
   "chat_person_keys",
   {
@@ -2787,10 +2792,88 @@ export const chatPersonKeys = pgTable(
     uniqueIndex("chat_person_keys_one_now")
       .on(table.orgId, table.userId)
       .where(sql`${table.replacedAt} is null`),
+    unique("chat_person_keys_whose").on(table.orgId, table.userId, table.id),
   ]
 )
 
-/** The private keys, locked with the chat PIN. Only the person themselves reaches the row. */
+/**
+ * A browser in which a person chats. Its private key never leaves it. A PIN is kept as one more
+ * device, whose private key is in `chatPins`.
+ */
+export const chatDevices = pgTable(
+  "chat_devices",
+  {
+    /** Made by the device, because it seals for itself before it is known here. */
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organisations.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    exchangeKey: text("exchange_key").notNull(),
+    name: text("name").notNull(),
+    isPin: boolean("is_pin").notNull().default(false),
+    createdAt: createdAt(),
+    seenAt: moment("seen_at").notNull().defaultNow(),
+    removedAt: moment("removed_at"),
+  },
+  (table) => [
+    unique("chat_devices_whose").on(table.orgId, table.userId, table.id),
+    uniqueIndex("chat_devices_one_pin")
+      .on(table.orgId, table.userId)
+      .where(sql`${table.isPin} and ${table.removedAt} is null`),
+    check("chat_devices_key", sql`length(${table.exchangeKey}) = 88`),
+  ]
+)
+
+/** The private keys of a person, sealed for one of their devices. */
+export const chatDeviceKeys = pgTable(
+  "chat_device_keys",
+  {
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    keysId: uuid("keys_id").notNull(),
+    deviceId: uuid("device_id").notNull(),
+    sealed: text("sealed").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.deviceId, table.keysId] }),
+    // The keys and the device are of the same person, whatever a query says.
+    foreignKey({
+      columns: [table.orgId, table.userId, table.keysId],
+      foreignColumns: [chatPersonKeys.orgId, chatPersonKeys.userId, chatPersonKeys.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.userId, table.deviceId],
+      foreignColumns: [chatDevices.orgId, chatDevices.userId, chatDevices.id],
+    }),
+    check("chat_device_keys_sealed", isSealed(table.sealed)),
+  ]
+)
+
+/** Only of people who chose one. It locks the chat, and brings old messages to a new device. */
+export const chatPins = pgTable(
+  "chat_pins",
+  {
+    deviceId: uuid("device_id").primaryKey(),
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    salt: text("salt").notNull(),
+    proofHash: bytes("proof_hash").notNull(),
+    sealed: bytes("sealed").notNull(),
+    /** Asks for the PIN whenever the chat is opened. */
+    locksAll: boolean("locks_all").notNull().default(false),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId, table.userId, table.deviceId],
+      foreignColumns: [chatDevices.orgId, chatDevices.userId, chatDevices.id],
+    }),
+  ]
+)
+
+/** Of before, when everybody had a PIN. Nothing is written here any more. The keys, locked with it. Only the person themselves reaches the row. */
 export const chatBackups = pgTable("chat_backups", {
   keysId: uuid("keys_id")
     .primaryKey()
@@ -2802,7 +2885,7 @@ export const chatBackups = pgTable("chat_backups", {
   sealed: bytes("sealed").notNull(),
 })
 
-/** The key that lets the super admin open any chat. The private half is locked with their phrase. */
+/** The key that lets the super admin open any chat. The private half is sealed for their keys. */
 export const chatAdminKeys = pgTable(
   "chat_admin_keys",
   {
@@ -2811,8 +2894,10 @@ export const chatAdminKeys = pgTable(
       .notNull()
       .references(() => organisations.id),
     exchangeKey: text("exchange_key").notNull(),
-    salt: text("salt").notNull(),
+    salt: text("salt").notNull().default(""),
     backup: text("backup").notNull(),
+    /** For which keys of the owner it is sealed. Empty for one of before, which had a phrase. */
+    ownerKeysId: uuid("owner_keys_id").references(() => chatPersonKeys.id),
     madeBy: uuid("made_by")
       .notNull()
       .references(() => users.id),
@@ -2878,6 +2963,8 @@ export const chatMembers = pgTable(
     isAdmin: boolean("is_admin").notNull().default(false),
     pinnedAt: moment("pinned_at"),
     muted: boolean("muted").notNull().default(false),
+    /** The person wants to be asked for their PIN before this chat opens. */
+    locked: boolean("locked").notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.chatId, table.userId] }),
@@ -2928,6 +3015,7 @@ export const chatKeyCopies = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.chatId, table.version, table.keysId] }),
+    check("chat_key_copies_sealed", isSealed(table.sealed)),
     foreignKey({
       columns: [table.chatId, table.version],
       foreignColumns: [chatKeys.chatId, chatKeys.version],
@@ -2961,6 +3049,7 @@ export const chatMessages = pgTable(
       "chat_messages_note_or_text",
       sql`(${table.note} is null) = (${table.version} is not null and ${table.senderKeysId} is not null)`
     ),
+    check("chat_messages_sealed", isSealed(table.sealed)),
     unique("chat_messages_once").on(table.chatId, table.clientId),
     index("chat_messages_chat").on(table.chatId, table.id),
     foreignKey({
@@ -3103,6 +3192,7 @@ export const chatReactions = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.messageId, table.userId] }),
+    check("chat_reactions_sealed", isSealed(table.sealed)),
     foreignKey({
       columns: [table.chatId, table.version],
       foreignColumns: [chatKeys.chatId, chatKeys.version],

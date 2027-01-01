@@ -125,8 +125,8 @@ function SecurityCode({
       </p>
       <p className="mt-2 text-muted-foreground">
         Compare it with the one on their screen. When both are the same, nobody has put
-        false keys between you. It changes when one of you forgets the chat PIN and makes
-        a new one.
+        false keys between you. It changes when one of you starts to chat on another
+        device.
       </p>
     </section>
   )

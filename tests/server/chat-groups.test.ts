@@ -5,7 +5,6 @@ import { authDatabase } from "@/server/db/client"
 import { users } from "@/server/db/schema"
 import { handlePhoto, handlePhotoUpload } from "@/server/http/chat-photo-handler"
 import {
-  makePhrase,
   messageContext,
   openMessage,
   reactionContext,
@@ -29,7 +28,7 @@ const TAKE = `mutation($at: PlaceInput!, $id: ID!, $personId: ID!) { takeFromCha
 const ADMIN = `mutation($at: PlaceInput!, $id: ID!, $personId: ID!, $isAdmin: Boolean!) { setChatGroupAdmin(at: $at, id: $id, personId: $personId, isAdmin: $isAdmin) }`
 const EDIT = `mutation($at: PlaceInput!, $id: ID!, $values: SealedAgainInput!) { editChatMessage(at: $at, id: $id, values: $values) }`
 const REACT = `mutation($at: PlaceInput!, $id: ID!, $values: SealedAgainInput) { reactToChatMessage(at: $at, id: $id, values: $values) }`
-const ARRANGE = `mutation($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) { arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted) }`
+const ARRANGE = `mutation($at: PlaceInput!, $id: ID!, $pinned: Boolean!, $muted: Boolean!) { arrangeChat(at: $at, id: $id, pinned: $pinned, muted: $muted, locked: false) }`
 const ABOUT = `mutation($at: PlaceInput!, $about: String!) { saveChatAbout(at: $at, about: $about) }`
 const NO_PHOTO = `mutation($at: PlaceInput!) { removeChatPhoto(at: $at) }`
 
@@ -45,12 +44,8 @@ beforeAll(async () => {
   bala = await device("Viewer", "madurai", "Bala")
   chitra = await device("Accountant", "chennai", "Chitra")
   deepa = await device("Viewer", "chennai", "Deepa")
-  await switchOn(owner, makePhrase())
-  await Promise.all([
-    anu.setPin("48201736"),
-    bala.setPin("blue kettle"),
-    chitra.setPin("73920518"),
-  ])
+  await switchOn(owner)
+  await Promise.all([anu.start(), bala.start(), chitra.start()])
   group = await anu.do<string>(CREATE, { name: "Diwali sale", people: [bala.person.id] })
 })
 const notesOf = async (who: Device) =>
@@ -198,6 +193,7 @@ describe("a message", () => {
     const { version } = chat
     return {
       version,
+      keysId: who.keysId,
       sealed: await sealMessage(content, key, who.keys.signing, contextOf(version)),
     }
   }
@@ -211,7 +207,10 @@ describe("a message", () => {
     await anu.do(EDIT, { id: message.id, values })
     expect((await texts(bala)).at(-1)).toBe("Rate is 1,250")
     expect((await bala.chat(group)).messages[0].editedAt).not.toBeNull()
-    expect(await bala.codeOf(EDIT, { id: message.id, values })).toBe("NOT_ALLOWED")
+    const asBala = { ...values, keysId: bala.keysId }
+    expect(await bala.codeOf(EDIT, { id: message.id, values: asBala })).toBe(
+      "NOT_ALLOWED"
+    )
     await superuser((client) =>
       client.query(
         "update chat_messages set sent_at = now() - interval '16 minutes' where id = $1",

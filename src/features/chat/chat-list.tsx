@@ -69,7 +69,7 @@ export function ChatList({
                     avatar={<PersonAvatar person={person} />}
                     isChosen={person.id === chosen}
                   >
-                    {person.ready ? "Say hello" : "Has not opened chat yet"}
+                    {person.ready ? "Say hello" : "Has not opened Bizora yet"}
                   </Row>
                 </li>
               ))}
@@ -139,6 +139,7 @@ function LastMessage({ chat, me, home }: { chat: Entry; me: Me; home: Home }) {
     return chat.kind !== "direct" ? `${nameOf(typing[0])} is typing…` : "typing…"
   if (chat.isNew) return "Nothing new since you joined"
   if (last.note) return describeNote(last, nameOf)
+  if (chat.locked) return "Locked"
   const author =
     last.senderId === home.me?.id
       ? "You: "

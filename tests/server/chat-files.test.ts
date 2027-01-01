@@ -4,7 +4,6 @@ import { authDatabase } from "@/server/db/client"
 import { users } from "@/server/db/schema"
 import { eraseLeftoverFiles } from "@/server/modules/chat/files.service"
 import { relayPublicKey } from "@/server/security/relay-ticket"
-import { makePhrase } from "@/shared/chat/crypto"
 import { CHAT_SPACE, LARGEST_CHAT_FILE } from "@/shared/chat/files"
 import { readFileTicket } from "../../relay/worker"
 import {
@@ -35,8 +34,8 @@ beforeAll(async () => {
   anu = await device("Accountant", "Anu")
   bala = await device("Viewer", "Bala")
   chitra = await device("Accountant", "Chitra")
-  await switchOn(owner, makePhrase())
-  await Promise.all([anu, bala, chitra].map((one) => one.setPin("48201736")))
+  await switchOn(owner)
+  await Promise.all([anu, bala, chitra].map((one) => one.start()))
   chat = await anu.do<string>(START, { personId: bala.person.id })
 })
 afterAll(() => {

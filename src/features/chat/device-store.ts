@@ -1,12 +1,16 @@
-import type { DeviceKeys } from "@/shared/chat/crypto"
+import type { DeviceKey } from "@/shared/chat/crypto"
 
 /**
- * Keeps the opened keys in this browser, so that the chat PIN is asked once for each device. The
- * browser stores them in a form that no script can read out, only use. Signing out removes them.
+ * Keeps the key of this browser in a form that no script can read out, only use. It stays when
+ * somebody signs out: without signing in again there is nothing it could open.
  */
 
 const NAME = "bizora-chat"
-const STORE = "keys"
+const STORE = "devices"
+/** In the first version the keys of each person were here, for a PIN. */
+const OLD_STORE = "keys"
+
+type Stored = DeviceKey & { organisation: string }
 
 const done = <Result>(request: IDBRequest<Result>) =>
   new Promise<Result>((resolve, reject) => {
@@ -18,8 +22,12 @@ async function withStore<Result>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest<Result>
 ): Promise<Result> {
-  const opening = indexedDB.open(NAME, 1)
-  opening.onupgradeneeded = () => opening.result.createObjectStore(STORE)
+  const opening = indexedDB.open(NAME, 2)
+  opening.onupgradeneeded = () => {
+    const { result } = opening
+    if (result.objectStoreNames.contains(OLD_STORE)) result.deleteObjectStore(OLD_STORE)
+    result.createObjectStore(STORE, { keyPath: "id" })
+  }
   const database = await done(opening)
   try {
     return await done(work(database.transaction(STORE, mode).objectStore(STORE)))
@@ -28,10 +36,10 @@ async function withStore<Result>(
   }
 }
 
-export const readDeviceKeys = (keysId: string) =>
-  withStore<DeviceKeys | undefined>("readonly", (store) => store.get(keysId)).then(
-    (keys) => keys ?? null
+/** One for each person who chatted in this browser. The server says which is whose. */
+export const readDevices = async (organisation: string) =>
+  (await withStore<Stored[]>("readonly", (store) => store.getAll())).filter(
+    (device) => device.organisation === organisation
   )
-export const saveDeviceKeys = (keysId: string, keys: DeviceKeys) =>
-  withStore("readwrite", (store) => store.put(keys, keysId))
-export const forgetDevice = () => withStore("readwrite", (store) => store.clear())
+export const saveDevice = (organisation: string, device: DeviceKey) =>
+  withStore("readwrite", (store) => store.put({ ...device, organisation }))

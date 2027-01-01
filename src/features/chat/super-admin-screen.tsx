@@ -2,7 +2,9 @@
 
 import { useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { BackLink } from "@/components/common/back-link"
+import { ConfirmButton } from "@/components/common/confirm-button"
 import { DividedList } from "@/components/common/divided-list"
 import { ListEmpty } from "@/components/common/list-empty"
 import { LoadError } from "@/components/common/load-error"
@@ -10,7 +12,6 @@ import { PageHeader } from "@/components/common/page-header"
 import { SubmitButton } from "@/components/common/submit-button"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import {
   Item,
   ItemActions,
@@ -31,7 +32,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   AllChatsDocument,
-  ChatAdminKeysDocument,
   ChatSpaceDocument,
   OpenChatAsAdminDocument,
   OpenedChatDocument,
@@ -40,35 +40,28 @@ import {
 } from "@/graphql/generated/graphql"
 import { ApiError, callApi, messageOf } from "@/lib/api"
 import { useApi } from "@/lib/use-api"
+import { useRefresh } from "@/lib/use-change"
 import { CHAT_SPACE, formatBytes } from "@/shared/chat/files"
 import { openingReasonSchema } from "@/shared/chat/chat.schema"
-import {
-  keyContext,
-  openChatKey,
-  readPhrase,
-  readyKeys,
-  unlockKeys,
-} from "@/shared/chat/crypto"
+import { keyContext, openChatKey } from "@/shared/chat/crypto"
 import { formatDate } from "@/shared/dates"
 import { dayOf, formatMoment } from "@/shared/moments"
-import { NewAdminKey } from "./admin-key"
 import { openWith, type Opened, type Place } from "./chat-device"
 import { MessageBubble } from "./message-bubble"
 import { describeNote } from "./message-text"
+import { openAdminKeys, renewAdminKey, useMyKeys, type AdminKeys } from "./my-keys"
+import { useChatHome } from "./use-chat"
 
 type Row = AllChatsQuery["allChats"][number]
 /** The name of a group, or both people. */
 const titleOf = ({ name, people }: Row) => name || people.join(" and ")
 type OpenedChat = OpenedChatQuery["openedChat"]
-/** The keys of the super admin that this phrase opens. There is more than one after a change. */
-type AdminKeys = Map<string, { exchange: CryptoKey; exchangeKey: string }>
 
 export function SuperAdminScreen() {
   const { basePath, settings } = useWorkspace()
   const { at } = settings
   const chats = useApi(AllChatsDocument, { at })
   const [chosen, setChosen] = useState<Row | null>(null)
-  const [renewing, setRenewing] = useState(false)
   if (chats.isPending) return <Skeleton className="h-96" />
   if (chats.isError)
     return <LoadError error={chats.error} onRetry={() => chats.refetch()} />
@@ -79,7 +72,7 @@ export function SuperAdminScreen() {
         <BackLink href={`${basePath}/chat`}>Chat</BackLink>
         <PageHeader
           title="Super admin access"
-          description="Opening a chat takes your authenticator app, a reason and your secret phrase. Each opening is written in the history."
+          description="Opening a chat takes your authenticator app and a reason. Each opening is written in the history."
         />
       </div>
       {rows.length === 0 ? (
@@ -109,20 +102,7 @@ export function SuperAdminScreen() {
         </DividedList>
       )}
       <SpaceUsed />
-      <section className="flex flex-col items-start gap-3 border-t pt-6 text-sm">
-        <h2 className="text-lg font-semibold tracking-tight">Secret phrase</h2>
-        <p className="text-muted-foreground">
-          If the phrase was lost or somebody else saw it, make a new one. Messages from
-          before still need the old phrase.
-        </p>
-        {renewing ? (
-          <NewAdminKey onDone={() => setRenewing(false)} />
-        ) : (
-          <Button variant="outline" onClick={() => setRenewing(true)}>
-            Make a new phrase
-          </Button>
-        )}
-      </section>
+      <AdminKeyPart />
       <Sheet open={chosen !== null} onOpenChange={(open) => !open && setChosen(null)}>
         <SheetContent className="w-full sm:max-w-xl">
           <SheetHeader>
@@ -154,31 +134,64 @@ function SpaceUsed() {
   )
 }
 
-/** Tries the phrase on this device. It is never sent. */
-async function openAdminKeys(at: Place, typed: string): Promise<AdminKeys> {
-  const { chatAdminKeys } = await callApi(ChatAdminKeysDocument, { at })
-  const phrase = readPhrase(typed)
-  const opened: AdminKeys = new Map()
-  for (const { id, exchangeKey, salt, backup } of chatAdminKeys) {
-    const secret = await unlockKeys({ salt, backup }, phrase).catch(() => null)
-    if (secret)
-      opened.set(id, { exchange: (await readyKeys(secret)).exchange, exchangeKey })
-  }
-  if (opened.size === 0)
-    throw new ApiError("That is not your secret phrase.", "INVALID", "phrase")
-  return opened
+/** Only when the devices that could open the chats are lost. */
+function AdminKeyPart() {
+  const { at } = useWorkspace().settings
+  const refresh = useRefresh()
+  const me = useMyKeys(useChatHome().data?.chatHome).data
+  const keys = useQuery({
+    queryKey: ["super admin keys here", at.organisation, me?.keysId, me?.sets.size],
+    enabled: me !== undefined,
+    queryFn: async () => (await openAdminKeys(at, me!)).size,
+    networkMode: "always",
+  })
+  const renew = useMutation({
+    mutationFn: () => renewAdminKey(at, me!),
+    onSuccess: async () => {
+      toast.success("New key made")
+      await refresh()
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  })
+  if (keys.data !== 0) return null
+  return (
+    <section className="flex flex-col items-start gap-3 border-t pt-6 text-sm">
+      <h2 className="text-lg font-semibold tracking-tight">
+        This device cannot open chats
+      </h2>
+      <p className="text-muted-foreground">
+        The key is on the device where you first opened Bizora. Open the chat there and
+        press Show them, or use your chat PIN here. If that device is lost and you had no
+        PIN, make a new key. It opens messages from now on, not those of before.
+      </p>
+      <ConfirmButton
+        variant="outline"
+        label="Make a new key"
+        title="Make a new key?"
+        description="Use this only when the other device is lost. The old key does not open messages that are written from now on."
+        confirmLabel="Make a new key"
+        disabled={renew.isPending}
+        onConfirm={() => renew.mutate()}
+      />
+    </section>
+  )
 }
 
 function OneChat({ at, chatId }: { at: Place; chatId: string }) {
   const [reason, setReason] = useState("")
-  const [phrase, setPhrase] = useState("")
+  const me = useMyKeys(useChatHome().data?.chatHome).data
   const open = useMutation({
     mutationFn: async () => {
       const checked = openingReasonSchema.safeParse(reason)
       if (!checked.success)
         throw new ApiError(checked.error.issues[0].message, "INVALID", "reason")
-      // First the phrase, so that a typing mistake does not end up in the history.
-      const keys = await openAdminKeys(at, phrase)
+      // First the key, so that an opening that cannot work does not end up in the history.
+      const keys = me ? await openAdminKeys(at, me) : null
+      if (!keys?.size)
+        throw new ApiError(
+          "This device does not have the key. See below the list.",
+          "INVALID"
+        )
       await callApi(OpenChatAsAdminDocument, { at, id: chatId, reason: checked.data })
       return keys
     },
@@ -207,17 +220,6 @@ function OneChat({ at, chatId }: { at: Place; chatId: string }) {
         />
         <FieldDescription>It stays in the history, with your name.</FieldDescription>
         {errorAt("reason")}
-      </Field>
-      <Field data-invalid={field === "phrase"}>
-        <FieldLabel htmlFor="opening-phrase">Your secret phrase</FieldLabel>
-        <Input
-          id="opening-phrase"
-          autoComplete="off"
-          spellCheck={false}
-          value={phrase}
-          onChange={(event) => setPhrase(event.target.value)}
-        />
-        {errorAt("phrase")}
       </Field>
       {errorAt(undefined)}
       <SubmitButton size="default" className="self-start" pending={open.isPending}>

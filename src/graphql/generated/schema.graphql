@@ -489,6 +489,7 @@ type Chat {
   mayWrite: Boolean!
   members: [ChatMember!]!
   messages: [ChatMessage!]!
+  myKeysId: ID
   reactions: [ChatReaction!]!
   receivers: [ChatReceiver!]!
   version: Int!
@@ -497,12 +498,31 @@ type Chat {
 type ChatAdminKey {
   exchangeKey: String!
   id: ID!
+
+  """False for one of before, which the owner replaces."""
+  isReady: Boolean!
 }
 
 input ChatAdminKeyInput {
-  backup: String!
   exchangeKey: String!
-  salt: String!
+  ownerKeysId: ID!
+  sealed: String!
+}
+
+type ChatDevice {
+  createdAt: DateTime!
+  exchangeKey: String!
+  id: ID!
+  isPin: Boolean!
+
+  """Which keys it has."""
+  keysIds: [ID!]!
+  name: String!
+}
+
+input ChatDeviceCopyInput {
+  deviceId: ID!
+  sealed: String!
 }
 
 type ChatEntry {
@@ -513,6 +533,7 @@ type ChatEntry {
   key: ChatKey
   kind: String!
   last: ChatMessage!
+  locked: Boolean!
   muted: Boolean!
   name: String!
   personId: ID
@@ -545,10 +566,12 @@ type ChatHome {
   meetings: [ChatMeeting!]!
   mine: MyChatKeys
   people: [ChatPerson!]!
+  pin: ChatPin
   statuses: [ChatStatus!]!
 }
 
 type ChatKey {
+  keysId: ID!
   makerSigningKey: String!
   sealed: String!
   version: Int!
@@ -559,12 +582,25 @@ input ChatKeyCopyInput {
   sealed: String!
 }
 
-input ChatKeysInput {
-  backup: String!
+type ChatKeySet {
   exchangeKey: String!
-  proof: String!
-  salt: String!
+  id: ID!
+  isNow: Boolean!
+
+  """For the device that asks. Empty when it does not have them."""
+  sealed: String
   signingKey: String!
+}
+
+"""The keys of the person who asks, and their devices."""
+type ChatKeys {
+  deviceId: ID
+  devices: [ChatDevice!]!
+  isDemo: Boolean!
+
+  """The device of the owner then makes it, which switches the chat on."""
+  needsAdminKey: Boolean!
+  sets: [ChatKeySet!]!
 }
 
 type ChatLine {
@@ -638,9 +674,21 @@ type ChatPerson {
   """Its version, for the address. Empty without a photo."""
   photo: ID
 
-  """Has set a chat PIN."""
+  """
+  Has opened Bizora since there is a chat, so messages can be sealed for them.
+  """
   ready: Boolean!
   seenAt: DateTime
+}
+
+type ChatPin {
+  locksAll: Boolean!
+  salt: String!
+}
+
+type ChatPinCopy {
+  keysId: ID!
+  sealed: String!
 }
 
 type ChatReaction {
@@ -1713,19 +1761,13 @@ type LoadedLines {
   statementId: ID
 }
 
-"""Only for the owner. Useless without their phrase."""
+"""Only for the owner. Useless without their own keys."""
 type LockedChatAdminKey {
-  backup: String!
   createdAt: DateTime!
   exchangeKey: String!
   id: ID!
-  salt: String!
-}
-
-input LockedChatKeysInput {
-  backup: String!
-  proof: String!
-  salt: String!
+  ownerKeysId: ID!
+  sealed: String!
 }
 
 enum MatchResult {
@@ -1823,7 +1865,7 @@ type Mutation {
   adjustStock(at: PlaceInput!, values: AdjustmentInput!): AdjustmentResult!
   applyCredit(amount: Paise!, at: PlaceInput!, creditId: ID!, documentId: ID!, type: CreditType!): Boolean!
   approveOrganisationRequest(id: ID!, remark: String!): Boolean!
-  arrangeChat(at: PlaceInput!, id: ID!, muted: Boolean!, pinned: Boolean!): Boolean!
+  arrangeChat(at: PlaceInput!, id: ID!, locked: Boolean!, muted: Boolean!, pinned: Boolean!): Boolean!
   askForCorrection(at: PlaceInput!, values: CorrectionInput!): CorrectionStatus!
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
@@ -1840,10 +1882,10 @@ type Mutation {
   cancelRefund(at: PlaceInput!, id: ID!): Boolean!
   cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
   cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
-  changeChatPin(at: PlaceInput!, proof: String!, values: LockedChatKeysInput!): Boolean!
   changeMeeting(at: PlaceInput!, id: ID!, values: MeetingInput!): Boolean!
   changePassword(next: String!): Boolean!
   changePerson(at: PlaceInput!, id: ID!, values: PersonInput!): Boolean!
+  checkChatPin(at: PlaceInput!, proof: String!): Boolean!
 
   """Notes the time now. The first of a day is coming, the last is going."""
   checkIn(at: PlaceInput!): Boolean!
@@ -1953,6 +1995,7 @@ type Mutation {
     """The file that earlier parts went to."""
     statementId: ID
   ): LoadedLines!
+  lockWholeChat(at: PlaceInput!, on: Boolean!): Boolean!
 
   """
   For the bank, PF or ESI. A mutation, because each time is in the history.
@@ -1972,7 +2015,7 @@ type Mutation {
   Only for the owner. Writes who opened which chat, and why, in the history.
   """
   openChatAsAdmin(at: PlaceInput!, id: ID!, reason: String!): Boolean!
-  openChatBackup(at: PlaceInput!, proof: String!): String!
+  openChatPin(at: PlaceInput!, proof: String!): OpenedChatPin!
   payExpense(at: PlaceInput!, date: Day!, id: ID!, paidFromId: ID!): Boolean!
   planMeeting(at: PlaceInput!, people: [ID!]!, values: MeetingInput!): ID!
 
@@ -2001,6 +2044,7 @@ type Mutation {
   rejectOrganisationRequest(id: ID!, reason: String!): Boolean!
   removeBankStatement(at: PlaceInput!, id: ID!): Boolean!
   removeChatPhoto(at: PlaceInput!): Boolean!
+  removeChatPin(at: PlaceInput!): Boolean!
   removeDocumentFile(at: PlaceInput!, fileId: ID!, id: ID!): Boolean!
   removeEmployeeFile(at: PlaceInput!, id: ID!): Boolean!
   removeHoliday(at: PlaceInput!, id: ID!): Boolean!
@@ -2054,14 +2098,9 @@ type Mutation {
   saveBudget(at: PlaceInput!, branchId: ID!, lines: [BudgetAmount!]!, month: String!, restOfYear: Boolean!): Boolean!
   saveChatAbout(about: String!, at: PlaceInput!): Boolean!
 
-  """Only for the owner. Switches the chat on for the organisation."""
+  """Only for the owner. A new key in place of one that they lost."""
   saveChatAdminKey(at: PlaceInput!, values: ChatAdminKeyInput!): Boolean!
   saveChatKey(at: PlaceInput!, id: ID!, values: NewChatKeyInput!): Boolean!
-
-  """
-  Starts the chat for this person, or starts again after a forgotten PIN.
-  """
-  saveChatKeys(at: PlaceInput!, values: ChatKeysInput!): ID!
 
   """Leave the id out for a new contact."""
   saveContact(at: PlaceInput!, id: ID, values: ContactInput!): ID!
@@ -2116,6 +2155,9 @@ type Mutation {
   """How invoice, order and bill numbers of a branch begin."""
   setBranchPrefixes(at: PlaceInput!, bill: String!, id: ID!, invoice: String!, po: String!): Boolean!
   setChatGroupAdmin(at: PlaceInput!, id: ID!, isAdmin: Boolean!, personId: ID!): Boolean!
+
+  """The first PIN, or a new one. The PIN itself is never sent."""
+  setChatPin(at: PlaceInput!, values: NewChatPinInput!): Boolean!
   setContactClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
 
   """Which of the optional details are asked for about employees."""
@@ -2142,6 +2184,9 @@ type Mutation {
   setRoleActive(active: Boolean!, at: PlaceInput!, id: ID!): Boolean!
   setSalary(at: PlaceInput!, employeeId: ID!, values: SalaryInput!): SalaryResult!
 
+  """Gives older keys to another device of the same person."""
+  shareChatKeys(at: PlaceInput!, copies: [ChatKeyCopyInput!]!, deviceId: ID!): Boolean!
+
   """Returns true when the authenticator app is still needed."""
   signInWithCode(code: String!): Boolean!
 
@@ -2149,6 +2194,9 @@ type Mutation {
   signInWithPassword(email: String!, password: String!): Boolean!
   signOut: Boolean!
   startChat(at: PlaceInput!, personId: ID!): ID!
+
+  """Starts the chat on a device that has not been here before."""
+  startChatDevice(at: PlaceInput!, values: NewChatDeviceInput!): ID!
   startChatFile(at: PlaceInput!, bytes: Int!, chatId: ID!): ChatFileTicket!
   startChatRoom(at: PlaceInput!, chatId: ID!): ChatRoomTicket!
   startMfaSetup: MfaSetup!
@@ -2170,6 +2218,11 @@ type Mutation {
 
   """Sends it for approval, or finishes it when no rule asks for one."""
   submitPayRun(at: PlaceInput!, id: ID!): PayRunStatus!
+
+  """
+  Only for the owner, whose device does it by itself. Changes nothing later.
+  """
+  switchChatOn(at: PlaceInput!, values: ChatAdminKeyInput!): Boolean!
 
   """Only for the owner."""
   switchCommunity(at: PlaceInput!, on: Boolean!): Boolean!
@@ -2208,7 +2261,6 @@ type Mutation {
 type MyChatKeys {
   exchangeKey: String!
   id: ID!
-  salt: String!
   signingKey: String!
 }
 
@@ -2254,19 +2306,38 @@ type MyToday {
   startsAt: Int!
 }
 
+input NewChatDeviceInput {
+  copies: [ChatDeviceCopyInput!]!
+  deviceId: ID!
+  deviceKey: String!
+  exchangeKey: String!
+  signingKey: String!
+}
+
 input NewChatKeyInput {
   adminKeyId: ID!
   adminSealed: String!
   copies: [ChatKeyCopyInput!]!
+  keysId: ID!
   version: Int!
 }
 
 input NewChatMessageInput {
   clientId: ID!
   fileId: ID
+  keysId: ID!
   roomId: ID
   sealed: String!
   version: Int!
+}
+
+input NewChatPinInput {
+  backup: String!
+  copies: [ChatKeyCopyInput!]!
+  deviceId: ID!
+  deviceKey: String!
+  proof: String!
+  salt: String!
 }
 
 input NewEmployeeInput {
@@ -2361,6 +2432,13 @@ type OpenedChatKey {
 type OpenedChatPerson {
   id: ID!
   name: String!
+}
+
+type OpenedChatPin {
+  backup: String!
+  copies: [ChatPinCopy!]!
+  deviceId: ID!
+  exchangeKey: String!
 }
 
 type Organisation {
@@ -2970,6 +3048,12 @@ type Query {
   The chats of the person. Asking also tells the others that they are here.
   """
   chatHome(at: PlaceInput!): ChatHome!
+  chatKeys(
+    at: PlaceInput!
+
+    """The devices that this browser is, for everybody who used it."""
+    known: [ID!]!
+  ): ChatKeys!
 
   """How to reach the relay, which tells at once when something is new."""
   chatLine(at: PlaceInput!): ChatLine
@@ -3401,6 +3485,7 @@ enum SalaryStatus {
 }
 
 input SealedAgainInput {
+  keysId: ID!
   sealed: String!
   version: Int!
 }

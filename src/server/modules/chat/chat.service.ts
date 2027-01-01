@@ -16,8 +16,6 @@ import {
 import {
   EDIT_MINUTES,
   STATUS_HOURS,
-  type ChatKeysValues,
-  type LockedKeysValues,
   type NewChatKey,
   type NewMessage,
   type SealedAgain,
@@ -25,7 +23,6 @@ import {
 import { relayUrl } from "@/shared/relay"
 import {
   chatAdminKeys,
-  chatBackups,
   chatKeyCopies,
   chatKeys,
   chatMembers,
@@ -38,13 +35,13 @@ import {
   users,
 } from "../../db/schema"
 import { AppError, notFound } from "../../errors"
-import { decrypt, encrypt, hashCode, isSame } from "../../security/crypto"
 import { makeRelayTicket } from "../../security/relay-ticket"
 import { limitRate } from "../../security/rate-limit"
 import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { listStatuses, syncCommunity } from "./community.service"
 import { keepWithMessage } from "./files.service"
+import { describePin, findMine, mySets, needAnyPin } from "./keys.service"
 import { listMeetings } from "./meetings.service"
 import { listPeople } from "./profiles.service"
 import { hasRooms } from "./rooms.service"
@@ -59,88 +56,6 @@ import { nameOrLeft } from "../team/person-name"
 export const orgOf = ({ access }: Workspace) => access.organisation.id
 const meOf = ({ access }: Workspace) => access.user.id
 const PAGE = 50
-
-// ---------- Keys of a person ----------
-
-const backupContext = (keysId: string) => `chat-backup:${keysId}`
-const hashProof = (proof: string, keysId: string) => hashCode(proof, `chat-pin:${keysId}`)
-
-async function findMine(workspace: Workspace) {
-  const [mine] = await workspace.tx
-    .select({
-      id: chatPersonKeys.id,
-      exchangeKey: chatPersonKeys.exchangeKey,
-      signingKey: chatPersonKeys.signingKey,
-      salt: chatBackups.salt,
-      proofHash: chatBackups.proofHash,
-      sealed: chatBackups.sealed,
-    })
-    .from(chatPersonKeys)
-    .innerJoin(chatBackups, eq(chatBackups.keysId, chatPersonKeys.id))
-    .where(
-      and(
-        eq(chatPersonKeys.orgId, orgOf(workspace)),
-        eq(chatPersonKeys.userId, meOf(workspace)),
-        isNull(chatPersonKeys.replacedAt)
-      )
-    )
-  return mine
-}
-
-/** The first keys, or new ones after the PIN was forgotten. Older messages then stay closed. */
-export async function saveKeys(workspace: Workspace, values: ChatKeysValues) {
-  const { tx } = workspace
-  const place = { orgId: orgOf(workspace), userId: meOf(workspace) }
-  const old = await findMine(workspace)
-  if (old) {
-    await tx.delete(chatBackups).where(eq(chatBackups.keysId, old.id))
-    await tx
-      .update(chatPersonKeys)
-      .set({ replacedAt: sql`now()` })
-      .where(eq(chatPersonKeys.id, old.id))
-  }
-  const [{ id }] = await tx
-    .insert(chatPersonKeys)
-    .values({
-      ...place,
-      exchangeKey: values.exchangeKey,
-      signingKey: values.signingKey,
-    })
-    .returning({ id: chatPersonKeys.id })
-  await tx
-    .insert(chatBackups)
-    .values({ ...place, keysId: id, ...lockedAgain(id, values) })
-  return id
-}
-
-/** Locked by the PIN already. Once more with the key of the server, which no database copy has. */
-const lockedAgain = (keysId: string, { salt, proof, backup }: LockedKeysValues) => ({
-  salt,
-  proofHash: hashProof(proof, keysId),
-  sealed: encrypt(backup, backupContext(keysId)),
-})
-
-/** Hands out the locked backup, only to somebody who knows the PIN. */
-export async function openBackup(workspace: Workspace, proof: string) {
-  await limitRate("chatPin", `${orgOf(workspace)}:${meOf(workspace)}`)
-  const mine = await findMine(workspace)
-  if (!mine) throw notFound("Your chat PIN")
-  if (!isSame(mine.proofHash, hashProof(proof, mine.id)))
-    throw new AppError("INVALID", "That is not your chat PIN.", "pin")
-  return { mine, backup: decrypt(mine.sealed, backupContext(mine.id)) }
-}
-
-export async function changePin(
-  workspace: Workspace,
-  oldProof: string,
-  values: LockedKeysValues
-) {
-  const { mine } = await openBackup(workspace, oldProof)
-  await workspace.tx
-    .update(chatBackups)
-    .set(lockedAgain(mine.id, values))
-    .where(eq(chatBackups.keysId, mine.id))
-}
 
 // ---------- The list of chats ----------
 
@@ -178,6 +93,7 @@ export async function loadHome(workspace: Workspace) {
     maySendFiles: relayUrl() !== "" && !access.user.demo,
     adminKey: adminKey ?? null,
     mine: mine ?? null,
+    pin: await describePin(workspace),
   }
   if (!mine || !adminKey)
     return {
@@ -205,6 +121,7 @@ export async function loadHome(workspace: Workspace) {
       name: sql<string>`case when ${chats.kind} = 'direct' then ${nameOrLeft} else ${chats.name} end`,
       pinned: sql<boolean>`${chatMembers.pinnedAt} is not null`,
       muted: chatMembers.muted,
+      locked: chatMembers.locked,
       unread: unreadOf(workspace),
       /** Nothing was written since this person came in, so the last message is not for them. */
       isNew: sql<boolean>`${chatMessages.sentAt} < ${chatMembers.joinedAt}`,
@@ -223,7 +140,6 @@ export async function loadHome(workspace: Workspace) {
     .limit(500)
   const keys = await keysFor(
     workspace,
-    mine.id,
     list.map((chat) => chat.id)
   )
   return {
@@ -300,13 +216,14 @@ const noteDelivered = (workspace: Workspace) =>
       and c.last_message_id is not null
       and (m.delivered_to is null or m.delivered_to < c.last_message_id)`)
 
-/** The keys of these chats, each sealed for the person who asks. */
-async function keysFor(workspace: Workspace, keysId: string, chatIds: string[]) {
+/** The keys of these chats, each sealed for the person who asks: for what they had at that time. */
+async function keysFor(workspace: Workspace, chatIds: string[]) {
   if (chatIds.length === 0) return []
   return workspace.tx
     .select({
       chatId: chatKeys.chatId,
       version: chatKeys.version,
+      keysId: chatKeyCopies.keysId,
       sealed: chatKeyCopies.sealed,
       makerSigningKey: chatPersonKeys.signingKey,
     })
@@ -319,7 +236,12 @@ async function keysFor(workspace: Workspace, keysId: string, chatIds: string[]) 
       )
     )
     .innerJoin(chatPersonKeys, eq(chatPersonKeys.id, chatKeys.madeBy))
-    .where(and(inArray(chatKeyCopies.chatId, chatIds), eq(chatKeyCopies.keysId, keysId)))
+    .where(
+      and(
+        inArray(chatKeyCopies.chatId, chatIds),
+        inArray(chatKeyCopies.keysId, mySets(workspace))
+      )
+    )
 }
 
 // ---------- One chat ----------
@@ -451,7 +373,8 @@ export async function loadChat(
   return {
     messages,
     hasMore: messages.length === PAGE,
-    keys: mine ? await keysFor(workspace, mine.id, [chatId]) : [],
+    keys: await keysFor(workspace, [chatId]),
+    myKeysId: mine?.id ?? null,
     version,
     keyFits: fits,
     receivers,
@@ -525,7 +448,7 @@ const loadReactions = async ({ tx }: Workspace, messageIds: string[]) =>
 export async function saveChatKey(
   workspace: Workspace,
   chatId: string,
-  { version, copies, adminKeyId, adminSealed }: NewChatKey
+  { keysId, version, copies, adminKeyId, adminSealed }: NewChatKey
 ) {
   const { tx } = workspace
   await findChat(workspace, chatId, true)
@@ -533,7 +456,7 @@ export async function saveChatKey(
   const state = await findKeyState(workspace, chatId)
   // Somebody else was faster, or a person got new keys meanwhile. The device looks again.
   if (
-    !mine ||
+    mine?.id !== keysId ||
     state.fits ||
     version !== state.version + 1 ||
     adminKeyId !== state.adminKey?.id ||
@@ -544,7 +467,7 @@ export async function saveChatKey(
   )
     throw changedMeanwhile()
   const place = { orgId: orgOf(workspace), chatId, version }
-  await tx.insert(chatKeys).values({ ...place, madeBy: mine.id, adminKeyId, adminSealed })
+  await tx.insert(chatKeys).values({ ...place, madeBy: keysId, adminKeyId, adminSealed })
   await tx.insert(chatKeyCopies).values(copies.map((copy) => ({ ...place, ...copy })))
 }
 
@@ -552,27 +475,33 @@ const changedMeanwhile = () =>
   new AppError("CONFLICT", "The people of this chat changed. Try again.", "key")
 
 /** Holds the chat, and makes sure that what comes now is sealed with the key everybody has. */
-async function needFittingKey(workspace: Workspace, chatId: string, version: number) {
+async function needFittingKey(
+  workspace: Workspace,
+  chatId: string,
+  { keysId, version }: { keysId: string; version: number }
+) {
   await limitRate("chatSend", meOf(workspace))
   await findChat(workspace, chatId, true)
   const mine = await findMine(workspace)
   const state = await findKeyState(workspace, chatId)
-  if (!mine || !state.fits || state.version !== version) throw changedMeanwhile()
-  return { mine, receivers: state.receivers }
+  // Another device of this person may have made new keys. What is signed with old ones is refused.
+  if (mine?.id !== keysId || !state.fits || state.version !== version)
+    throw changedMeanwhile()
+  return state.receivers
 }
 
 export async function sendMessage(
   workspace: Workspace,
   chatId: string,
-  { clientId, version, sealed, fileId, roomId }: NewMessage
+  { keysId, clientId, version, sealed, fileId, roomId }: NewMessage
 ) {
   const { tx } = workspace
-  const { mine, receivers } = await needFittingKey(workspace, chatId, version)
+  const receivers = await needFittingKey(workspace, chatId, { keysId, version })
   await needMayWrite(workspace, chatId)
   if (receivers.length < 2)
     throw new AppError(
       "CONFLICT",
-      "There is nobody here who could read it. The others need a chat PIN first."
+      "There is nobody here who could read it. The others have to open Bizora once."
     )
   const [message] = await tx
     .insert(chatMessages)
@@ -581,7 +510,7 @@ export async function sendMessage(
       chatId,
       version,
       senderId: meOf(workspace),
-      senderKeysId: mine.id,
+      senderKeysId: keysId,
       clientId,
       sealed,
     })
@@ -640,13 +569,13 @@ const findMessage = async ({ tx }: Workspace, id: string) => {
 export async function editMessage(
   workspace: Workspace,
   id: string,
-  { version, sealed }: SealedAgain
+  { keysId, version, sealed }: SealedAgain
 ) {
   const { chatId } = await findMessage(workspace, id)
-  const { mine } = await needFittingKey(workspace, chatId, version)
+  await needFittingKey(workspace, chatId, { keysId, version })
   const [changed] = await workspace.tx
     .update(chatMessages)
-    .set({ version, sealed, senderKeysId: mine.id, editedAt: sql`now()` })
+    .set({ version, sealed, senderKeysId: keysId, editedAt: sql`now()` })
     .where(
       and(
         eq(chatMessages.id, id),
@@ -680,8 +609,7 @@ export async function react(
       )
     return
   }
-  const { mine } = await needFittingKey(workspace, chatId, values.version)
-  const sealed = { keysId: mine.id, ...values }
+  await needFittingKey(workspace, chatId, values)
   await tx
     .insert(chatReactions)
     .values({
@@ -689,26 +617,28 @@ export async function react(
       chatId,
       messageId: id,
       userId: meOf(workspace),
-      ...sealed,
+      ...values,
     })
     .onConflictDoUpdate({
       target: [chatReactions.messageId, chatReactions.userId],
-      set: sealed,
+      set: values,
     })
 }
 
-/** Only for the person themselves: nobody else learns that they pinned or muted a chat. */
+/** Only for the person themselves: nobody else learns that they pinned, muted or locked a chat. */
 export async function arrangeChat(
   workspace: Workspace,
   chatId: string,
-  { pinned, muted }: { pinned: boolean; muted: boolean }
+  { pinned, muted, locked }: { pinned: boolean; muted: boolean; locked: boolean }
 ) {
+  if (locked) await needAnyPin(workspace)
   await findChat(workspace, chatId)
   await workspace.tx
     .update(chatMembers)
     .set({
       pinnedAt: pinned ? sql`coalesce(${chatMembers.pinnedAt}, now())` : null,
       muted,
+      locked,
     })
     .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, meOf(workspace))))
 }

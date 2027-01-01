@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { authDatabase } from "@/server/db/client"
 import { users } from "@/server/db/schema"
 import { getConfig } from "@/server/config"
-import { makePhrase } from "@/shared/chat/crypto"
 import { callSources } from "@/shared/relay"
 import { createOrganisation, join, superuser, type TestOrganisation } from "./browser"
 import { Device, START, switchOn } from "./chat-device"
@@ -34,8 +33,8 @@ beforeAll(async () => {
   anu = await device("Anu")
   bala = await device("Bala")
   chitra = await device("Chitra")
-  await switchOn(owner, makePhrase())
-  await Promise.all([anu, bala, chitra].map((one) => one.setPin("48201736")))
+  await switchOn(owner)
+  await Promise.all([anu, bala, chitra].map((one) => one.start()))
   group = await anu.do<string>(GROUP, { name: "Diwali sale", people: [bala.person.id] })
 })
 afterAll(() => {

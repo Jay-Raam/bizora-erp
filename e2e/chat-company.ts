@@ -26,17 +26,10 @@ export async function makeChatCompany(owner: Page, browser: Browser) {
   const home = owner.url()
 
   await owner.goto(`${home}/chat`)
-  await owner.getByRole("button", { name: "Show my secret phrase" }).click()
-  const phrase = await owner.getByTestId("phrase").innerText()
-  await owner.getByLabel("Type the phrase").fill(phrase)
-  await owner.getByRole("button", { name: "Save the key" }).click()
-  const choosePin = async (who: Page) => {
-    await who.getByLabel("New chat PIN").fill("48201736")
-    await who.getByLabel("Repeat the PIN").fill("48201736")
-    await who.getByRole("button", { name: "Start chatting" }).click()
-    await expect(who.getByRole("heading", { name: "Chat", exact: true })).toBeVisible()
-  }
-  await choosePin(owner)
+  // Nobody is asked for anything.
+  const opens = (who: Page) =>
+    expect(who.getByRole("heading", { name: "Chat", exact: true })).toBeVisible()
+  await opens(owner)
 
   const email = newEmail("guest")
   await owner.goto(`${home}/settings/team`)
@@ -54,6 +47,6 @@ export async function makeChatCompany(owner: Page, browser: Browser) {
   await guest.getByRole("button", { name: "Join" }).click()
   await guest.waitForURL("**/organisations/chat-*")
   await guest.goto(`${home}/chat`)
-  await choosePin(guest)
+  await opens(guest)
   return { home, guest, context, problems }
 }

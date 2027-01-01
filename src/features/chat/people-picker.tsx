@@ -6,7 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { PersonAvatar } from "./chat-avatar"
 import type { Person } from "./chat-device"
 
-/** Only people with a chat PIN can be chosen, because nobody could seal a key for the others. */
+/** Only people who opened Bizora before can be chosen, because nobody could seal a key for the others. */
 export function PeoplePicker({
   people,
   chosen,
@@ -74,8 +74,8 @@ export function PeoplePicker({
       </div>
       {missing > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
-          {missing === 1 ? "One person has" : `${missing} people have`} not chosen a chat
-          PIN yet, so they are not in this list.
+          {missing === 1 ? "One person has" : `${missing} people have`} not opened Bizora
+          yet, so they are not in this list.
         </p>
       )}
     </fieldset>

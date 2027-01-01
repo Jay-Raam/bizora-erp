@@ -1,5 +1,6 @@
 import {
   ChatDocument,
+  ChatHomeDocument,
   EditChatMessageDocument,
   ReactToChatMessageDocument,
   SaveChatKeyDocument,
@@ -21,10 +22,12 @@ import {
   reactionContext,
   openChatKey,
   openMessage,
-  sealChatKey,
+  sealFor,
   sealMessage,
   type DeviceKeys,
+  type Receiver,
 } from "@/shared/chat/crypto"
+import { readMyKeys } from "./my-keys"
 
 /** Everything that happens to a message before it leaves this device and after it arrives. */
 
@@ -37,7 +40,15 @@ export type Entry = Home["chats"][number]
 export type Place = { organisation: string }
 
 /** This person on this device. */
-export type Me = { keysId: string; exchangeKey: string; keys: DeviceKeys }
+export type Me = {
+  keysId: string
+  exchangeKey: string
+  signingKey: string
+  keys: DeviceKeys
+  deviceId: string
+  /** Also the keys they had before, for older messages. */
+  sets: ReadonlyMap<string, Receiver>
+}
 
 /** What a message turned out to be. "closed" is one this person has no key for. */
 export type Opened =
@@ -47,14 +58,16 @@ const chatKeys = new Map<string, Promise<CryptoKey>>()
 const contents = new Map<string, Opened>()
 
 export function readyKey(chatId: string, key: ChatKey, me: Me): Promise<CryptoKey> {
-  const name = `${chatId} ${key.version} ${me.keysId}`
+  const name = `${chatId} ${key.version} ${key.keysId}`
+  const mine = me.sets.get(key.keysId)
+  if (!mine) return Promise.reject(new Error("This device does not have that key"))
   let ready = chatKeys.get(name)
   if (!ready) {
     ready = openChatKey(
       key.sealed,
-      { exchange: me.keys.exchange, exchangeKey: me.exchangeKey },
+      mine,
       key.makerSigningKey,
-      keyContext(chatId, key.version, me.keysId)
+      keyContext(chatId, key.version, key.keysId)
     )
     chatKeys.set(name, ready)
     ready.catch(() => chatKeys.delete(name))
@@ -101,7 +114,7 @@ export async function openAll(
       const result: Opened =
         message.sealed === null
           ? { state: "deleted" }
-          : key
+          : key && me.sets.has(key.keysId)
             ? await readyKey(chatId, key, me).then(
                 (ready) => openWith(chatId, message, ready),
                 () => ({ state: "broken" })
@@ -125,7 +138,7 @@ async function makeNewKey(
   const chatKey = makeChatKey()
   const version = chat.version + 1
   const seal = (exchangeKey: string, receiverId: string) =>
-    sealChatKey(
+    sealFor(
       chatKey,
       exchangeKey,
       me.keys.signing,
@@ -135,6 +148,7 @@ async function makeNewKey(
     at,
     id: chatId,
     values: {
+      keysId: me.keysId,
       version,
       copies: await Promise.all(
         chat.receivers.map(async ({ keysId, exchangeKey }) => ({
@@ -156,12 +170,16 @@ const isAboutTheKey = (error: unknown) =>
  * their keys at the same moment. The server then refuses, and this looks again.
  */
 export async function withFittingKey<Result>(
-  { at, chatId, adminKey, me }: InChat,
-  work: (version: number, key: CryptoKey) => Promise<Result>
+  inChat: InChat,
+  work: (version: number, key: CryptoKey, me: Me) => Promise<Result>
 ): Promise<Result> {
+  const { at, chatId } = inChat
+  let { adminKey, me } = inChat
   for (let tries = 1; ; tries++) {
     try {
       let { chat } = await callApi(ChatDocument, { at, id: chatId })
+      // Another device of this person made newer keys. What is signed with the old ones is refused.
+      if (chat.myKeysId !== me.keysId) me = await readMyKeys(at)
       if (!chat.keyFits) {
         await makeNewKey(at, chatId, chat, adminKey, me)
         chat = (await callApi(ChatDocument, { at, id: chatId })).chat
@@ -169,9 +187,11 @@ export async function withFittingKey<Result>(
       const { version } = chat
       const key = chat.keys.find((entry) => entry.version === version)
       if (!key) throw new ApiError("Open the chat again, then send it.", "CONFLICT")
-      return await work(version, await readyKey(chatId, key, me))
+      return await work(version, await readyKey(chatId, key, me), me)
     } catch (error) {
       if (tries === 3 || !isAboutTheKey(error)) throw error
+      const { chatHome } = await callApi(ChatHomeDocument, { at })
+      adminKey = chatHome.adminKey ?? adminKey
     }
   }
 }
@@ -185,7 +205,7 @@ export type InChat = {
 }
 
 const seal = (
-  { chatId, me }: InChat,
+  { chatId, me }: Pick<InChat, "chatId" | "me">,
   version: number,
   key: CryptoKey,
   clientId: string,
@@ -199,9 +219,11 @@ const seal = (
   )
 
 export const sendContent = (chat: InChat, clientId: string, content: MessageContent) =>
-  withFittingKey(chat, async (version, key) => {
-    const sealed = await seal(chat, version, key, clientId, content)
+  withFittingKey(chat, async (version, key, me) => {
+    const { chatId } = chat
+    const sealed = await seal({ chatId, me }, version, key, clientId, content)
     const values = {
+      keysId: me.keysId,
       clientId,
       version,
       sealed,
@@ -216,26 +238,26 @@ export const changeContent = (
   { id, clientId }: Message,
   content: MessageContent
 ) =>
-  withFittingKey(chat, async (version, key) => {
-    const sealed = await seal(chat, version, key, clientId, content)
+  withFittingKey(chat, async (version, key, me) => {
+    const { chatId } = chat
+    const sealed = await seal({ chatId, me }, version, key, clientId, content)
     return callApi(EditChatMessageDocument, {
       at: chat.at,
       id,
-      values: { version, sealed },
+      values: { keysId: me.keysId, version, sealed },
     })
   })
 
 export const sendReaction = (chat: InChat, messageId: string, emoji: Reaction | null) =>
   emoji === null
     ? callApi(ReactToChatMessageDocument, { at: chat.at, id: messageId, values: null })
-    : withFittingKey(chat, async (version, key) => {
-        const { keysId, keys } = chat.me
+    : withFittingKey(chat, async (version, key, { keysId, keys }) => {
         const context = reactionContext(chat.chatId, version, keysId, messageId)
         const sealed = await sealMessage({ emoji }, key, keys.signing, context)
         return callApi(ReactToChatMessageDocument, {
           at: chat.at,
           id: messageId,
-          values: { version, sealed },
+          values: { keysId, version, sealed },
         })
       })
 

@@ -186,9 +186,7 @@ function MeetingForm({ meeting, people, onClose }: Omit<Props, "open">) {
         <Switch id="meeting-open" checked={isOpen} onCheckedChange={setIsOpen} />
         <div>
           <FieldLabel htmlFor="meeting-open">Anybody with the link can join</FieldLabel>
-          <FieldDescription>
-            Only people of your company, with a chat PIN.
-          </FieldDescription>
+          <FieldDescription>Only people of your company.</FieldDescription>
         </div>
       </Field>
       {!meeting && <PeoplePicker people={people} chosen={chosen} onChange={setChosen} />}

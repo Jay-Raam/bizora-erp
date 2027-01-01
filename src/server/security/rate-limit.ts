@@ -22,6 +22,7 @@ const LIMITS = {
   fileUser: { limit: 300, seconds: HOUR },
   inviteUser: { limit: 50, seconds: HOUR },
   // A chat PIN may be short. The backup it opens is only handed out after a right one.
+  chatDevice: { limit: 30, seconds: HOUR },
   chatPin: { limit: 10, seconds: HOUR },
   // Rings a phone that is locked.
   chatCall: { limit: 30, seconds: HOUR },
@@ -69,13 +70,22 @@ function limitHere(key: string, limit: number, seconds: number) {
   if (entry.count > limit) throw tooMany(Math.ceil((entry.until - now) / 1000))
 }
 
+const nameOf = (name: LimitName, subject: string) =>
+  `limit:${name}:${sha256(subject).toString("base64url")}`
+
+/** After a right answer, so that only wrong ones count. */
+export const forgetTries = (name: LimitName, subject: string) =>
+  requireRedis(async (redis) => {
+    await redis.del(nameOf(name, subject))
+  })
+
 /** Counts this try, and refuses it when there were too many. */
 export async function limitRate(name: LimitName, subject: string): Promise<void> {
   const { limit, seconds } = LIMITS[name]
   if (isServerless() && EVERY_REQUEST.has(name))
     return limitHere(`${name}:${subject}`, limit, seconds)
   // Hashed, so Redis does not hold a list of email addresses.
-  const key = `limit:${name}:${sha256(subject).toString("base64url")}`
+  const key = nameOf(name, subject)
   await requireRedis(async (redis) => {
     // The first command sets the end time once, so steady tries cannot push it back.
     const results = await redis

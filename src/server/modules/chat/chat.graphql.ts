@@ -4,8 +4,10 @@ import {
   aboutSchema,
   adminKeySchema,
   availabilitySchema,
-  chatKeysSchema,
-  lockedKeysSchema,
+  newDeviceSchema,
+  newPinSchema,
+  pinProofSchema,
+  sharedKeysSchema,
   newChatKeySchema,
   newMessageSchema,
   groupNameSchema,
@@ -24,6 +26,7 @@ import * as service from "./chat.service"
 import * as community from "./community.service"
 import * as files from "./files.service"
 import * as groups from "./groups.service"
+import * as keys from "./keys.service"
 import * as meetings from "./meetings.service"
 import * as profiles from "./profiles.service"
 import * as rooms from "./rooms.service"
@@ -40,7 +43,6 @@ const MyKeysType = builder.objectRef<NonNullable<Home["mine"]>>("MyChatKeys").im
     id: t.exposeID("id"),
     exchangeKey: t.exposeString("exchangeKey"),
     signingKey: t.exposeString("signingKey"),
-    salt: t.exposeString("salt"),
   }),
 })
 const PublicAdminKeyType = builder
@@ -49,15 +51,25 @@ const PublicAdminKeyType = builder
     fields: (t) => ({
       id: t.exposeID("id"),
       exchangeKey: t.exposeString("exchangeKey"),
+      isReady: t.boolean({
+        description: "False for one of before, which the owner replaces.",
+        resolve: ({ ownerKeysId }) => ownerKeysId !== null,
+      }),
     }),
   })
+const PinType = builder.objectRef<NonNullable<Home["pin"]>>("ChatPin").implement({
+  fields: (t) => ({
+    salt: t.exposeString("salt"),
+    locksAll: t.exposeBoolean("locksAll"),
+  }),
+})
 const LockedAdminKeyType = builder.objectRef<AdminKey>("LockedChatAdminKey").implement({
-  description: "Only for the owner. Useless without their phrase.",
+  description: "Only for the owner. Useless without their own keys.",
   fields: (t) => ({
     id: t.exposeID("id"),
     exchangeKey: t.exposeString("exchangeKey"),
-    salt: t.exposeString("salt"),
-    backup: t.exposeString("backup"),
+    ownerKeysId: t.exposeID("ownerKeysId"),
+    sealed: t.exposeString("sealed"),
     createdAt: t.expose("createdAt", { type: "DateTime" }),
   }),
 })
@@ -65,7 +77,10 @@ const PersonType = builder.objectRef<NonNullable<Home["me"]>>("ChatPerson").impl
   fields: (t) => ({
     id: t.exposeID("id"),
     name: t.exposeString("name"),
-    ready: t.exposeBoolean("ready", { description: "Has set a chat PIN." }),
+    ready: t.exposeBoolean("ready", {
+      description:
+        "Has opened Bizora since there is a chat, so messages can be sealed for them.",
+    }),
     seenAt: t.expose("seenAt", { type: "DateTime", nullable: true }),
     online: t.exposeBoolean("online"),
     about: t.exposeString("about"),
@@ -109,6 +124,7 @@ const MessageType = builder.objectRef<Chat["messages"][number]>("ChatMessage").i
 const KeyType = builder.objectRef<Chat["keys"][number]>("ChatKey").implement({
   fields: (t) => ({
     version: t.exposeInt("version"),
+    keysId: t.exposeID("keysId"),
     sealed: t.exposeString("sealed"),
     makerSigningKey: t.exposeString("makerSigningKey"),
   }),
@@ -123,6 +139,7 @@ const EntryType = builder.objectRef<Home["chats"][number]>("ChatEntry").implemen
     }),
     pinned: t.exposeBoolean("pinned"),
     muted: t.exposeBoolean("muted"),
+    locked: t.exposeBoolean("locked"),
     name: t.exposeString("name"),
     unread: t.exposeInt("unread"),
     last: t.expose("last", { type: MessageType }),
@@ -158,6 +175,7 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
     isDemo: t.exposeBoolean("isDemo", { description: "A login that strangers share." }),
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
+    pin: t.expose("pin", { type: PinType, nullable: true }),
     me: t.expose("me", { type: PersonType, nullable: true }),
     people: t.expose("people", { type: [PersonType] }),
     chats: t.expose("chats", { type: [EntryType] }),
@@ -203,6 +221,7 @@ const ChatType = builder.objectRef<Chat>("Chat").implement({
     hasMore: t.exposeBoolean("hasMore"),
     keys: t.expose("keys", { type: [KeyType] }),
     version: t.exposeInt("version"),
+    myKeysId: t.exposeID("myKeysId", { nullable: true }),
     keyFits: t.exposeBoolean("keyFits", {
       description: "False when a new key is needed before the next message.",
     }),
@@ -297,27 +316,76 @@ const MeetingInput = builder.inputType("MeetingInput", {
   }),
 })
 
-const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
+type MyKeys = Awaited<ReturnType<typeof keys.loadKeys>>
+const SetType = builder.objectRef<MyKeys["sets"][number]>("ChatKeySet").implement({
   fields: (t) => ({
-    salt: t.string({ required: true }),
-    proof: t.string({ required: true }),
-    backup: t.string({ required: true }),
+    id: t.exposeID("id"),
+    exchangeKey: t.exposeString("exchangeKey"),
+    signingKey: t.exposeString("signingKey"),
+    isNow: t.exposeBoolean("isNow"),
+    sealed: t.exposeString("sealed", {
+      nullable: true,
+      description: "For the device that asks. Empty when it does not have them.",
+    }),
   }),
 })
-const KeysInput = builder.inputType("ChatKeysInput", {
+const DeviceType = builder.objectRef<MyKeys["devices"][number]>("ChatDevice").implement({
   fields: (t) => ({
+    id: t.exposeID("id"),
+    exchangeKey: t.exposeString("exchangeKey"),
+    name: t.exposeString("name"),
+    isPin: t.exposeBoolean("isPin"),
+    createdAt: t.expose("createdAt", { type: "DateTime" }),
+    keysIds: t.exposeIDList("keysIds", { description: "Which keys it has." }),
+  }),
+})
+const MyKeysOnDevicesType = builder.objectRef<MyKeys>("ChatKeys").implement({
+  description: "The keys of the person who asks, and their devices.",
+  fields: (t) => ({
+    deviceId: t.exposeID("deviceId", { nullable: true }),
+    isDemo: t.exposeBoolean("isDemo"),
+    needsAdminKey: t.exposeBoolean("needsAdminKey", {
+      description: "The device of the owner then makes it, which switches the chat on.",
+    }),
+    sets: t.expose("sets", { type: [SetType] }),
+    devices: t.expose("devices", { type: [DeviceType] }),
+  }),
+})
+type OpenedPin = Awaited<ReturnType<typeof keys.openPin>>
+const PinCopyType = builder
+  .objectRef<OpenedPin["copies"][number]>("ChatPinCopy")
+  .implement({
+    fields: (t) => ({ keysId: t.exposeID("keysId"), sealed: t.exposeString("sealed") }),
+  })
+const OpenedPinType = builder.objectRef<OpenedPin>("OpenedChatPin").implement({
+  fields: (t) => ({
+    deviceId: t.exposeID("deviceId"),
+    exchangeKey: t.exposeString("exchangeKey"),
+    backup: t.exposeString("backup"),
+    copies: t.expose("copies", { type: [PinCopyType] }),
+  }),
+})
+
+const DeviceCopyInput = builder.inputType("ChatDeviceCopyInput", {
+  fields: (t) => ({
+    deviceId: t.id({ required: true }),
+    sealed: t.string({ required: true }),
+  }),
+})
+const NewDeviceInput = builder.inputType("NewChatDeviceInput", {
+  fields: (t) => ({
+    deviceId: t.id({ required: true }),
+    deviceKey: t.string({ required: true }),
     exchangeKey: t.string({ required: true }),
     signingKey: t.string({ required: true }),
-    salt: t.string({ required: true }),
-    proof: t.string({ required: true }),
-    backup: t.string({ required: true }),
+    copies: t.field({ type: [DeviceCopyInput], required: true }),
   }),
 })
 const AdminKeyInput = builder.inputType("ChatAdminKeyInput", {
   fields: (t) => ({
     exchangeKey: t.string({ required: true }),
-    salt: t.string({ required: true }),
-    backup: t.string({ required: true }),
+    ownerKeysId: t.id({ required: true }),
+    sealed: t.string({ required: true }),
   }),
 })
 const KeyCopyInput = builder.inputType("ChatKeyCopyInput", {
@@ -326,8 +394,19 @@ const KeyCopyInput = builder.inputType("ChatKeyCopyInput", {
     sealed: t.string({ required: true }),
   }),
 })
+const NewPinInput = builder.inputType("NewChatPinInput", {
+  fields: (t) => ({
+    deviceId: t.id({ required: true }),
+    deviceKey: t.string({ required: true }),
+    salt: t.string({ required: true }),
+    proof: t.string({ required: true }),
+    backup: t.string({ required: true }),
+    copies: t.field({ type: [KeyCopyInput], required: true }),
+  }),
+})
 const NewKeyInput = builder.inputType("NewChatKeyInput", {
   fields: (t) => ({
+    keysId: t.id({ required: true }),
     version: t.int({ required: true }),
     copies: t.field({ type: [KeyCopyInput], required: true }),
     adminKeyId: t.id({ required: true }),
@@ -336,6 +415,7 @@ const NewKeyInput = builder.inputType("NewChatKeyInput", {
 })
 const NewMessageInput = builder.inputType("NewChatMessageInput", {
   fields: (t) => ({
+    keysId: t.id({ required: true }),
     clientId: t.id({ required: true }),
     version: t.int({ required: true }),
     sealed: t.string({ required: true }),
@@ -346,6 +426,7 @@ const NewMessageInput = builder.inputType("NewChatMessageInput", {
 
 const SealedInput = builder.inputType("SealedAgainInput", {
   fields: (t) => ({
+    keysId: t.id({ required: true }),
     version: t.int({ required: true }),
     sealed: t.string({ required: true }),
   }),
@@ -356,7 +437,6 @@ const sealedBytes = z
   .int()
   .min(SEAL_BYTES + 1, "The file is empty.")
   .max(LARGEST_CHAT_FILE + SEAL_BYTES, "A file can have 10 MB at most.")
-const proof = lockedKeysSchema.shape.proof
 const readBefore = (before: string | null | undefined) =>
   check(id.nullish(), before) ?? null
 
@@ -433,6 +513,19 @@ builder.queryFields((t) => ({
     resolve: (_, args, context) =>
       service.loadChat(inside(context), check(id, args.id), readBefore(args.before)),
   }),
+  chatKeys: t.field({
+    type: MyKeysOnDevicesType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      known: t.arg.idList({
+        required: true,
+        description: "The devices that this browser is, for everybody who used it.",
+      }),
+    },
+    resolve: (_, args, context) =>
+      keys.loadKeys(inside(context), check(z.array(id).max(50), args.known)),
+  }),
   chatAdminKeys: t.field({
     type: [LockedAdminKeyType],
     extensions: allow("member"),
@@ -464,39 +557,78 @@ builder.queryFields((t) => ({
 }))
 
 builder.mutationFields((t) => ({
-  saveChatKeys: t.id({
-    description:
-      "Starts the chat for this person, or starts again after a forgotten PIN.",
+  startChatDevice: t.id({
+    description: "Starts the chat on a device that has not been here before.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      values: t.arg({ type: NewDeviceInput, required: true }),
+    },
+    resolve: (_, args, context) =>
+      keys.startDevice(inside(context), check(newDeviceSchema, args.values)),
+  }),
+  shareChatKeys: t.boolean({
+    description: "Gives older keys to another device of the same person.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      deviceId: t.arg.id({ required: true }),
+      copies: t.arg({ type: [KeyCopyInput], required: true }),
+    },
+    resolve: async (_, { deviceId, copies }, context) => {
+      await keys.shareKeys(inside(context), check(sharedKeysSchema, { deviceId, copies }))
+      return true
+    },
+  }),
+  setChatPin: t.boolean({
+    description: "The first PIN, or a new one. The PIN itself is never sent.",
     extensions: allow("member", { proof: true }),
     args: {
       at: t.arg({ type: PlaceInput, required: true }),
-      values: t.arg({ type: KeysInput, required: true }),
-    },
-    resolve: (_, args, context) =>
-      service.saveKeys(inside(context), check(chatKeysSchema, args.values)),
-  }),
-  openChatBackup: t.string({
-    extensions: allow("member"),
-    args: {
-      at: t.arg({ type: PlaceInput, required: true }),
-      proof: t.arg.string({ required: true }),
-    },
-    resolve: async (_, args, context) =>
-      (await service.openBackup(inside(context), check(proof, args.proof))).backup,
-  }),
-  changeChatPin: t.boolean({
-    extensions: allow("member"),
-    args: {
-      at: t.arg({ type: PlaceInput, required: true }),
-      proof: t.arg.string({ required: true }),
-      values: t.arg({ type: LockedKeysInput, required: true }),
+      values: t.arg({ type: NewPinInput, required: true }),
     },
     resolve: async (_, args, context) => {
-      await service.changePin(
-        inside(context),
-        check(proof, args.proof),
-        check(lockedKeysSchema, args.values)
-      )
+      await keys.setPin(inside(context), check(newPinSchema, args.values))
+      return true
+    },
+  }),
+  removeChatPin: t.boolean({
+    extensions: allow("member", { proof: true }),
+    args: { at: t.arg({ type: PlaceInput, required: true }) },
+    resolve: async (_, _args, context) => {
+      await keys.removePin(inside(context))
+      return true
+    },
+  }),
+  checkChatPin: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      proof: t.arg.string({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await keys.checkPin(inside(context), check(pinProofSchema, args.proof))
+      return true
+    },
+  }),
+  openChatPin: t.field({
+    type: OpenedPinType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      proof: t.arg.string({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      keys.openPin(inside(context), check(pinProofSchema, args.proof)),
+  }),
+  lockWholeChat: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      on: t.arg.boolean({ required: true }),
+    },
+    resolve: async (_, { on }, context) => {
+      await keys.lockAll(inside(context), on)
       return true
     },
   }),
@@ -680,9 +812,14 @@ builder.mutationFields((t) => ({
       id: t.arg.id({ required: true }),
       pinned: t.arg.boolean({ required: true }),
       muted: t.arg.boolean({ required: true }),
+      locked: t.arg.boolean({ required: true }),
     },
-    resolve: async (_, { pinned, muted, ...args }, context) => {
-      await service.arrangeChat(inside(context), check(id, args.id), { pinned, muted })
+    resolve: async (_, { pinned, muted, locked, ...args }, context) => {
+      await service.arrangeChat(inside(context), check(id, args.id), {
+        pinned,
+        muted,
+        locked,
+      })
       return true
     },
   }),
@@ -842,8 +979,21 @@ builder.mutationFields((t) => ({
       return true
     },
   }),
+  switchChatOn: t.boolean({
+    description:
+      "Only for the owner, whose device does it by itself. Changes nothing later.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      values: t.arg({ type: AdminKeyInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await superAdmin.switchChatOn(inside(context), check(adminKeySchema, args.values))
+      return true
+    },
+  }),
   saveChatAdminKey: t.boolean({
-    description: "Only for the owner. Switches the chat on for the organisation.",
+    description: "Only for the owner. A new key in place of one that they lost.",
     extensions: allow("member", { proof: true }),
     args: {
       at: t.arg({ type: PlaceInput, required: true }),
