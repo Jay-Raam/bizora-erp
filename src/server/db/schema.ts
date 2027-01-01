@@ -3036,6 +3036,27 @@ export const chatFiles = pgTable(
   ]
 )
 
+/** A call that several people can join. Who is in it now, only LiveKit knows. */
+export const chatRooms = pgTable(
+  "chat_rooms",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    startedBy: uuid("started_by")
+      .notNull()
+      .references(() => users.id),
+    startedAt: moment("started_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("chat_rooms_chat").on(table.chatId, table.id),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)
+
 /** One reaction of a person to a message, encrypted like the message. */
 export const chatReactions = pgTable(
   "chat_reactions",

@@ -125,6 +125,9 @@ export async function turnOnMfa(
   const { secret } = await person.browser.do<{ secret: string }>(
     `mutation { startMfaSetup { secret } }`
   )
+  // A code changes every 30 seconds. One made in the last moments would be too old on arrival.
+  const left = 30_000 - (Date.now() % 30_000)
+  if (left < 3_000) await new Promise((done) => setTimeout(done, left + 50))
   // The step before now is still accepted, which leaves the current one free for the test.
   const recoveryCodes = await person.browser.do<string[]>(
     `mutation($code: String!) { finishMfaSetup(code: $code) }`,

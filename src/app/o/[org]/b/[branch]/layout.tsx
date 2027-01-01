@@ -5,6 +5,7 @@ import { CommandMenu } from "@/components/shell/command-menu"
 import { SiteHeader } from "@/components/shell/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { CallWindow } from "@/features/chat/calls/call-window"
+import { RoomWindowLater } from "@/features/chat/calls/room-window-later"
 import { ChatLine } from "@/features/chat/chat-line"
 import { KeepNotificationsGoing } from "@/features/chat/notifications"
 import { SetupWaiting } from "@/features/onboarding/setup-waiting"
@@ -43,6 +44,7 @@ export default async function WorkspaceLayout({
           <CommandMenu />
           <ChatLine />
           <CallWindow />
+          <RoomWindowLater />
           <KeepNotificationsGoing />
           <RememberPlace />
           <PrintedSheet />

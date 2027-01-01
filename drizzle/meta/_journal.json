@@ -540,6 +540,20 @@
       "when": 1798743758875,
       "tag": "0076_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798745574093,
+      "tag": "0077_chat_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798745577324,
+      "tag": "0078_chat_rooms_security",
+      "breakpoints": true
     }
   ]
 }

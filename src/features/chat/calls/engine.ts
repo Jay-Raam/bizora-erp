@@ -6,6 +6,7 @@ import {
   type NewCallSignal,
 } from "@/shared/chat/chat.schema"
 import { NO_CALL, useCall, type Call, type Shows } from "@/stores/call"
+import { useRoom } from "@/stores/room"
 import { useChatLine } from "@/stores/chat-line"
 import { sendContent, type InChat } from "../chat-device"
 import { makeSeal, THIS_WINDOW, type Heard, type Seal } from "./signals"
@@ -42,14 +43,32 @@ type Running = {
   /** To be undone when the ringing ends, and when the call ends. */
   ringing: Set<() => void>
   undo: Set<() => void>
+  /** Goes on through LiveKit. Left out where that is not set up. */
+  goOn?: GoOn
+  /** Takes this side along when the other one goes on there. */
+  onRoom?: OnRoom
   /** After the message about the call was written. */
   onLogged: () => void
 }
+
+type RoomKey = { id: string; key: string }
+type GoOn = (
+  inChat: InChat,
+  about: { chatId: string; name: string; video: boolean },
+  tellThem: (room: RoomKey) => Promise<unknown>,
+  onReady: () => void
+) => Promise<void>
+type OnRoom = (
+  room: { id: string; chatId: string; name: string },
+  key: string,
+  video: boolean
+) => void
 
 let running: Running | null = null
 /** Asked again after every wait, because the call may be over by then. */
 const isOn = (run: Running) => running === run
 const set = useCall.setState
+const isInRoom = () => !["none", "over"].includes(useRoom.getState().phase)
 const get = useCall.getState
 
 const VIDEO: MediaTrackConstraints = {
@@ -155,14 +174,16 @@ function finish(run: Running, reason: string) {
 export async function startCall(
   call: Omit<Call, "id" | "outgoing">,
   inChat: InChat,
-  onLogged: () => void
+  onLogged: () => void,
+  goOn?: GoOn
 ): Promise<string | null> {
-  if (running) return "You are in a call already."
+  if (running || isInRoom()) return "You are in a call already."
   const run = begin(
     { ...call, id: crypto.randomUUID(), outgoing: true },
     inChat,
     onLogged
   )
+  run.goOn = goOn
   try {
     const mine = await openMedia(call.video)
     if (!isOn(run)) {
@@ -233,11 +254,29 @@ export function hangUp() {
 }
 
 function giveUpLater(run: Running) {
-  after(run.undo, CONNECT_WITHIN, () => {
-    if (get().phase !== "connecting") return
-    void say(run, { type: "end" })
-    finish(run, "The networks of you two do not let a direct call through.")
+  // The one who called decides. The other side waits a little longer for that.
+  const wait = run.call.outgoing ? CONNECT_WITHIN : CONNECT_WITHIN + 15_000
+  after(run.undo, wait, () => {
+    if (get().phase === "connecting") blocked(run)
   })
+}
+
+const BLOCKED = "The networks of you two do not let a direct call through."
+
+/** Goes on through LiveKit, where that is set up. */
+function blocked(run: Running) {
+  const { outgoing, video, name, chatId } = run.call
+  if (!outgoing || !run.goOn) {
+    void say(run, { type: "end" })
+    return finish(run, BLOCKED)
+  }
+  const { inChat, goOn } = run
+  goOn(
+    inChat,
+    { chatId, name, video },
+    (room) => say(run, { type: "room", ...room }),
+    () => finish(run, "Going on through LiveKit.")
+  ).catch(() => finish(run, BLOCKED))
 }
 
 // ---------- The line between the two devices ----------
@@ -288,19 +327,16 @@ function openLine(run: Running): RTCPeerConnection {
 /** Looks for another way once, for example after a phone went from Wi-Fi to mobile data. */
 async function failed(run: Running, line: RTCPeerConnection) {
   if (run.triedAgain) {
-    const wasTalking = get().phase === "talking"
+    if (get().phase !== "talking") return blocked(run)
     void say(run, { type: "end" })
-    return finish(
-      run,
-      wasTalking
-        ? "The connection was lost."
-        : "The networks of you two do not let a direct call through."
-    )
+    return finish(run, "The connection was lost.")
   }
   run.triedAgain = true
   set({ isWeak: true })
   after(run.undo, CONNECT_WITHIN, () => {
-    if (line.connectionState !== "connected") finish(run, "The connection was lost.")
+    if (line.connectionState === "connected") return
+    if (get().phase === "talking") finish(run, "The connection was lost.")
+    else blocked(run)
   })
   if (!run.call.outgoing) return
   const offer = await line.createOffer({ iceRestart: true })
@@ -337,7 +373,8 @@ export function hearSignal(
   { callId, from, signal }: Heard,
   myId: string,
   answer: (video: boolean) => Answer,
-  onLogged: () => void
+  onLogged: () => void,
+  onRoom: OnRoom
 ) {
   const run = running
   if (from === myId) {
@@ -348,7 +385,8 @@ export function hearSignal(
       finish(run, signal.type === "accept" ? "Answered on another device." : "Declined.")
     return
   }
-  if (signal.type === "ring") return hearRing(callId, from, signal, answer, onLogged)
+  if (signal.type === "ring")
+    return hearRing(callId, from, signal, answer, onLogged, onRoom)
   if (!run || run.call.id !== callId || run.call.personId !== from) return
   run.hearing = run.hearing.then(() => work(run, signal)).catch(() => {})
 }
@@ -358,7 +396,8 @@ function hearRing(
   from: string,
   signal: Extract<CallSignal, { type: "ring" }>,
   answer: (video: boolean) => Answer,
-  onLogged: () => void
+  onLogged: () => void,
+  onRoom: OnRoom
 ) {
   if (Math.abs(Date.now() - signal.at) > RING_IS_OLD) return
   const run = running
@@ -366,6 +405,7 @@ function hearRing(
     if (get().phase === "ringing") stillRinging(run)
     return
   }
+  if (isInRoom()) return sayBusy(callId, answer(signal.video))
   if (run) {
     const callsBack = run.call.personId === from && get().phase === "calling"
     // Both called at the same moment. The smaller number stays, on both sides.
@@ -383,6 +423,7 @@ function hearRing(
   const { call, inChat } = answer(signal.video)
   const next = begin({ ...call, id: callId, outgoing: false }, inChat, onLogged)
   next.peer = signal.by
+  next.onRoom = onRoom
   next.ringing.add(startTones("incoming"))
   stillRinging(next)
   if (run) void acceptCall(signal.video)
@@ -450,6 +491,12 @@ async function work(run: Running, signal: CallSignal) {
       return addWays(run)
     case "state":
       return set({ theirs: { muted: signal.muted, shows: signal.shows } })
+    case "room": {
+      const { id, key } = signal
+      const { chatId, name, video } = run.call
+      finish(run, "Going on through LiveKit.")
+      return run.onRoom?.({ id, chatId, name }, key, video)
+    }
     case "end":
       return finish(run, get().phase === "ringing" ? "Missed call." : "Call ended.")
   }

@@ -10,6 +10,7 @@ query ChatHome($at: PlaceInput!) {
     }
     isOwner
     maySendFiles
+    hasRooms
     isDemo
     adminKey {
       id
@@ -317,4 +318,27 @@ mutation SetAvailability($at: PlaceInput!, $availability: String!, $minutes: Int
 
 mutation RingPerson($at: PlaceInput!, $id: ID!, $video: Boolean!) {
   ringPerson(at: $at, id: $id, video: $video)
+}
+
+query ChatRoom($at: PlaceInput!, $chatId: ID!) {
+  chatRoom(at: $at, chatId: $chatId) {
+    id
+    people
+  }
+}
+
+mutation StartChatRoom($at: PlaceInput!, $chatId: ID!) {
+  startChatRoom(at: $at, chatId: $chatId) {
+    id
+    url
+    ticket
+  }
+}
+
+mutation JoinChatRoom($at: PlaceInput!, $id: ID!) {
+  joinChatRoom(at: $at, id: $id) {
+    id
+    url
+    ticket
+  }
 }

@@ -59,6 +59,8 @@ export const newMessageSchema = z.object({
   sealed: base64(100, 40_000),
   /** Of the file that is in the message, so that it goes when the message is deleted. */
   fileId: z.uuid().nullish(),
+  /** Of the call that the message invites to, so that phones say so. */
+  roomId: z.uuid().nullish(),
 })
 export type NewMessage = z.infer<typeof newMessageSchema>
 export type NewChatKey = z.infer<typeof newChatKeySchema>
@@ -71,6 +73,9 @@ export const openingReasonSchema = z
   .trim()
   .min(10, "Say why, in at least 10 letters.")
   .max(500, "Use 500 letters at most.")
+
+/** 32 random bytes. LiveKit passes the call on and never gets it. */
+const roomKey = z.string().regex(/^[A-Za-z0-9+/]{43}=$/)
 
 /** What is inside an encrypted message. Checked after opening, because another device wrote it. */
 export const messageContentSchema = z
@@ -86,6 +91,8 @@ export const messageContentSchema = z
         video: z.boolean(),
         /** Empty when nobody answered. */
         seconds: z.int().min(0).max(86_400).nullable(),
+        /** A call that others can join. Its key is here, so only this chat can take part. */
+        room: z.object({ id: z.uuid(), key: roomKey }).optional(),
       })
       .optional(),
     /** A record of Bizora. Each reader sees of it what their own role allows. */
@@ -200,6 +207,8 @@ export const callSignalSchema = z.discriminatedUnion("type", [
     muted: z.boolean(),
     shows: z.enum(["nothing", "camera", "screen"]),
   }),
+  /** The networks block a direct call, so it goes on in a room of LiveKit. */
+  z.object({ ...device, type: z.literal("room"), id: z.uuid(), key: roomKey }),
   z.object({ ...device, type: z.literal("end") }),
 ])
 export type CallSignal = z.infer<typeof callSignalSchema>

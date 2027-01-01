@@ -534,6 +534,9 @@ type ChatHome {
   chats: [ChatEntry!]!
   hasCommunity: Boolean!
 
+  """Calls of several people."""
+  hasRooms: Boolean!
+
   """A login that strangers share."""
   isDemo: Boolean!
   isOwner: Boolean!
@@ -642,6 +645,18 @@ type ChatReceiver {
   keysId: ID!
   signingKey: String!
   userId: ID!
+}
+
+type ChatRoom {
+  id: ID!
+  people: Int!
+}
+
+"""Lets this person into one call at LiveKit."""
+type ChatRoomTicket {
+  id: ID!
+  ticket: String!
+  url: String!
 }
 
 """What one person shows of the last day."""
@@ -1895,6 +1910,7 @@ type Mutation {
     email: String!
     roleId: ID!
   ): Boolean!
+  joinChatRoom(at: PlaceInput!, id: ID!): ChatRoomTicket!
 
   """Adds one part of a bank's file, oldest line first. Skips known lines."""
   loadBankLines(
@@ -2102,6 +2118,7 @@ type Mutation {
   signOut: Boolean!
   startChat(at: PlaceInput!, personId: ID!): ID!
   startChatFile(at: PlaceInput!, bytes: Int!, chatId: ID!): ChatFileTicket!
+  startChatRoom(at: PlaceInput!, chatId: ID!): ChatRoomTicket!
   startMfaSetup: MfaSetup!
   startPasskey: String!
 
@@ -2215,6 +2232,7 @@ input NewChatKeyInput {
 input NewChatMessageInput {
   clientId: ID!
   fileId: ID
+  roomId: ID
   sealed: String!
   version: Int!
 }
@@ -2923,6 +2941,9 @@ type Query {
 
   """How to reach the relay, which tells at once when something is new."""
   chatLine(at: PlaceInput!): ChatLine
+
+  """The call that is going on in this chat now."""
+  chatRoom(at: PlaceInput!, chatId: ID!): ChatRoom
 
   """How many bytes the files of the chat take."""
   chatSpace(at: PlaceInput!): Paise!

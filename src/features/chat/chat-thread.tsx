@@ -47,6 +47,7 @@ import { useChatLine } from "@/stores/chat-line"
 import { describeAvailability } from "./availability"
 import type { Attached } from "./attachments"
 import { CallButtons } from "./calls/call-buttons"
+import { RoomBar, RoomButtons } from "./calls/room-buttons"
 import { sendFile, sendPhoto, sendVoice, type Recording } from "./chat-files"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
 import {
@@ -422,11 +423,28 @@ function Thread({
         status={status}
         onInfo={isGroup || person ? () => setShowsInfo(true) : undefined}
       >
-        {person?.ready && !home.isDemo && <CallButtons person={person} inChat={inChat} />}
+        {person?.ready && !home.isDemo && (
+          <CallButtons person={person} inChat={inChat} hasRooms={home.hasRooms} />
+        )}
+        {isGroup && home.hasRooms && closed === null && (
+          <RoomButtons inChat={inChat} name={entry.name} to={to} />
+        )}
         {entry && (
           <ThreadMenu entry={entry} onSearch={() => setSearch((old) => old ?? "")} />
         )}
       </Header>
+      {entry && home.hasRooms && (
+        <RoomBar
+          inChat={inChat}
+          name={entry.name}
+          keyOf={(roomId) => {
+            for (const one of Object.values(opened))
+              if (one.state === "open" && one.content.call?.room?.id === roomId)
+                return one.content.call.room.key
+            return null
+          }}
+        />
+      )}
       {search !== null && (
         <div className="flex items-center gap-2 border-b p-2">
           <Input

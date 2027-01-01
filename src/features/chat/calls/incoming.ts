@@ -4,6 +4,7 @@ import { callApi } from "@/lib/api"
 import type { Me, Place } from "../chat-device"
 import { readDeviceKeys } from "../device-store"
 import { hearSignal } from "./engine"
+import { joinRoom } from "./rooms"
 import { openSignal } from "./signals"
 
 /** Gets who is calling, on any page of the app, and hands the signal on once it is opened. */
@@ -35,6 +36,7 @@ export async function hearCall(
       call: { chatId: note.chat, personId, name, video },
       inChat: { at, chatId: note.chat, adminKey, me },
     }),
-    () => onLogged(note.chat, personId)
+    () => onLogged(note.chat, personId),
+    (room, key, video) => void joinRoom(at, room, key, video)
   )
 }

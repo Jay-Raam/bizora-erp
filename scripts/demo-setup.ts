@@ -36,6 +36,9 @@ const inputSchema = z.object({
   SMTP_KEY: z.string().min(10, "is empty or too short"),
   MAIL_FROM_ADDRESS: z.email("is not an email address"),
   OWNER_EMAIL: z.email("is not an email address").toLowerCase(),
+  LIVEKIT_URL: z.string().default(""),
+  LIVEKIT_API_KEY: z.string().default(""),
+  LIVEKIT_API_SECRET: z.string().default(""),
   SMTP_SERVER: z.string().default("smtp-relay.brevo.com:587"),
 })
 
@@ -166,6 +169,12 @@ async function main() {
     REGISTRATION: "invited",
     OWNER_EMAIL: input.OWNER_EMAIL,
     CRON_SECRET: old.CRON_SECRET ?? secret(),
+    // Only when there is an account for calls of several people. See scripts/livekit-keys.ts.
+    ...(input.LIVEKIT_API_SECRET && {
+      LIVEKIT_URL: input.LIVEKIT_URL,
+      LIVEKIT_API_KEY: input.LIVEKIT_API_KEY,
+      LIVEKIT_API_SECRET: input.LIVEKIT_API_SECRET,
+    }),
   }
   // Before anything is made, so that a problem halfway cannot lose a password.
   writeFileSync(

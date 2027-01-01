@@ -23,6 +23,7 @@ import * as community from "./community.service"
 import * as files from "./files.service"
 import * as groups from "./groups.service"
 import * as profiles from "./profiles.service"
+import * as rooms from "./rooms.service"
 import * as superAdmin from "./super-admin.service"
 
 type Home = Awaited<ReturnType<typeof service.loadHome>>
@@ -138,6 +139,7 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
   fields: (t) => ({
     isOwner: t.exposeBoolean("isOwner"),
     maySendFiles: t.exposeBoolean("maySendFiles"),
+    hasRooms: t.exposeBoolean("hasRooms", { description: "Calls of several people." }),
     isDemo: t.exposeBoolean("isDemo", { description: "A login that strangers share." }),
     adminKey: t.expose("adminKey", { type: PublicAdminKeyType, nullable: true }),
     mine: t.expose("mine", { type: MyKeysType, nullable: true }),
@@ -248,6 +250,19 @@ const FileTicketType = builder.objectRef<FileTicket>("ChatFileTicket").implement
   }),
 })
 
+type RoomTicket = Awaited<ReturnType<typeof rooms.joinRoom>>
+const RoomTicketType = builder.objectRef<RoomTicket>("ChatRoomTicket").implement({
+  description: "Lets this person into one call at LiveKit.",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    url: t.exposeString("url"),
+    ticket: t.exposeString("ticket"),
+  }),
+})
+const RoomType = builder.objectRef<{ id: string; people: number }>("ChatRoom").implement({
+  fields: (t) => ({ id: t.exposeID("id"), people: t.exposeInt("people") }),
+})
+
 const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
   fields: (t) => ({
     salt: t.string({ required: true }),
@@ -291,6 +306,7 @@ const NewMessageInput = builder.inputType("NewChatMessageInput", {
     version: t.int({ required: true }),
     sealed: t.string({ required: true }),
     fileId: t.id(),
+    roomId: t.id(),
   }),
 })
 
@@ -323,6 +339,18 @@ builder.queryFields((t) => ({
     extensions: allow("member"),
     args: { at: t.arg({ type: PlaceInput, required: true }) },
     resolve: (_, _args, context) => service.countUnread(inside(context)),
+  }),
+  chatRoom: t.field({
+    type: RoomType,
+    nullable: true,
+    description: "The call that is going on in this chat now.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      chatId: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      rooms.findRoom(inside(context), check(id, args.chatId)),
   }),
   chatFile: t.field({
     type: FileTicketType,
@@ -450,6 +478,25 @@ builder.mutationFields((t) => ({
       )
       return true
     },
+  }),
+  startChatRoom: t.field({
+    type: RoomTicketType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      chatId: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      rooms.startRoom(inside(context), check(id, args.chatId)),
+  }),
+  joinChatRoom: t.field({
+    type: RoomTicketType,
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) => rooms.joinRoom(inside(context), check(id, args.id)),
   }),
   startChatFile: t.field({
     type: FileTicketType,

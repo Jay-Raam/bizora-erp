@@ -46,6 +46,7 @@ import type { Workspace } from "../access/workspace"
 import { listStatuses, syncCommunity } from "./community.service"
 import { keepWithMessage } from "./files.service"
 import { listPeople } from "./profiles.service"
+import { hasRooms } from "./rooms.service"
 import { queueChatNotices } from "../push/push.service"
 import { nameOrLeft } from "../team/person-name"
 
@@ -172,6 +173,7 @@ export async function loadHome(workspace: Workspace) {
   const about = {
     isOwner: access.isOwner,
     isDemo: access.user.demo ?? false,
+    hasRooms: hasRooms() && !access.user.demo,
     maySendFiles: relayUrl() !== "" && !access.user.demo,
     adminKey: adminKey ?? null,
     mine: mine ?? null,
@@ -488,6 +490,11 @@ async function mayWrite({ tx }: Workspace, chatId: string) {
   return rows[0].yes
 }
 
+export async function needMayWrite(workspace: Workspace, chatId: string) {
+  if (!(await mayWrite(workspace, chatId)))
+    throw new AppError("NOT_ALLOWED", "Only chosen people write here.")
+}
+
 async function isGroupAdmin({ tx }: Workspace, chatId: string) {
   const { rows } = await tx.execute<{ yes: boolean }>(
     sql`select is_chat_admin(${chatId}) as yes`
@@ -553,12 +560,11 @@ async function needFittingKey(workspace: Workspace, chatId: string, version: num
 export async function sendMessage(
   workspace: Workspace,
   chatId: string,
-  { clientId, version, sealed, fileId }: NewMessage
+  { clientId, version, sealed, fileId, roomId }: NewMessage
 ) {
   const { tx } = workspace
   const { mine, receivers } = await needFittingKey(workspace, chatId, version)
-  if (!(await mayWrite(workspace, chatId)))
-    throw new AppError("NOT_ALLOWED", "Only chosen people write here.")
+  await needMayWrite(workspace, chatId)
   if (receivers.length < 2)
     throw new AppError(
       "CONFLICT",
@@ -581,7 +587,9 @@ export async function sendMessage(
   if (!message) return
   if (fileId) await keepWithMessage(workspace, chatId, fileId, message.id)
   await tx.update(chats).set({ lastMessageId: message.id }).where(eq(chats.id, chatId))
-  await queueChatNotices(workspace, message.id)
+  // "Priya started a call" instead of "Priya sent a message".
+  if (roomId) await tx.execute(sql`select queue_room_notice(${roomId})`)
+  else await queueChatNotices(workspace, message.id)
 }
 
 /** Rings a phone on which the app is closed. The call itself needs nothing from the server. */

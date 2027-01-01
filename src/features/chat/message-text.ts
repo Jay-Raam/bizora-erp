@@ -11,7 +11,8 @@ export function describeOpened(opened: Opened | undefined): string {
   return "This message could not be opened"
 }
 
-function describeCall({ video, seconds }: NonNullable<MessageContent["call"]>) {
+function describeCall({ video, seconds, room }: NonNullable<MessageContent["call"]>) {
+  if (room) return video ? "Started a video call" : "Started a call"
   const kind = video ? "video call" : "voice call"
   if (seconds === null) return `Missed ${kind}`
   const minutes = Math.floor(seconds / 60)

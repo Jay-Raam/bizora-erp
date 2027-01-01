@@ -24,6 +24,7 @@ import {
 import { useCall } from "@/stores/call"
 import { PersonAvatar } from "../chat-avatar"
 import { useCaller } from "../use-chat"
+import { CallClock } from "./call-clock"
 import {
   acceptCall,
   canShareScreen,
@@ -111,7 +112,8 @@ function RoundButton({
 }
 
 function Talking() {
-  const { phase, call, reason, isWeak, muted, shows, theirs, mine, remote } = useCall()
+  const { phase, call, reason, startedAt, isWeak, muted, shows, theirs, mine, remote } =
+    useCall()
   const person = useCaller(call!.personId)
   const [small, setSmall] = useState(false)
   const { name } = call!
@@ -144,7 +146,7 @@ function Talking() {
             ) : isWeak ? (
               "Weak connection, trying again"
             ) : (
-              <Clock />
+              <CallClock startedAt={startedAt} />
             )}
             {!isOver && phase === "talking" && theirs.muted && ", microphone off"}
           </p>
@@ -246,18 +248,6 @@ function Talking() {
       )}
     </section>
   )
-}
-
-/** "3:20", counting up. */
-function Clock() {
-  const startedAt = useCall((state) => state.startedAt)
-  const [now, setNow] = useState(startedAt)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const seconds = Math.max(0, Math.round((now - startedAt) / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
 function useStream<Element extends HTMLMediaElement>(stream: MediaStream) {

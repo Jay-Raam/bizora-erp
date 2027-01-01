@@ -26,6 +26,12 @@ const schema = z
     OWNER_EMAIL: z.string().trim().toLowerCase().default(""),
     /** Vercel sends it with its daily call to /api/cron. Empty where the job process runs. */
     CRON_SECRET: z.string().default(""),
+    /** For calls of several people. Without them there are only calls between two. */
+    LIVEKIT_URL: z
+      .union([z.literal(""), z.string().regex(/^wss?:\/\/[^/\s;,]+$/)])
+      .default(""),
+    LIVEKIT_API_KEY: z.string().default(""),
+    LIVEKIT_API_SECRET: z.string().default(""),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV !== "production") return

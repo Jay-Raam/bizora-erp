@@ -7,5 +7,13 @@ export function relayUrl(): string {
   return url
 }
 
+/** Where a page may connect to for calls of several people. LiveKit answers from many places. */
+export function callSources(): string[] {
+  const url = process.env.LIVEKIT_URL ?? ""
+  if (!/^wss?:\/\/[^/\s;,]+$/.test(url)) return []
+  const line = url.endsWith(".livekit.cloud") ? "wss://*.livekit.cloud" : url
+  return [line, line.replace(/^ws/, "http")]
+}
+
 /** Where the encrypted files of the chat are. Empty without a relay. */
 export const relayFiles = () => relayUrl().replace(/^ws/, "http")

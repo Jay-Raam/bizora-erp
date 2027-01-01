@@ -201,7 +201,13 @@ const seal = (
 export const sendContent = (chat: InChat, clientId: string, content: MessageContent) =>
   withFittingKey(chat, async (version, key) => {
     const sealed = await seal(chat, version, key, clientId, content)
-    const values = { clientId, version, sealed, fileId: content.file?.id }
+    const values = {
+      clientId,
+      version,
+      sealed,
+      fileId: content.file?.id,
+      roomId: content.call?.room?.id,
+    }
     return callApi(SendChatMessageDocument, { at: chat.at, id: chat.chatId, values })
   })
 
