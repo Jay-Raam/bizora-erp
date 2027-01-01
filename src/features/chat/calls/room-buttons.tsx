@@ -79,6 +79,16 @@ export function RoomButtons({
   )
 }
 
+/** Otherwise a visitor of the demo would look for a button that is not there. */
+export function NoCallsNote({ isMeeting }: { isMeeting: boolean }) {
+  return (
+    <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+      This is a shared demo login, so it cannot join {isMeeting ? "meetings" : "calls"}.
+      Use a login of your own.
+    </p>
+  )
+}
+
 /** Above the messages, while a call goes on that this person is not in. */
 export function RoomBar({
   inChat,

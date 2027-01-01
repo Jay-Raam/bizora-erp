@@ -50,7 +50,7 @@ import { openLock, showSecurity } from "@/stores/chat-lock"
 import { describeAvailability } from "./availability"
 import type { Attached } from "./attachments"
 import { CallButtons } from "./calls/call-buttons"
-import { RoomBar, RoomButtons } from "./calls/room-buttons"
+import { NoCallsNote, RoomBar, RoomButtons } from "./calls/room-buttons"
 import { sendFile, sendPhoto, sendVoice, type Recording } from "./chat-files"
 import { GroupAvatar, PersonAvatar } from "./chat-avatar"
 import {
@@ -456,6 +456,9 @@ function Thread({
           to={to}
           mayChange={first?.iAmAdmin ?? false}
         />
+      )}
+      {isGroup && home.isDemo && (entry.kind === "group" || isMeeting) && (
+        <NoCallsNote isMeeting={isMeeting} />
       )}
       {entry && home.hasRooms && (
         <RoomBar
