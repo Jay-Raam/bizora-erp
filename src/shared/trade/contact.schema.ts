@@ -42,6 +42,8 @@ export const contactSchema = z
       .refine((pan) => pan === "" || PAN.test(pan), "A PAN looks like ABCPK1234F.")
       .nullish(),
     tdsKind: z.enum(ALL_TDS_KINDS).nullish(),
+    /** Left out, it stays as it was. Null for the normal rates. */
+    priceListId: z.uuid("Choose a price list.").nullish(),
   })
   .superRefine((contact, context) => {
     const refuse = (path: string, message: string) =>

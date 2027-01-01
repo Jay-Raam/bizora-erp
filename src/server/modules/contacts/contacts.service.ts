@@ -26,6 +26,7 @@ import {
   type BranchList,
 } from "../access/branch-lists"
 import { findChanges, recordHistory } from "../history/record"
+import { checkPriceList, priceListNames } from "../price-lists/price-lists.service"
 
 const LABELS = {
   name: "Name",
@@ -39,6 +40,7 @@ const LABELS = {
   limit: "Credit limit",
   panEnd: "PAN",
   tds: "TDS",
+  priceList: "Price list",
 }
 
 type Contact = typeof contacts.$inferSelect
@@ -52,8 +54,9 @@ export const readContactPan = ({
 }: Pick<Contact, "id" | "gstin" | "pan">) =>
   panOf(gstin, pan && decrypt(pan, panContext(id)))
 
-const describe = (contact: Contact) => ({
+const describe = (contact: Contact, lists: Map<string, string>) => ({
   ...contact,
+  priceList: contact.priceListId ? (lists.get(contact.priceListId) ?? "") : "",
   panEnd: contact.pan
     ? `Ends in ${readContactPan({ ...contact, gstin: null })!.slice(-4)}`
     : "",
@@ -122,6 +125,7 @@ export async function saveContact(
 ): Promise<string> {
   const { tx, access } = workspace
   const { pan, ...typed } = input
+  if (typed.priceListId) await checkPriceList(workspace, typed.priceListId)
   const values = { ...typed, gstin: input.gstin || null }
   const before = id ? await lockContact(workspace, id) : null
   const branchIds = before ? before.branchIds : newList(workspace)
@@ -147,7 +151,12 @@ export async function saveContact(
           .set({ pan: pan === "" ? null : encrypt(pan, panContext(saved.id)) })
           .where(eq(contacts.id, saved.id))
           .returning()
-  const changes = findChanges(LABELS, before ? describe(before) : {}, describe(after))
+  const lists = await priceListNames(workspace)
+  const changes = findChanges(
+    LABELS,
+    before ? describe(before, lists) : {},
+    describe(after, lists)
+  )
   if (changes.length > 0) {
     await recordHistory(workspace, {
       action: before ? "contact.changed" : "contact.added",
@@ -353,6 +362,7 @@ export async function getContact(workspace: Workspace, id: string) {
       creditLimit: contacts.creditLimit,
       pan: contacts.pan,
       tdsKind: contacts.tdsKind,
+      priceListId: contacts.priceListId,
       owesUs: owed(workspace, "sales"),
       weOwe: owed(workspace, "purchases"),
     })
@@ -373,5 +383,8 @@ export async function getContact(workspace: Workspace, id: string) {
   const pan = readContactPan(contact)
   const mayChangeIt =
     access.canSomewhere("vendor.edit") || access.canSomewhere("customer.edit")
-  return { ...contact, hasPan: pan !== null, pan: mayChangeIt ? pan : null }
+  const priceList = contact.priceListId
+    ? ((await priceListNames(workspace)).get(contact.priceListId) ?? null)
+    : null
+  return { ...contact, priceList, hasPan: pan !== null, pan: mayChangeIt ? pan : null }
 }

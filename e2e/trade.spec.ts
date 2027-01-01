@@ -320,6 +320,7 @@ test("every trade screen opens and fits", async ({ page }) => {
     "/purchases/payments",
     "/purchases/vendors",
     "/stock/items",
+    "/stock/price-lists",
     "/stock/transfers",
     "/stock/transfers/new",
     "/stock/adjustments",

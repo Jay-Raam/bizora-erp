@@ -1,0 +1,48 @@
+query PriceLists($at: PlaceInput!, $withClosed: Boolean) {
+  priceLists(at: $at, withClosed: $withClosed) {
+    id
+    name
+    change
+    closed
+    customers
+    ownRates
+  }
+}
+
+query PriceList($at: PlaceInput!, $id: ID!) {
+  priceList(at: $at, id: $id) {
+    id
+    name
+    change
+    closed
+    customers
+    mayChange
+    rates {
+      itemId
+      code
+      name
+      unit
+      normal
+      rate
+    }
+  }
+}
+
+query CustomerRates($at: PlaceInput!, $contactId: ID, $itemIds: [ID!]!) {
+  customerRates(at: $at, contactId: $contactId, itemIds: $itemIds) {
+    itemId
+    rate
+  }
+}
+
+mutation SavePriceList($at: PlaceInput!, $id: ID, $values: PriceListInput!) {
+  savePriceList(at: $at, id: $id, values: $values)
+}
+
+mutation SetListRate($at: PlaceInput!, $id: ID!, $itemId: ID!, $rate: Paise) {
+  setListRate(at: $at, id: $id, itemId: $itemId, rate: $rate)
+}
+
+mutation SetPriceListClosed($at: PlaceInput!, $id: ID!, $closed: Boolean!) {
+  setPriceListClosed(at: $at, id: $id, closed: $closed)
+}

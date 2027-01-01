@@ -39,6 +39,7 @@ import {
 import type { DocumentFormInput } from "@/shared/trade/document.schema"
 import { parsePercent } from "@/shared/typed-numbers"
 import { Locked, type EditLevel } from "./locked"
+import { useCustomerRates } from "./use-customer-rates"
 import { useItemFacts } from "./use-item-facts"
 
 type Line = DocumentFormInput["lines"][number]
@@ -212,6 +213,7 @@ function ItemField({
 }) {
   const { control, setValue } = useFormContext<DocumentFormInput>()
   const { branches } = useWorkspace()
+  const { suggestRate } = useCustomerRates()
   const error = useLineErrors(index)?.item as FieldErrorType | undefined
   const [branchId, quantity] = useWatch({
     control,
@@ -240,6 +242,7 @@ function ItemField({
               field.onChange(picked && { id: picked.id, name: picked.name })
               const rate = isSale ? picked?.saleRate : picked?.purchaseRate
               if (rate) setValue(`lines.${index}.rate`, toRupeesText(rate))
+              if (isSale && picked) void suggestRate(index, picked.id)
             }}
             invalid={!!error}
           />

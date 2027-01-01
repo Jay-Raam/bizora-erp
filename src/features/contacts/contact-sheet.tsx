@@ -28,9 +28,14 @@ import {
 import { TDS_OPTIONS } from "@/features/trade/kinds"
 import { useBranchNote } from "@/features/workspace/branch-note"
 import { useWorkspace } from "@/features/workspace/workspace-context"
-import { SaveContactDocument, type ContactQuery } from "@/graphql/generated/graphql"
+import {
+  PriceListsDocument,
+  SaveContactDocument,
+  type ContactQuery,
+} from "@/graphql/generated/graphql"
 import { callApi } from "@/lib/api"
 import { showFormError } from "@/lib/form-errors"
+import { useApi } from "@/lib/use-api"
 import { useRefresh } from "@/lib/use-change"
 import { useGoTo } from "@/lib/use-go-to"
 import { PARTY_STATES } from "@/shared/india"
@@ -76,6 +81,47 @@ function LimitField({
   )
 }
 
+/** Nothing to choose, nothing to show: it stays away until there is a price list. */
+function PriceListField({
+  contact,
+  value,
+  onChange,
+}: {
+  contact: ContactQuery["contact"] | null
+  value: string | null
+  onChange: (value: string | null) => void
+}) {
+  const { settings } = useWorkspace()
+  const { data } = useApi(PriceListsDocument, { at: settings.at })
+  const lists = (data?.priceLists ?? []).map(({ id, name }) => ({ id, name }))
+  // A closed one is not offered, but a customer who has it keeps it.
+  if (contact?.priceListId && !lists.some((list) => list.id === contact.priceListId))
+    lists.push({ id: contact.priceListId, name: contact.priceList ?? "" })
+  if (lists.length === 0) return null
+  return (
+    <Field>
+      <FieldLabel htmlFor="priceListId">Price list</FieldLabel>
+      <Select
+        value={value ?? "normal"}
+        onValueChange={(picked) => onChange(picked === "normal" ? null : picked)}
+      >
+        <SelectTrigger id="priceListId" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="normal">Normal rates</SelectItem>
+          {lists.map((list) => (
+            <SelectItem key={list.id} value={list.id}>
+              {list.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldDescription>New invoices start with these rates.</FieldDescription>
+    </Field>
+  )
+}
+
 /** Adds a customer or vendor, or changes the one given. */
 export function ContactSheet({
   side,
@@ -107,6 +153,7 @@ export function ContactSheet({
           creditLimit: contact.creditLimit,
           pan: contact.gstin ? "" : (contact.pan ?? ""),
           tdsKind: contact.tdsKind,
+          priceListId: contact.priceListId,
         }
       : {
           name: "",
@@ -121,12 +168,13 @@ export function ContactSheet({
           creditLimit: null,
           pan: "",
           tdsKind: null,
+          priceListId: null,
         },
   })
   const { errors, isSubmitting } = form.formState
-  const [isVendor, gstin] = useWatch({
+  const [isCustomer, isVendor, gstin] = useWatch({
     control: form.control,
-    name: ["isVendor", "gstin"],
+    name: ["isCustomer", "isVendor", "gstin"],
   })
 
   const submit = form.handleSubmit(async (values) => {
@@ -214,6 +262,19 @@ export function ContactSheet({
               />
             )}
           />
+          {isCustomer && (
+            <Controller
+              control={form.control}
+              name="priceListId"
+              render={({ field }) => (
+                <PriceListField
+                  contact={contact}
+                  value={field.value ?? null}
+                  onChange={field.onChange}
+                />
+              )}
+            />
+          )}
           {isVendor && (
             <>
               <Controller

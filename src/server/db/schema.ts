@@ -926,6 +926,25 @@ const thousandths = (name: string) => bigint(name, { mode: "number" })
 const basisPoints = (name: string) => integer(name)
 
 /** Customers and vendors, shared by every branch. One business can be both. */
+/** Rates for some customers, such as wholesale: a share of the normal rate, or one of its own. */
+export const priceLists = pgTable(
+  "price_lists",
+  {
+    id: id(),
+    orgId: orgId(),
+    name: text("name").notNull(),
+    /** In hundredths of a percent: -1000 is 10% below the normal rate. */
+    change: integer("change").notNull().default(0),
+    closedAt: moment("closed_at"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("price_lists_org_id").on(table.orgId, table.id),
+    uniqueIndex("price_lists_name").on(table.orgId, sql`lower(${table.name})`),
+    check("price_lists_change", sql`${table.change} between -10000 and 10000`),
+  ]
+)
+
 export const contacts = pgTable(
   "contacts",
   {
@@ -947,6 +966,8 @@ export const contacts = pgTable(
     pan: bytes("pan"),
     /** What is usually held back from a vendor as tax. Each bill can say otherwise. */
     tdsKind: text("tds_kind", { enum: ALL_TDS_KINDS }),
+    /** Only for customers. Empty for the normal rates. */
+    priceListId: uuid("price_list_id"),
     closedAt: moment("closed_at"),
     /** The branches that see it. Empty (null) for every branch. */
     branchIds: uuid("branch_ids").array(),
@@ -961,6 +982,10 @@ export const contacts = pgTable(
     index("contacts_name").on(table.orgId, table.name, table.id),
     check("contacts_role", sql`${table.isCustomer} or ${table.isVendor}`),
     check("contacts_credit_limit", sql`${table.creditLimit} >= 0`),
+    foreignKey({
+      columns: [table.orgId, table.priceListId],
+      foreignColumns: [priceLists.orgId, priceLists.id],
+    }),
   ]
 )
 
@@ -993,6 +1018,28 @@ export const items = pgTable(
 )
 
 /** The GST rate of an item from a day on. A new law adds a row, and old documents keep their rate. */
+export const priceListRates = pgTable(
+  "price_list_rates",
+  {
+    orgId: orgId(),
+    priceListId: uuid("price_list_id").notNull(),
+    itemId: uuid("item_id").notNull(),
+    rate: paise("rate").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.priceListId, table.itemId] }),
+    check("price_list_rates_rate", sql`${table.rate} >= 0`),
+    foreignKey({
+      columns: [table.orgId, table.priceListId],
+      foreignColumns: [priceLists.orgId, priceLists.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.itemId],
+      foreignColumns: [items.orgId, items.id],
+    }),
+  ]
+)
+
 export const itemGstRates = pgTable(
   "item_gst_rates",
   {

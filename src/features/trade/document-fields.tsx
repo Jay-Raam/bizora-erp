@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { Controller, useFormContext, useFormState, useWatch } from "react-hook-form"
 import { SelectField } from "@/components/common/select-field"
 import { TextField } from "@/components/common/text-field"
@@ -17,6 +18,7 @@ import { DOCUMENT_KINDS, PARTY, type DocumentKind } from "@/shared/trade/documen
 import type { DocumentFormInput, PickedRecord } from "@/shared/trade/document.schema"
 import { Locked, type EditLevel } from "./locked"
 import { TDS_OPTIONS } from "./kinds"
+import { useCustomerRates } from "./use-customer-rates"
 
 const STATE_OPTIONS = PARTY_STATES.map((state) => ({
   value: state.code,
@@ -67,6 +69,16 @@ export function DocumentFields({
   const branchId = useWatch({ control, name: "branchId" })
   const { side, posts, label } = DOCUMENT_KINDS[kind]
   const isSale = side === "sales"
+  const { followCustomer } = useCustomerRates()
+  // Whose rates the lines have now.
+  const ratesOf = useRef(getValues("contact")?.id ?? null)
+  const contactId = useWatch({ control, name: "contact" })?.id
+  const customer = useApi(
+    ContactDocument,
+    { at: settings.at, id: contactId ?? "" },
+    { enabled: isSale && contactId !== undefined }
+  )
+  const priceList = customer.data?.contact.priceList
   const changing = level !== undefined
   // Only an order that nothing was made from can change who it is dated and sent to.
   const fixed = changing && !(kind === "purchaseOrder" && level === "all")
@@ -102,10 +114,17 @@ export function DocumentFields({
                   field.onChange(contact)
                   // The form still works without these, so a failed load is not a problem to show.
                   if (contact) takeTermsOf(contact).catch(() => undefined)
+                  if (isSale)
+                    void followCustomer(ratesOf.current, contact?.id ?? null).then(
+                      (done) => {
+                        if (done) ratesOf.current = contact?.id ?? null
+                      }
+                    )
                 }}
                 invalid={!!errors.contact}
               />
               <FieldError errors={[errors.contact]} />
+              {priceList && <FieldDescription>Price list: {priceList}</FieldDescription>}
             </Field>
           )}
         />

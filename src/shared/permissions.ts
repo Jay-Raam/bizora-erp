@@ -601,6 +601,7 @@ const HISTORY_RIGHTS: Record<string, Permission[]> = {
     })
   ),
   contact: ["customer.history", "vendor.history"],
+  priceList: ["item.history"],
 }
 export const historyRights = (entityType: string): Permission[] =>
   HISTORY_RIGHTS[entityType] ?? []

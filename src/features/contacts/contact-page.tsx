@@ -77,7 +77,10 @@ export function ContactPage({ side, id }: { side: Side; id: string }) {
           { label: "Phone", value: contact.phone },
           { label: "Days to pay", value: contact.termsDays },
           ...(side === "sales"
-            ? [{ label: "Credit limit", value: describeLimit(contact, mayRead) }]
+            ? [
+                { label: "Credit limit", value: describeLimit(contact, mayRead) },
+                { label: "Price list", value: contact.priceList ?? "Normal rates" },
+              ]
             : [{ label: "TDS", value: describeTds(contact) }]),
         ]}
       />

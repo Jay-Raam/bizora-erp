@@ -831,6 +831,10 @@ type Contact {
   """Only for people who may change contacts."""
   pan: String
   phone: String!
+
+  """Its name."""
+  priceList: String
+  priceListId: ID
   stateCode: String!
   tdsKind: TdsKind
   termsDays: Int!
@@ -847,6 +851,7 @@ input ContactInput {
   name: String!
   pan: String
   phone: String!
+  priceListId: ID
   stateCode: String!
   tdsKind: TdsKind
   termsDays: Int!
@@ -906,6 +911,11 @@ type Credit {
 enum CreditType {
   note
   payment
+}
+
+type CustomerRate {
+  itemId: ID!
+  rate: Paise!
 }
 
 scalar DateTime
@@ -2216,6 +2226,9 @@ type Mutation {
 
   """Leave the id out to add a unit or a work location."""
   savePlace(at: PlaceInput!, id: ID, values: ProfileDocument!): ID!
+
+  """Leave the id out for a new one."""
+  savePriceList(at: PlaceInput!, id: ID, values: PriceListInput!): ID!
   savePushDevice(endpoint: String!, publicKey: String!, secret: String!): Boolean!
   saveReminderSettings(active: Boolean!, at: PlaceInput!, days: [Int!]!, message: String!): Boolean!
 
@@ -2256,12 +2269,16 @@ type Mutation {
 
   """Leave the values out when the person stays after all."""
   setLeaving(at: PlaceInput!, id: ID!, values: LeavingInput): Boolean!
+
+  """Without a rate, the item follows the rest of the list again."""
+  setListRate(at: PlaceInput!, id: ID!, itemId: ID!, rate: Paise): Boolean!
   setNewPassword(password: String!): Boolean!
 
   """Only for owners. While it is off, nobody else can go in."""
   setOrganisationActive(active: Boolean!, at: PlaceInput!): Boolean!
   setOrganisationLock(id: ID!, locked: Boolean!): Boolean!
   setPlaceClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
+  setPriceListClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
 
   """Writes a draft like this invoice or bill on the days chosen."""
   setRecurring(at: PlaceInput!, endsOn: Day, every: Every!, sourceId: ID!, startsOn: Day!): ID!
@@ -3077,6 +3094,42 @@ enum PlaceKind {
   unit
 }
 
+type PriceList {
+  change: Int!
+  closed: Boolean!
+  customers: Int!
+  id: ID!
+  mayChange: Boolean!
+  name: String!
+
+  """The items that have a rate of their own."""
+  rates: [PriceListRate!]!
+}
+
+input PriceListInput {
+  change: Int!
+  name: String!
+}
+
+type PriceListRate {
+  code: String!
+  itemId: ID!
+  name: String!
+  normal: Paise!
+  rate: Paise!
+  unit: String!
+}
+
+type PriceListRow {
+  """In hundredths of a percent: -1000 is 10% below the normal rate."""
+  change: Int!
+  closed: Boolean!
+  customers: Int!
+  id: ID!
+  name: String!
+  ownRates: Int!
+}
+
 """
 Address, tax numbers and people of an organisation, as in profile.schema.ts.
 """
@@ -3172,6 +3225,11 @@ type Query {
 
   """Advances and notes that could reduce this invoice or bill."""
   credits(at: PlaceInput!, documentId: ID!): [Credit!]!
+
+  """
+  What these items cost one customer, with their price list. Without one, the normal rates.
+  """
+  customerRates(at: PlaceInput!, contactId: ID, itemIds: [ID!]!): [CustomerRate!]!
   document(at: PlaceInput!, id: ID!): Document!
 
   """Files, comments and reminders kept with one document."""
@@ -3299,6 +3357,8 @@ type Query {
 
   """Whoever writes orders chooses where the goods go."""
   places(at: PlaceInput!, kind: PlaceKind, onlyOpen: Boolean): [Place!]!
+  priceList(at: PlaceInput!, id: ID!): PriceList!
+  priceLists(at: PlaceInput!, withClosed: Boolean): [PriceListRow!]!
 
   """Our bills beside what the vendors reported (GSTR-2B)."""
   purchaseMatch(at: PlaceInput!, gstin: String!, month: String!): PurchaseMatch!

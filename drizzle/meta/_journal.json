@@ -631,6 +631,20 @@
       "when": 1798810329373,
       "tag": "0089_delivery_challans",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798813508837,
+      "tag": "0090_price_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1798813512340,
+      "tag": "0091_price_lists_security",
+      "breakpoints": true
     }
   ]
 }

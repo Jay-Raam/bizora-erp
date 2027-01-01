@@ -96,6 +96,7 @@ export const NAVIGATION: NavigationItem[] = [
     path: "/stock",
     children: [
       { title: "Items", path: "/stock/items", rights: ["item.view"] },
+      { title: "Price lists", path: "/stock/price-lists", rights: ["item.view"] },
       { title: "Transfers", path: "/stock/transfers", rights: ["transfer.view"] },
       { title: "Corrections", path: "/stock/adjustments", rights: ["adjustment.view"] },
     ],

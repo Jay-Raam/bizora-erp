@@ -58,6 +58,11 @@ const Contact = builder
       }),
       hasPan: t.exposeBoolean("hasPan"),
       tdsKind: t.expose("tdsKind", { type: TdsKindEnum, nullable: true }),
+      priceListId: t.exposeID("priceListId", { nullable: true }),
+      priceList: t.exposeString("priceList", {
+        nullable: true,
+        description: "Its name.",
+      }),
       closed: t.boolean({ resolve: (contact) => contact.closedAt !== null }),
       owesUs: t.expose("owesUs", { type: "Paise" }),
       weOwe: t.expose("weOwe", { type: "Paise" }),
@@ -78,6 +83,7 @@ const ContactInput = builder.inputType("ContactInput", {
     creditLimit: t.field({ type: "Paise" }),
     pan: t.string(),
     tdsKind: t.field({ type: TdsKindEnum }),
+    priceListId: t.id(),
   }),
 })
 

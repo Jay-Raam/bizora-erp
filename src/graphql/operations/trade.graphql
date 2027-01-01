@@ -46,6 +46,8 @@ query Contact($at: PlaceInput!, $id: ID!) {
     pan
     hasPan
     tdsKind
+    priceListId
+    priceList
     closed
     owesUs
     weOwe
