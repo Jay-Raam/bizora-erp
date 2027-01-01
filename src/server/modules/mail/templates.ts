@@ -17,6 +17,7 @@ export type Email = {
 }
 
 const CODE_TITLES = {
+  prove: "Your code to confirm that it is you",
   "sign-in": "Your sign-in code",
   register: "Confirm your email",
   "reset-password": "Your password reset code",
@@ -72,6 +73,15 @@ function wordsOf(message: EmailMessage, accountExists: boolean, appUrl: string):
           "If it was not you, you can ignore this email.",
         ])
       }
+      if (message.purpose === "prove")
+        return words(
+          CODE_TITLES.prove,
+          [
+            `Type it in ${APP_NAME} to go on with what you were doing, such as changing your password. It works for 10 minutes, only in the browser that asked for it.`,
+            `Never share this code. If you did not ask for it, somebody is signed in as you: set a new password now at ${appUrl}/forgot-password.`,
+          ],
+          message.code
+        )
       return words(
         CODE_TITLES[message.purpose],
         [

@@ -1,5 +1,5 @@
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core"
-import { useProof } from "@/stores/proof"
+import { useProof, type ProofBy } from "@/stores/proof"
 import { REQUEST_HEADER } from "@/shared/app"
 import { openFresh } from "./open-fresh"
 
@@ -27,13 +27,14 @@ type Reply<Result> = {
  */
 export async function callApi<Result, Variables>(
   document: TypedDocumentNode<Result, Variables>,
-  variables: Variables
+  variables: Variables,
+  { proveBy }: { proveBy?: ProofBy } = {}
 ): Promise<Result> {
   try {
     return await send(document, variables)
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (error.code === "PROOF_REQUIRED" && (await useProof.getState().ask())) {
+    if (error.code === "PROOF_REQUIRED" && (await useProof.getState().ask(proveBy))) {
       return send(document, variables)
     }
     if (error.code === "MFA_REQUIRED") openFresh("/security?needed=1")

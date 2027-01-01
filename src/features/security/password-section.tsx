@@ -42,7 +42,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
   const { errors, isSubmitting } = form.formState
   const submit = form.handleSubmit(async ({ password }) => {
     try {
-      await callApi(ChangePasswordDocument, { next: password })
+      await callApi(ChangePasswordDocument, { next: password }, { proveBy: "email" })
       toast.success("Password changed")
       onDone()
       await refresh()

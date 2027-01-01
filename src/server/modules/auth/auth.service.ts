@@ -244,6 +244,35 @@ export async function proveIdentity(session: Session, answer: string, client: Cl
   await markProved(session.id, false)
 }
 
+/**
+ * A code by email instead of the password, for somebody who does not know it any more. It opens as
+ * much as signing in with a code does. An authenticator app is never skipped by it.
+ */
+export async function requestProofCode(session: Session, client: Client) {
+  const user = await getUser(session.userId)
+  refuseDemo(user, "get a code by email")
+  needNoApp(user)
+  return sendCode("prove", user.email, client)
+}
+
+export async function proveWithCode(
+  session: Session,
+  challenge: string | undefined,
+  code: string
+) {
+  const user = await getUser(session.userId)
+  needNoApp(user)
+  const { email } = await redeemEmailCode("prove", challenge, code)
+  // Asked for by somebody else in this browser, who has signed out since.
+  if (email !== user.email) throw wrongCode()
+  await markProved(session.id, false)
+}
+
+function needNoApp(user: User) {
+  if (user.mfaEnabledAt)
+    throw new AppError("NOT_ALLOWED", "Use the code from your authenticator app.")
+}
+
 // ---------- Authenticator app ----------
 
 export async function startMfaSetup(session: Session) {

@@ -2071,6 +2071,7 @@ type Mutation {
 
   """Takes the authenticator code, or the password when no app is set up."""
   proveIdentity(answer: String!): Boolean!
+  proveWithCode(code: String!): Boolean!
 
   """Without values it takes the reaction away."""
   reactToChatMessage(at: PlaceInput!, id: ID!, values: SealedAgainInput): Boolean!
@@ -2127,6 +2128,9 @@ type Mutation {
   """
   requestOrganisation(company: CompanyInput!): Boolean!
   requestPasswordReset(email: String!): Boolean!
+
+  """Sends a code to the person's own email, instead of the password."""
+  requestProofCode: Boolean!
   requestRegistration(
     """Left out by people who were invited."""
     company: CompanyInput

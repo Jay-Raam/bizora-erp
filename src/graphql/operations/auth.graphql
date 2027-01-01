@@ -37,6 +37,14 @@ mutation ProveIdentity($answer: String!) {
   proveIdentity(answer: $answer)
 }
 
+mutation RequestProofCode {
+  requestProofCode
+}
+
+mutation ProveWithCode($code: String!) {
+  proveWithCode(code: $code)
+}
+
 mutation StartPasskeySignIn {
   startPasskeySignIn
 }

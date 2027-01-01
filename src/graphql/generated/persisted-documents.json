@@ -45,6 +45,8 @@
   "sha256:161a524d9e1720034e9a335ce05cff471e4f3abde13eb2fbf86b7864e0a959eb": "mutation SetNewPassword($password: String!) { setNewPassword(password: $password) }",
   "sha256:39300be1f6ff47633a8c264de2a924d5b71367b646d3bf86d82d7c51c6543956": "mutation SignOut { signOut }",
   "sha256:2a38728a21cf686f2794f7704d3052529c7b931dbfe53e38dacf05eb93d09c67": "mutation ProveIdentity($answer: String!) { proveIdentity(answer: $answer) }",
+  "sha256:3e5227c58c985319447beb7728541eb047d400a538e6b055653b660c34ef0344": "mutation RequestProofCode { requestProofCode }",
+  "sha256:9cdaf11140e9a2bdbb02f1fb797c861e4d63b67201c0040d9256074000c0e5cc": "mutation ProveWithCode($code: String!) { proveWithCode(code: $code) }",
   "sha256:888e5d28e88b19190260fb8147561737f8e35e08220ee9fea354a27f845db869": "mutation StartPasskeySignIn { startPasskeySignIn }",
   "sha256:3f63c81937f1e7ab8ac8e19e79522d1e3b0ff22fab1334721b601f4d97aa0036": "mutation FinishPasskeySignIn($answer: String!) { finishPasskeySignIn(answer: $answer) }",
   "sha256:a6a6e8b85180c6632079fd41a0403de9ab75d881f9f9b0528c8bd6620148ed32": "query MyPasskeys { myPasskeys { createdAt id lastUsedAt name } }",

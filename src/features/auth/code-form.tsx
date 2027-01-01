@@ -20,6 +20,45 @@ const RESEND_AFTER_SECONDS = 60
 const SLOTS =
   "*:data-[slot=input-otp-slot]:size-11 *:data-[slot=input-otp-slot]:bg-background *:data-[slot=input-otp-slot]:text-lg"
 
+/** Six boxes for the six digits. Its label needs htmlFor="code". */
+export function CodeInput({
+  code,
+  isWrong,
+  onChange,
+  onComplete,
+}: {
+  code: string
+  isWrong: boolean
+  onChange: (code: string) => void
+  onComplete: (code: string) => void
+}) {
+  return (
+    <InputOTP
+      id="code"
+      autoFocus
+      maxLength={CODE_LENGTH}
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      value={code}
+      aria-invalid={isWrong}
+      onChange={onChange}
+      onComplete={onComplete}
+    >
+      <InputOTPGroup className={SLOTS}>
+        <InputOTPSlot index={0} />
+        <InputOTPSlot index={1} />
+        <InputOTPSlot index={2} />
+      </InputOTPGroup>
+      <InputOTPSeparator />
+      <InputOTPGroup className={SLOTS}>
+        <InputOTPSlot index={3} />
+        <InputOTPSlot index={4} />
+        <InputOTPSlot index={5} />
+      </InputOTPGroup>
+    </InputOTP>
+  )
+}
+
 /** Six-digit code entry, for email codes and the authenticator app. */
 export function CodeForm({
   title,
@@ -69,30 +108,13 @@ export function CodeForm({
               onChange={(event) => setCode(event.target.value)}
             />
           ) : (
-            <InputOTP
-              id="code"
-              autoFocus
-              maxLength={CODE_LENGTH}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={code}
-              aria-invalid={check.isError}
+            <CodeInput
+              code={code}
+              isWrong={check.isError}
               // Not disabled while checking, so the cursor is still here after a wrong code.
               onChange={(value) => !done && setCode(value)}
-              onComplete={(value: string) => check.mutate(value)}
-            >
-              <InputOTPGroup className={SLOTS}>
-                <InputOTPSlot index={0} />
-                <InputOTPSlot index={1} />
-                <InputOTPSlot index={2} />
-              </InputOTPGroup>
-              <InputOTPSeparator />
-              <InputOTPGroup className={SLOTS}>
-                <InputOTPSlot index={3} />
-                <InputOTPSlot index={4} />
-                <InputOTPSlot index={5} />
-              </InputOTPGroup>
-            </InputOTP>
+              onComplete={(value) => check.mutate(value)}
+            />
           )}
           {check.isError && <FieldError>{messageOf(check.error)}</FieldError>}
         </Field>
@@ -129,7 +151,7 @@ export function CodeForm({
   )
 }
 
-function ResendButton({ onResend }: { onResend: () => Promise<unknown> }) {
+export function ResendButton({ onResend }: { onResend: () => Promise<unknown> }) {
   const [seconds, setSeconds] = useState(RESEND_AFTER_SECONDS)
   const resend = useMutation({
     mutationFn: onResend,

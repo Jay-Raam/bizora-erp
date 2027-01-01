@@ -388,8 +388,30 @@ builder.mutationFields((t) => ({
       return true
     },
   }),
+  requestProofCode: t.boolean({
+    description: "Sends a code to the person's own email, instead of the password.",
+    extensions: allow("signed-in"),
+    resolve: async (_, _args, context) => {
+      const challenge = await auth.requestProofCode(signedIn(context), context.client)
+      context.cookies.set(STEP_COOKIE, challenge)
+      return true
+    },
+  }),
+  proveWithCode: t.boolean({
+    extensions: allow("signed-in"),
+    args: { code: t.arg.string({ required: true }) },
+    resolve: async (_, { code }, context) => {
+      await auth.proveWithCode(
+        signedIn(context),
+        context.cookies.get(STEP_COOKIE),
+        check(codeSchema, code)
+      )
+      context.cookies.clear(STEP_COOKIE)
+      return true
+    },
+  }),
   changePassword: t.boolean({
-    // Asks for the password or app code unless that was given in the last minutes, so that
+    // Asks for a code or the password unless that was given in the last minutes, so that
     // an unlocked computer is not enough to take an account.
     extensions: allow("signed-in", { proof: true }),
     args: { next: t.arg.string({ required: true }) },

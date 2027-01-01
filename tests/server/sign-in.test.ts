@@ -399,4 +399,57 @@ describe("changing the password", () => {
     await forgetProof(person)
     expect(await codeFor(person.browser, "the second password")).toBe("PROOF_REQUIRED")
   })
+
+  const SEND_CODE = `mutation { requestProofCode }`
+  const WITH_CODE = `mutation($code: String!) { proveWithCode(code: $code) }`
+
+  it("goes on after a code from the person's own email", async () => {
+    const person = await register()
+    await forgetProof(person)
+    await person.browser.do(SEND_CODE)
+    const code = await lastCode(person.email)
+    expect(await codeFor(person.browser, "the second password")).toBe("PROOF_REQUIRED")
+    const wrong = await person.browser.send(WITH_CODE, { code: otherCode(code) })
+    expect(wrong.error?.code).toBe("INVALID")
+    await person.browser.do(WITH_CODE, { code })
+    expect(await codeFor(person.browser, "the second password")).toBeUndefined()
+    // Each code works once.
+    await forgetProof(person)
+    expect((await person.browser.send(WITH_CODE, { code })).error?.code).toBe("INVALID")
+  })
+
+  it("takes no code that was sent for something else or to somebody else", async () => {
+    const [person, other] = [await register(), await register()]
+    await forgetProof(person)
+    await person.browser.do(
+      `mutation($email: String!) { requestSignInCode(email: $email) }`,
+      {
+        email: person.email,
+      }
+    )
+    const forSignIn = await lastCode(person.email)
+    expect((await person.browser.send(WITH_CODE, { code: forSignIn })).error?.code).toBe(
+      "INVALID"
+    )
+    await other.browser.do(SEND_CODE)
+    const theirs = await lastCode(other.email)
+    await person.browser.do(SEND_CODE)
+    expect((await person.browser.send(WITH_CODE, { code: theirs })).error?.code).toBe(
+      "INVALID"
+    )
+    expect((await new Browser().send(SEND_CODE)).error?.code).toBe("NOT_SIGNED_IN")
+  })
+
+  it("never lets an email take the place of the authenticator app", async () => {
+    const person = await register()
+    await person.browser.do(SEND_CODE)
+    const code = await lastCode(person.email)
+    await turnOnMfa(person)
+    await forgetProof(person)
+    expect((await person.browser.send(SEND_CODE)).error?.code).toBe("NOT_ALLOWED")
+    expect((await person.browser.send(WITH_CODE, { code })).error?.code).toBe(
+      "NOT_ALLOWED"
+    )
+    expect(await codeFor(person.browser, "the second password")).toBe("PROOF_REQUIRED")
+  })
 })

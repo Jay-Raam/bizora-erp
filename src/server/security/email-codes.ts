@@ -16,7 +16,7 @@ export const CODE_LASTS_SECONDS = 10 * 60
 const MAX_WRONG_TRIES = 5
 
 /** A code for one job never works for another. */
-export type CodePurpose = "sign-in" | "register" | "reset-password"
+export type CodePurpose = "sign-in" | "register" | "reset-password" | "prove"
 
 type StoredCode = { hash: string; email: string; sealed: string | null }
 
