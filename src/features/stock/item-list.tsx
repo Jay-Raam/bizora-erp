@@ -105,7 +105,7 @@ export function ItemList() {
               search={list.search}
               onSearch={list.setSearch}
               searchLabel="Search items"
-              placeholder="Name, code or HSN"
+              placeholder="Name, code, HSN or barcode"
             />
           }
           empty={
@@ -186,6 +186,13 @@ function columns(
       label: "HSN or SAC",
       header: "HSN",
       accessorFn: (row) => row.hsn,
+      enableSorting: false,
+    },
+    {
+      id: "barcode",
+      label: "Barcode",
+      header: "Barcode",
+      accessorFn: (row) => row.barcode,
       enableSorting: false,
     },
     {

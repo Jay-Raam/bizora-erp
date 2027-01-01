@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/papers/*": ["./src/server/pdf/fonts/*.ttf"],
     "/api/statements": ["./src/server/pdf/fonts/*.ttf"],
+    "/api/labels": ["./src/server/pdf/fonts/*.ttf"],
     // Pictures are drawn by native code. The build finds its first file, but not the ones that needs.
     "/api/**": ["./node_modules/.pnpm/@img+sharp-*/node_modules/@img/**/*"],
   },

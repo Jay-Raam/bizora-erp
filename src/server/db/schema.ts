@@ -1002,6 +1002,8 @@ export const items = pgTable(
     unit: text("unit").notNull(),
     /** HSN for goods, SAC for services. */
     hsn: text("hsn").notNull(),
+    /** What a scanner reads. Empty for none. */
+    barcode: text("barcode").notNull().default(""),
     saleRate: paise("sale_rate").notNull().default(0),
     purchaseRate: paise("purchase_rate").notNull().default(0),
     /** Counts quantity and value in each branch. Cannot change once the item has moved. */
@@ -1016,6 +1018,9 @@ export const items = pgTable(
     unique("items_org_id").on(table.orgId, table.id),
     index("items_org_code").on(table.orgId, table.code),
     index("items_name").on(table.orgId, table.name, table.id),
+    index("items_barcode")
+      .on(table.orgId, table.barcode)
+      .where(sql`${table.barcode} <> ''`),
   ]
 )
 

@@ -101,6 +101,12 @@ export const IMPORTS: Record<
       },
       { key: "tracksStock", heading: "Count stock", example: "yes" },
       { key: "reorderLevel", heading: "Order again below", example: "10" },
+      {
+        key: "barcode",
+        heading: "Barcode",
+        also: ["EAN", "UPC"],
+        example: "8901234567890",
+      },
     ],
   },
   openingStock: {

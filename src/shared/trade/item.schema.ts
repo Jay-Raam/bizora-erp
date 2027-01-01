@@ -2,6 +2,7 @@ import { z } from "zod"
 import { gstRatesOn } from "../gst"
 import { MAX_AMOUNT } from "../money"
 import { amountText, optionalQuantityText } from "../typed-numbers"
+import { barcodeSchema } from "./barcode"
 import { UNITS } from "./document-kinds"
 
 const amount = z.number("Enter an amount.").int().min(0, "0 or more.").max(MAX_AMOUNT)
@@ -20,6 +21,8 @@ export const itemSchema = z
       .string()
       .trim()
       .regex(/^(\d{4}|\d{6}|\d{8})$/, "Use 4, 6 or 8 digits."),
+    /** Left out, it stays as it was. */
+    barcode: barcodeSchema.optional(),
     saleRate: amount,
     purchaseRate: amount,
     tracksStock: z.boolean(),
@@ -54,6 +57,7 @@ export const itemFormSchema = z
     kind: z.enum(["goods", "service"]),
     unit: z.enum(UNITS, "Choose a unit."),
     hsn: z.string(),
+    barcode: z.string().optional(),
     saleRate: amountText,
     purchaseRate: amountText,
     tracksStock: z.boolean(),

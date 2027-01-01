@@ -659,6 +659,13 @@
       "when": 1798815019180,
       "tag": "0093_fixed_assets_security",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798817503884,
+      "tag": "0094_barcodes",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { SelectField } from "@/components/common/select-field"
 import { SubmitButton } from "@/components/common/submit-button"
 import { TextField } from "@/components/common/text-field"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import {
@@ -26,6 +27,7 @@ import { useGoTo } from "@/lib/use-go-to"
 import { startOfFinancialYear, todayInIndia } from "@/shared/dates"
 import { formatRate, gstRatesOn } from "@/shared/gst"
 import { formatQuantity, toRupeesText } from "@/shared/money"
+import { ownBarcode } from "@/shared/trade/barcode"
 import { UNITS } from "@/shared/trade/document-kinds"
 import {
   itemFormSchema,
@@ -56,6 +58,7 @@ export function ItemSheet({
       kind: item?.kind ?? "goods",
       unit: (item?.unit ?? "pcs") as ItemFormInput["unit"],
       hsn: item?.hsn ?? "",
+      barcode: item?.barcode ?? "",
       saleRate: toRupeesText(item?.saleRate ?? 0),
       purchaseRate: toRupeesText(item?.purchaseRate ?? 0),
       tracksStock: item?.tracksStock ?? true,
@@ -143,6 +146,31 @@ export function ItemSheet({
             registration={form.register("hsn")}
             error={errors.hsn}
           />
+          {kind === "goods" && (
+            <TextField
+              className="sm:col-span-2"
+              label="Barcode"
+              hint="Click here and scan the goods. Or make one, and print labels for it."
+              autoComplete="off"
+              registration={form.register("barcode")}
+              error={errors.barcode}
+              // A scanner ends with Enter, which must not save the half-filled form.
+              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+              action={
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0"
+                  onClick={() =>
+                    form.setValue("barcode", ownBarcode(), { shouldDirty: true })
+                  }
+                >
+                  Make one
+                </Button>
+              }
+            />
+          )}
           <TextField
             label="Selling rate (₹)"
             inputMode="decimal"

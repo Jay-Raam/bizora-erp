@@ -4,6 +4,7 @@ query Items(
   $ids: [ID!]
   $closed: Boolean
   $low: Boolean
+  $scanned: String
   $first: Int
   $after: String
   $search: String
@@ -15,6 +16,7 @@ query Items(
     ids: $ids
     closed: $closed
     low: $low
+    scanned: $scanned
     first: $first
     after: $after
     search: $search
@@ -29,6 +31,7 @@ query Items(
       kind
       unit
       hsn
+      barcode
       saleRate
       purchaseRate
       tracksStock
@@ -47,6 +50,7 @@ query Item($at: PlaceInput!, $id: ID!) {
     kind
     unit
     hsn
+    barcode
     saleRate
     purchaseRate
     tracksStock

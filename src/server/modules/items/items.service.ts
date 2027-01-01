@@ -1,8 +1,9 @@
 import "server-only"
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { formatMoney, formatQuantity } from "@/shared/money"
+import { sameBarcodes } from "@/shared/trade/barcode"
 import type { ItemValues } from "@/shared/trade/item.schema"
 import { branchStock, itemGstRates, items } from "../../db/schema"
 import { outerColumn } from "../../db/outer-column"
@@ -31,6 +32,7 @@ const LABELS = {
   name: "Name",
   unit: "Unit",
   hsn: "HSN or SAC",
+  barcode: "Barcode",
   sale: "Selling rate",
   purchase: "Buying rate",
   reorder: "Order again below",
@@ -57,6 +59,8 @@ export async function saveItem(
   if (!mayChange(workspace, before ? "item.edit" : "item.add", branchIds))
     throw notAllowed()
   if (!before) await refuseSameCode(workspace, values.code, branchIds)
+  if (values.barcode && values.barcode !== before?.barcode)
+    await refuseSameBarcode(workspace, id, values.barcode, branchIds)
   if (before) {
     const fixed = (["code", "kind", "tracksStock"] as const).find(
       (field) => before[field] !== values[field]
@@ -69,11 +73,11 @@ export async function saveItem(
       )
   }
   try {
-    const { name, unit, hsn, saleRate, purchaseRate, reorderLevel } = values
+    const { name, unit, hsn, barcode, saleRate, purchaseRate, reorderLevel } = values
     const [after] = before
       ? await tx
           .update(items)
-          .set({ name, unit, hsn, saleRate, purchaseRate, reorderLevel })
+          .set({ name, unit, hsn, barcode, saleRate, purchaseRate, reorderLevel })
           .where(eq(items.id, before.id))
           .returning()
       : await tx
@@ -125,6 +129,30 @@ async function refuseSameCode(workspace: Workspace, code: string, list: BranchLi
   )
   if (count > 0)
     throw new AppError("CONFLICT", "Another item already has this code.", "code")
+}
+
+/** A scan has to mean one thing. Closed items count too, because they can come back. */
+async function refuseSameBarcode(
+  workspace: Workspace,
+  id: string | null,
+  barcode: string,
+  list: BranchList
+) {
+  await takeTurnsFor(workspace, `barcode ${barcode}`)
+  const [other] = await workspace.tx
+    .select({ name: items.name })
+    .from(items)
+    .where(
+      and(
+        eq(items.orgId, workspace.access.organisation.id),
+        inArray(items.barcode, sameBarcodes(barcode)),
+        sharesBranch(items.branchIds, list),
+        id ? ne(items.id, id) : undefined
+      )
+    )
+    .limit(1)
+  if (other)
+    throw new AppError("CONFLICT", `${other.name} already has this barcode.`, "barcode")
 }
 
 const ratesText = (rates: { startsOn: IsoDate; rate: number }[]) =>
@@ -257,6 +285,8 @@ export async function listItems(
     ids?: string[] | null
     /** Only items that are at or under the level for ordering again. */
     low?: boolean | null
+    /** Exactly this barcode or code, as a scanner reads it. */
+    scanned?: string | null
     on: IsoDate
   }
 ) {
@@ -291,9 +321,11 @@ export async function listItems(
       ? or(
           contains(items.name, request.search),
           contains(items.code, request.search),
-          contains(items.hsn, request.search)
+          contains(items.hsn, request.search),
+          contains(items.barcode, request.search)
         )
-      : undefined
+      : undefined,
+    request.scanned ? scannedAs(workspace, request.scanned) : undefined
   )
   const count = await tx.$count(items, matches)
   const rows = await tx
@@ -318,6 +350,22 @@ export async function listItems(
       value: costs ? row.value : null,
     })),
     count
+  )
+}
+
+/** A barcode goes before a code that looks the same. */
+const scannedAs = ({ access }: Workspace, scanned: string) => {
+  const same = inArray(items.barcode, sameBarcodes(scanned))
+  return or(
+    same,
+    and(
+      eq(items.code, scanned),
+      sql`not exists (select 1 from items other where other.org_id = ${access.organisation.id}
+        and other.closed_at is null and other.barcode in (${sql.join(
+          sameBarcodes(scanned).map((code) => sql`${code}`),
+          sql`, `
+        )}))`
+    )
   )
 }
 

@@ -27,7 +27,9 @@ import {
   type AdjustmentFormInput,
   type AdjustmentValues,
 } from "@/shared/trade/document.schema"
-import { ItemSelect } from "./item-select"
+import { ItemSelect, type ItemRow } from "./item-select"
+import { ScanBox } from "./scan-box"
+import { scanInto } from "./scan-into"
 
 const EMPTY_LINE = { item: null, direction: "take" as const, quantity: "", unitCost: "" }
 
@@ -61,6 +63,18 @@ export function AdjustmentForm() {
   const [watched, branchId] = useWatch({ control, name: ["lines", "branchId"] })
   const slug = branches.find((entry) => entry.id === branchId)?.slug ?? null
   if (!allowed) return <NoAccess what="stock corrections" />
+
+  const addScanned = (item: ItemRow) => {
+    const now = form.getValues("lines")
+    const scanned = scanInto(now, item)
+    if (scanned.line) {
+      const line = { ...(now[scanned.index] ?? EMPTY_LINE), ...scanned.line }
+      const unitCost = line.unitCost || toRupeesText(item.purchaseRate ?? 0)
+      if (scanned.index < now.length) lines.update(scanned.index, { ...line, unitCost })
+      else lines.append({ ...line, unitCost }, { shouldFocus: false })
+    }
+    return scanned.says
+  }
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -127,7 +141,8 @@ export function AdjustmentForm() {
         />
       </div>
       <section>
-        <h2 className="mb-1 text-lg font-semibold tracking-tight">Items</h2>
+        <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
+        <ScanBox branchSlug={slug} onFound={addScanned} />
         <div className="flex flex-col divide-y border-y">
           {lines.fields.map((line, index) => {
             const problem = errors.lines?.[index]

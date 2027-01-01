@@ -35,6 +35,7 @@ import { formatRate } from "@/shared/gst"
 import { formatMoney, formatQuantity, sum } from "@/shared/money"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import { ItemSheet } from "./item-sheet"
+import { LabelsDialog } from "./labels-dialog"
 
 type StockItem = ItemQuery["item"]
 
@@ -75,6 +76,7 @@ export function ItemPage({ id }: { id: string }) {
             value: item.purchaseRate == null ? null : formatMoney(item.purchaseRate),
           },
           { label: item.kind === "service" ? "SAC" : "HSN", value: item.hsn },
+          { label: "Barcode", value: item.barcode },
           {
             label: "Order again at",
             value:
@@ -116,6 +118,7 @@ function Actions({ item, hasStock }: { item: StockItem; hasStock: boolean }) {
           <Link href={`${basePath}/stock/adjustments/new`}>Correct stock</Link>
         </Button>
       )}
+      {item.barcode && !item.closed && <LabelsDialog itemId={item.id} />}
       {mayClose && item.closed && (
         <Button
           variant="outline"

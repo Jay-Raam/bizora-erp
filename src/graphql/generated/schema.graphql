@@ -1702,6 +1702,7 @@ type InviteForMe {
 }
 
 type Item {
+  barcode: String!
   branches: [ItemBranch!]!
   closed: Boolean!
   code: String!
@@ -1732,6 +1733,8 @@ type ItemGstRate {
 }
 
 input ItemInput {
+  """Left out, it stays as it was."""
+  barcode: String
   code: String!
   gstFrom: Day!
   gstRate: Int!
@@ -1757,6 +1760,7 @@ type ItemPage {
 }
 
 type ItemRow {
+  barcode: String!
   closed: Boolean!
   code: String!
   gstRate: Int!
@@ -3442,6 +3446,9 @@ type Query {
 
     """The day for GST rates."""
     on: Day!
+
+    """Exactly this barcode or code."""
+    scanned: String
     search: String
     sort: ItemSort
   ): ItemPage!

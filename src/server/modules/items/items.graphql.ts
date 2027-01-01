@@ -21,6 +21,7 @@ const ItemRow = builder.objectRef<ItemRowShape>("ItemRow").implement({
     kind: t.expose("kind", { type: ItemKind }),
     unit: t.exposeString("unit"),
     hsn: t.exposeString("hsn"),
+    barcode: t.exposeString("barcode"),
     saleRate: t.expose("saleRate", { type: "Paise" }),
     purchaseRate: t.expose("purchaseRate", {
       type: "Paise",
@@ -67,6 +68,7 @@ const ItemType = builder.objectRef<ItemShape>("Item").implement({
     kind: t.expose("kind", { type: ItemKind }),
     unit: t.exposeString("unit"),
     hsn: t.exposeString("hsn"),
+    barcode: t.exposeString("barcode"),
     saleRate: t.expose("saleRate", { type: "Paise" }),
     purchaseRate: t.expose("purchaseRate", { type: "Paise", nullable: true }),
     tracksStock: t.exposeBoolean("tracksStock"),
@@ -84,6 +86,7 @@ const ItemInput = builder.inputType("ItemInput", {
     kind: t.field({ type: ItemKind, required: true }),
     unit: t.string({ required: true }),
     hsn: t.string({ required: true }),
+    barcode: t.string({ description: "Left out, it stays as it was." }),
     saleRate: t.field({ type: "Paise", required: true }),
     purchaseRate: t.field({ type: "Paise", required: true }),
     tracksStock: t.boolean({ required: true }),
@@ -113,14 +116,16 @@ builder.queryFields((t) => ({
       ids: t.arg.idList(),
       closed: t.arg.boolean(),
       low: t.arg.boolean({ description: "Only items to order again." }),
+      scanned: t.arg.string({ description: "Exactly this barcode or code." }),
       first: t.arg.int(),
       after: t.arg.string(),
       search: t.arg.string(),
       sort: t.arg({ type: ItemSort }),
     },
-    resolve: (_, { ids, ...args }, context) =>
+    resolve: (_, { ids, scanned, ...args }, context) =>
       service.listItems(inside(context), {
         ...args,
+        scanned: scanned ? check(z.string().trim().max(100), scanned) : null,
         ids: ids ? check(z.array(z.uuid()).min(1).max(100), ids) : null,
       }),
   }),

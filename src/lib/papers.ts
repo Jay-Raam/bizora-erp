@@ -1,5 +1,6 @@
 import type { PaperChoices } from "@/shared/documents/paper-choices"
 import type { PaperEmailValues } from "@/shared/documents/paper-sharing"
+import type { LabelValues } from "@/shared/trade/barcode"
 import { saveBlob } from "./download"
 import { sendRequest } from "./send-form"
 
@@ -42,6 +43,10 @@ export async function savePaper(
   )
   await saveAnswer(response, "Paper.pdf")
 }
+
+/** Barcode labels of one item, as a PDF to print. */
+export const saveLabels = async (asked: LabelValues) =>
+  saveAnswer(await sendRequest("/api/labels", () => JSON.stringify(asked)), "Labels.pdf")
 
 async function saveAnswer(response: Response, usualName: string) {
   const name = /filename\*=UTF-8''([^;]+)/.exec(

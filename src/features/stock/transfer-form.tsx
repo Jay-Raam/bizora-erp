@@ -29,7 +29,9 @@ import {
   type TransferFormInput,
   type TransferValues,
 } from "@/shared/trade/document.schema"
-import { ItemSelect } from "./item-select"
+import { ItemSelect, type ItemRow } from "./item-select"
+import { ScanBox } from "./scan-box"
+import { scanInto } from "./scan-into"
 
 const EMPTY_LINE = { item: null, quantity: "" }
 
@@ -56,6 +58,16 @@ export function TransferForm() {
   const lines = useFieldArray({ control, name: "lines" })
   const [fromId, toId] = useWatch({ control, name: ["fromBranchId", "toBranchId"] })
   if (!allowed) return <NoAccess what="transfers" />
+
+  const addScanned = (item: ItemRow) => {
+    const now = form.getValues("lines")
+    const scanned = scanInto(now, item)
+    if (scanned.line)
+      if (scanned.index < now.length)
+        lines.update(scanned.index, { ...now[scanned.index], ...scanned.line })
+      else lines.append({ ...EMPTY_LINE, ...scanned.line }, { shouldFocus: false })
+    return scanned.says
+  }
 
   const branches = all.data?.transferBranches ?? []
   const from = branches.find((entry) => entry.id === fromId)
@@ -124,7 +136,11 @@ export function TransferForm() {
         </p>
       )}
       <section>
-        <h2 className="mb-1 text-lg font-semibold tracking-tight">Items</h2>
+        <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
+        <ScanBox
+          branchSlug={senders.find((entry) => entry.id === fromId)?.slug ?? null}
+          onFound={addScanned}
+        />
         <div className="flex flex-col divide-y border-y">
           {lines.fields.map((line, index) => {
             const problem = errors.lines?.[index]

@@ -20,6 +20,7 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { ItemSelect, type ItemRow } from "@/features/stock/item-select"
+import { ScanBox } from "@/features/stock/scan-box"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import { AccountChoicesDocument } from "@/graphql/generated/graphql"
 import { useApi } from "@/lib/use-api"
@@ -66,7 +67,10 @@ export function DocumentLines({
   /** The goods left before, with a delivery challan. */
   isDelivered?: boolean
 }) {
-  const { control } = useFormContext<DocumentFormInput>()
+  const { control, getValues, setValue } = useFormContext<DocumentFormInput>()
+  const { branches } = useWorkspace()
+  const { suggestRate } = useCustomerRates()
+  const branchId = useWatch({ control, name: "branchId" })
   const lines = useFieldArray({ control, name: "lines" })
   const { errors } = useFormState({ control, name: "lines" })
   const items = useItemFacts()
@@ -74,9 +78,40 @@ export function DocumentLines({
   // Lines can be added or removed only when the items themselves may change.
   const fixed = level !== undefined && level !== "all"
 
+  /** One more of an item that is there, or a line for it. */
+  function addScanned(item: ItemRow): string {
+    if (movesGoods(kind) && !item.tracksStock)
+      return `${item.name} is not counted in stock, so it cannot go on this paper.`
+    const now = getValues("lines")
+    const there = now.findIndex(
+      (line) => line.type === "item" && line.item?.id === item.id
+    )
+    if (there >= 0) {
+      const quantity = formatQuantity((parseQuantity(now[there].quantity) ?? 0) + 1_000)
+      setValue(`lines.${there}.quantity`, quantity, { shouldDirty: true })
+      return `${item.name}: ${quantity} ${item.unit}`
+    }
+    const line = {
+      ...EMPTY_ITEM,
+      item: { id: item.id, name: item.name },
+      rate: toRupeesText((isSale ? item.saleRate : item.purchaseRate) ?? 0),
+    }
+    const empty = now.findIndex((one) => one.type === "item" && !one.item)
+    if (empty >= 0) lines.update(empty, line)
+    else lines.append(line, { shouldFocus: false })
+    if (isSale) void suggestRate(empty >= 0 ? empty : now.length, item.id)
+    return `${item.name} added`
+  }
+
   return (
     <section>
       <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
+      {!fixed && (
+        <ScanBox
+          branchSlug={branches.find((branch) => branch.id === branchId)?.slug ?? null}
+          onFound={addScanned}
+        />
+      )}
       <div className="@container flex flex-col divide-y border-y">
         {lines.fields.map((line, index) => (
           <Locked key={line.id} when={level === "paper" || level === "notes"}>
