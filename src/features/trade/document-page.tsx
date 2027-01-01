@@ -119,7 +119,11 @@ function Details({ document }: { document: TradeDocument }) {
         },
         { label: "Date", value: formatDate(document.date) },
         {
-          label: posts ? "To be paid by" : "Until",
+          label: posts
+            ? "To be paid by"
+            : document.kind === "deliveryChallan"
+              ? "Invoice by"
+              : "Until",
           value: isNote(document.kind) ? null : <DueDate document={document} />,
         },
         { label: "Ship to", value: document.shipTo },

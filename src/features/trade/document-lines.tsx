@@ -31,7 +31,11 @@ import {
   parseRupees,
   toRupeesText,
 } from "@/shared/money"
-import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
+import {
+  DOCUMENT_KINDS,
+  type DocumentKind,
+  movesGoods,
+} from "@/shared/trade/document-kinds"
 import type { DocumentFormInput } from "@/shared/trade/document.schema"
 import { parsePercent } from "@/shared/typed-numbers"
 import { Locked, type EditLevel } from "./locked"
@@ -54,9 +58,12 @@ export const EMPTY_ITEM: Line = {
 export function DocumentLines({
   kind,
   level,
+  isDelivered = false,
 }: {
   kind: DocumentKind
   level?: EditLevel
+  /** The goods left before, with a delivery challan. */
+  isDelivered?: boolean
 }) {
   const { control } = useFormContext<DocumentFormInput>()
   const lines = useFieldArray({ control, name: "lines" })
@@ -76,6 +83,7 @@ export function DocumentLines({
               kind={kind}
               index={index}
               items={items}
+              isDelivered={isDelivered}
               fixed={fixed}
               onRemove={
                 lines.fields.length > 1 && !fixed ? () => lines.remove(index) : undefined
@@ -89,7 +97,7 @@ export function DocumentLines({
         <Button type="button" variant="outline" onClick={() => lines.append(EMPTY_ITEM)}>
           <PlusIcon /> Add item
         </Button>
-        {kind !== "goodsReceipt" && (
+        {!movesGoods(kind) && (
           <Button
             type="button"
             variant="ghost"
@@ -107,12 +115,14 @@ function LineFields({
   kind,
   index,
   items,
+  isDelivered,
   fixed,
   onRemove,
 }: {
   kind: DocumentKind
   index: number
   items: Map<string, ItemRow>
+  isDelivered: boolean
   /** The item and the quantity stay. */
   fixed: boolean
   onRemove?: () => void
@@ -135,7 +145,7 @@ function LineFields({
       <div className="col-span-6 @lg:col-span-5 @3xl:col-span-1">
         {line.type === "item" ? (
           <Locked when={fixed}>
-            <ItemField kind={kind} index={index} item={item} />
+            <ItemField kind={kind} index={index} item={item} isDelivered={isDelivered} />
           </Locked>
         ) : (
           <OtherFields kind={kind} index={index} />
@@ -193,10 +203,12 @@ function ItemField({
   kind,
   index,
   item,
+  isDelivered,
 }: {
   kind: DocumentKind
   index: number
   item: ItemRow | undefined
+  isDelivered: boolean
 }) {
   const { control, setValue } = useFormContext<DocumentFormInput>()
   const { branches } = useWorkspace()
@@ -206,7 +218,11 @@ function ItemField({
     name: ["branchId", `lines.${index}.quantity`],
   })
   const isSale = DOCUMENT_KINDS[kind].side === "sales"
-  const short = isSale && item?.tracksStock && (parseQuantity(quantity) ?? 0) > item.stock
+  const short =
+    isSale &&
+    !isDelivered &&
+    item?.tracksStock &&
+    (parseQuantity(quantity) ?? 0) > item.stock
 
   return (
     <Controller
@@ -217,7 +233,7 @@ function ItemField({
           <FieldLabel htmlFor={`item-${index}`}>Item</FieldLabel>
           <ItemSelect
             id={`item-${index}`}
-            onlyStock={kind === "goodsReceipt"}
+            onlyStock={movesGoods(kind)}
             branchSlug={branches.find((branch) => branch.id === branchId)?.slug ?? null}
             value={field.value}
             onChange={(picked) => {

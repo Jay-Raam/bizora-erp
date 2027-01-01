@@ -94,6 +94,7 @@ const s = StyleSheet.create({
 const TO: Record<DocumentKind, string> = {
   quote: "Quote for",
   salesOrder: "Order for",
+  deliveryChallan: "Deliver to",
   invoice: "Bill to",
   creditNote: "Credit to",
   purchaseOrder: "Vendor",
@@ -310,7 +311,7 @@ function ShipTo({
   const to =
     document.kind === "purchaseOrder"
       ? us
-      : document.kind === "invoice" || document.kind === "salesOrder"
+      : ["invoice", "salesOrder", "deliveryChallan"].includes(document.kind)
         ? them
         : null
   if (!to) return null

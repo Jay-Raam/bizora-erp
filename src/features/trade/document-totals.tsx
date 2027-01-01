@@ -12,7 +12,11 @@ import { useApi } from "@/lib/use-api"
 import { addAmounts, lineAmounts, taxTreatment } from "@/shared/gst"
 import { OUTSIDE_INDIA, stateName } from "@/shared/india"
 import { formatMoney, parseQuantity, parseRupees } from "@/shared/money"
-import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
+import {
+  DOCUMENT_KINDS,
+  movesGoods,
+  type DocumentKind,
+} from "@/shared/trade/document-kinds"
 import type { DocumentFormInput } from "@/shared/trade/document.schema"
 import { isApprovalKind } from "@/shared/approvals/approval.schema"
 import { parsePercent } from "@/shared/typed-numbers"
@@ -59,7 +63,11 @@ export function DocumentTotals({
     >
       <div>
         <p className="text-sm text-muted-foreground">
-          {side === "sales" ? "Customer pays" : "We pay the vendor"}
+          {movesGoods(kind)
+            ? "Worth"
+            : side === "sales"
+              ? "Customer pays"
+              : "We pay the vendor"}
         </p>
         <p className="mt-1 text-3xl font-semibold tracking-tight">{formatMoney(total)}</p>
       </div>
@@ -81,13 +89,17 @@ export function DocumentTotals({
       )}
       <Separator />
       <p className="text-sm text-muted-foreground">
-        {!posts
-          ? "This does not change your books or your stock."
-          : change
-            ? "New amounts correct the books and the stock at once, unless an approval rule covers them."
-            : levels.length > 0
-              ? "It goes into the books once it is approved."
-              : "It goes into the books at once."}
+        {movesGoods(kind)
+          ? kind === "deliveryChallan"
+            ? "The goods leave your stock at once. The customer owes nothing until the invoice."
+            : "The goods come into your stock at once. Nothing is owed until the bill."
+          : !posts
+            ? "This does not change your books or your stock."
+            : change
+              ? "New amounts correct the books and the stock at once, unless an approval rule covers them."
+              : levels.length > 0
+                ? "It goes into the books once it is approved."
+                : "It goes into the books at once."}
       </p>
       {levels.length > 0 && (
         <p className="text-sm" role="status">

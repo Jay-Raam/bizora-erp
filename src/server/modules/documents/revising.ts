@@ -21,7 +21,7 @@ import {
   savingReference,
   titleOf,
 } from "./handling"
-import { loadLines, receiptOf, repostBill } from "./posting"
+import { loadLines, movedBefore, repostBill } from "./posting"
 import { findTds } from "../tds/work-out"
 import type { Document } from "./settling"
 
@@ -64,7 +64,7 @@ export async function editLock(
     )
   if (document.settled > document.tds || (await findDerived(workspace, document.id)))
     return only("paper", "This bill is paid or reduced, so its items and amounts stay.")
-  if (await receiptOf(workspace, document))
+  if (await movedBefore(workspace, document))
     return only(
       "rates",
       "This bill was made from a goods receipt, so its items and quantities stay."

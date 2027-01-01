@@ -3,7 +3,12 @@ import { and, eq, inArray } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import { documentNumber } from "@/shared/gst"
 import { sum, type Paise } from "@/shared/money"
-import { DOCUMENT_KINDS, isNote, type DocumentKind } from "@/shared/trade/document-kinds"
+import {
+  DOCUMENT_KINDS,
+  isNote,
+  movesGoods,
+  type DocumentKind,
+} from "@/shared/trade/document-kinds"
 import { contacts, documentLines, documents, items } from "../../db/schema"
 import { AppError } from "../../errors"
 import type { Branch } from "../access/access"
@@ -33,6 +38,7 @@ const SERIES: Partial<Record<DocumentKind, string>> = {
   bill: "PB",
   debitNote: "DN",
   goodsReceipt: "GR",
+  deliveryChallan: "CH",
 }
 
 type Line = typeof documentLines.$inferSelect
@@ -63,9 +69,9 @@ export async function issueDocument(
     .select()
     .from(contacts)
     .where(eq(contacts.id, document.contactId))
-  // A goods receipt is not owed, but its goods count in the stock and the books.
-  const isReceipt = kind === "goodsReceipt"
-  if (posts || isReceipt) checkBooksOpen(workspace, document.date)
+  // Nothing is owed for these, but their goods count in the stock and the books.
+  const onlyGoods = movesGoods(kind)
+  if (posts || onlyGoods) checkBooksOpen(workspace, document.date)
   const isSale = DOCUMENT_KINDS[kind].side === "sales"
   const taxPeriod = posts
     ? await (isSale ? salesMonth : purchaseMonth)(workspace, branch.gstin, document.date)
@@ -87,8 +93,12 @@ export async function issueDocument(
   }
   const entry = posts
     ? await post(workspace, document, facts)
-    : isReceipt
-      ? await postReceipt(workspace, document, facts)
+    : onlyGoods
+      ? await (kind === "goodsReceipt" ? postReceipt : postDelivery)(
+          workspace,
+          document,
+          facts
+        )
       : null
 
   // Buying from somebody without a GSTIN under reverse charge, the buyer writes the invoice.
@@ -148,14 +158,21 @@ function copyParties(kind: DocumentKind, branch: Party, contact: Party) {
 
 type Facts = { number: string; memo: string; claimsTax: boolean }
 
-/** The goods receipt a bill was made from, if it was. Its goods are in stock already. */
-export async function receiptOf(workspace: Workspace, document: Document) {
-  if (document.kind !== "bill" || !document.sourceId) return null
+/** What a bill or an invoice was made from, when that moved its goods already. */
+const MOVED_BY: Record<string, string> = {
+  bill: "goodsReceipt",
+  invoice: "deliveryChallan",
+}
+
+/** The lines of the goods receipt or the delivery challan, if there was one. */
+export async function movedBefore(workspace: Workspace, document: Document) {
+  const by = MOVED_BY[document.kind]
+  if (!by || !document.sourceId) return null
   const [source] = await workspace.tx
     .select({ kind: documents.kind })
     .from(documents)
     .where(eq(documents.id, document.sourceId))
-  return source?.kind === "goodsReceipt" ? loadLines(workspace, document.sourceId) : null
+  return source?.kind === by ? loadLines(workspace, document.sourceId) : null
 }
 
 /** Goods come into stock at what they were ordered for. The bill settles the difference. */
@@ -200,6 +217,65 @@ async function postReceipt(
   })
 }
 
+/** Goods leave at what they cost. The invoice turns that into the cost of a sale. */
+async function postDelivery(
+  workspace: Workspace,
+  document: Document,
+  { number, memo }: Facts
+) {
+  const lines = await loadLines(workspace, document.id)
+  const source = { type: "deliveryChallan", id: document.id }
+  const costs = await moveStock(
+    workspace,
+    { branchId: document.branchId, date: document.date, source, label: number },
+    lines.map((line) => ({
+      itemId: line.itemId!,
+      quantity: line.quantity,
+      type: "out" as const,
+      cost: 0,
+    }))
+  )
+  for (const [index, line] of lines.entries())
+    await workspace.tx
+      .update(documentLines)
+      .set({ cost: costs[index] })
+      .where(eq(documentLines.id, line.id))
+  const total = sum(costs)
+  // Goods that came for nothing leave for nothing, and the books have no empty entries.
+  if (total === 0) return null
+  return postEntry(workspace, {
+    branchId: document.branchId,
+    date: document.date,
+    memo,
+    series: SERIES.deliveryChallan!,
+    source,
+    lines: await toEntryLines(workspace, [
+      { account: "goods_delivered", debit: total, credit: 0 },
+      { account: "inventory", debit: 0, credit: total },
+    ]),
+  })
+}
+
+/**
+ * What the goods of an invoice cost when they left with its challan. The quantities of each item
+ * are the same, but the lines can be split in another way.
+ */
+function shareCosts(lines: Line[], delivered: Line[]): Map<string, Paise> {
+  const costs = new Map<string, Paise>()
+  for (const itemId of new Set(lines.map((line) => line.itemId))) {
+    const own = lines.filter((line) => line.itemId === itemId)
+    let quantity = sum(own.map((line) => line.quantity))
+    let cost = sum(delivered.filter((line) => line.itemId === itemId).map((l) => l.cost))
+    for (const line of own) {
+      const share = quantity === 0 ? 0 : Math.round((cost * line.quantity) / quantity)
+      costs.set(line.id, share)
+      quantity -= line.quantity
+      cost -= share
+    }
+  }
+  return costs
+}
+
 async function post(
   workspace: Workspace,
   document: Document,
@@ -210,14 +286,17 @@ async function post(
   const kind = document.kind as DocumentKind
   const { side } = DOCUMENT_KINDS[kind]
   const lines = await loadLines(workspace, document.id)
-  const received = await receiptOf(workspace, document)
+  const received = await movedBefore(workspace, document)
   const counted = await stockLines(workspace, lines)
+  const delivered = side === "sales" && received ? shareCosts(counted, received) : null
   const moving = received || (isNote(kind) && !document.returnsStock) ? [] : counted
   const billed = new Set(received ? counted.map((line) => line.id) : [])
 
   // What bought goods cost: with the tax, when it cannot be claimed back.
   const costOf = (line: Line) =>
-    side === "sales" ? line.cost : line.taxable + (claimsTax ? 0 : taxOf(line))
+    side === "sales"
+      ? (delivered?.get(line.id) ?? line.cost)
+      : line.taxable + (claimsTax ? 0 : taxOf(line))
   const type = { invoice: "out", creditNote: "in", bill: "in", debitNote: "back" }[
     kind as "invoice" | "creditNote" | "bill" | "debitNote"
   ] as StockChange["type"]
@@ -267,10 +346,13 @@ async function post(
       ...(isNote(kind) ? swapSides(postings) : postings),
       ...(kind === "bill" ? heldBack(document.tds) : []),
       ...differencePostings(difference),
-      ...priceChange(
-        sum(counted.filter((line) => billed.has(line.id)).map(costOf)) -
-          sum((received ?? []).map((line) => line.cost))
-      ),
+      // Only what was bought can have become dearer since the goods came.
+      ...(side === "purchases"
+        ? priceChange(
+            sum(counted.filter((line) => billed.has(line.id)).map(costOf)) -
+              sum((received ?? []).map((line) => line.cost))
+          )
+        : []),
     ]),
   })
 }
@@ -320,8 +402,8 @@ export async function unpostDocument(
   document: Document,
   today: IsoDate
 ) {
-  if (!document.entryId) return
   const kind = document.kind as DocumentKind
+  if (!document.entryId && !movesGoods(kind)) return
   const isSale = DOCUMENT_KINDS[kind].side === "sales"
   await refuseIfFiled(
     workspace,
@@ -335,9 +417,9 @@ export async function unpostDocument(
   const date = today < document.date ? document.date : today
   checkBooksOpen(workspace, date)
   const lines = await loadLines(workspace, document.id)
-  // A bill for received goods brought none in, so none go out.
+  // When the goods moved with another paper before, this one moved none.
   const moved =
-    (isNote(kind) && !document.returnsStock) || (await receiptOf(workspace, document))
+    (isNote(kind) && !document.returnsStock) || (await movedBefore(workspace, document))
       ? []
       : await stockLines(workspace, lines)
   const cameIn = kind === "bill" || kind === "creditNote" || kind === "goodsReceipt"
@@ -358,7 +440,8 @@ export async function unpostDocument(
     }))
   )
   const memo = `Cancelled: ${DOCUMENT_KINDS[kind].label} ${document.number}`
-  await reverseEntry(workspace, document.entryId, { date, memo, source })
+  if (document.entryId)
+    await reverseEntry(workspace, document.entryId, { date, memo, source })
   const difference = sum(moved.map((line) => line.cost)) - sum(costs)
   if (difference === 0) return
   await postEntry(workspace, {
@@ -396,7 +479,7 @@ export async function repostBill(
     .where(eq(documents.id, after.id))
 
   // The new goods are in already, so taking the old ones out cannot run short for a moment.
-  if (await receiptOf(workspace, before)) return
+  if (await movedBefore(workspace, before)) return
   const moved = await stockLines(workspace, oldLines)
   const costs = await moveStock(
     workspace,

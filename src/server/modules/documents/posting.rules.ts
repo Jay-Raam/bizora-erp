@@ -15,6 +15,8 @@ export type SystemKey =
   | "tds_vendors"
   /** Goods that are in stock and not billed yet. */
   | "goods_received"
+  /** Goods that have left and are not invoiced yet. */
+  | "goods_delivered"
   | "stock_differences"
   | "between_branches"
   | "output_cgst"
@@ -38,7 +40,7 @@ type Facts = {
     /** What the goods had cost, for lines that move stock. */
     cost: Paise
     movesStock: boolean
-    /** A bill for goods that a goods receipt already brought into stock. */
+    /** The goods moved before: with a goods receipt, or with a delivery challan. */
     received?: boolean
     accountId: string | null
   }[]
@@ -72,7 +74,10 @@ function saleOf({ total, lines }: Facts): Posting[] {
       credit("output_sgst", line.sgst),
       credit("output_igst", line.igst),
       ...(line.movesStock
-        ? [debit("cost_of_goods", line.cost), credit("inventory", line.cost)]
+        ? [
+            debit("cost_of_goods", line.cost),
+            credit(line.received ? "goods_delivered" : "inventory", line.cost),
+          ]
         : []),
     ]),
   ]

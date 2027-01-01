@@ -24,6 +24,7 @@ import {
   isNote,
   PARTY,
   type DocumentKind,
+  movesGoods,
 } from "@/shared/trade/document-kinds"
 import { documentStateText, DocumentStatusBadge, DueDate } from "./document-status"
 
@@ -51,7 +52,9 @@ function viewsOf(kind: DocumentKind): { value: View; label: string }[] {
       { value: "all", label: "All" },
       { value: "open", label: "Open" },
       // These never wait for an approval.
-      ...waiting.slice(["quote", "salesOrder", "goodsReceipt"].includes(kind) ? 1 : 0),
+      ...waiting.slice(
+        kind === "quote" || kind === "salesOrder" || movesGoods(kind) ? 1 : 0
+      ),
       { value: "closed", label: "Done" },
     ]
   return [

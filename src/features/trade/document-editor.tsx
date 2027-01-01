@@ -209,7 +209,12 @@ function DocumentForm({
         <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="flex min-w-0 flex-col gap-8">
             <DocumentFields kind={kind} branches={branches} level={level} />
-            <DocumentLines kind={kind} level={level} />
+            <DocumentLines
+              kind={kind}
+              level={level}
+              // Its goods have left already, so what is there now does not matter.
+              isDelivered={draft?.source?.kind === "deliveryChallan"}
+            />
             <TextField
               label={side === "sales" ? "Note for the customer" : "Note"}
               registration={form.register("notes")}

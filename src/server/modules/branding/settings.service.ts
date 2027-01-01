@@ -33,6 +33,7 @@ export async function termsFor(
       return terms.purchaseOrder
     case "invoice":
     case "salesOrder":
+    case "deliveryChallan":
     case "creditNote":
       return terms.invoice
     case "bill":

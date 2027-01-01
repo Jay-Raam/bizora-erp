@@ -26,7 +26,12 @@ import { callApi, messageOf } from "@/lib/api"
 import { useChange, useRefresh } from "@/lib/use-change"
 import { useGoTo } from "@/lib/use-go-to"
 import { rightFor, type Action, type Permission } from "@/shared/permissions"
-import { DOCUMENT_KINDS, isNote, type DocumentKind } from "@/shared/trade/document-kinds"
+import {
+  DOCUMENT_KINDS,
+  isNote,
+  type DocumentKind,
+  movesGoods,
+} from "@/shared/trade/document-kinds"
 import { RemindButton } from "./document-extras"
 import type { TradeDocument } from "./document-page"
 import { PAYMENTS } from "./kinds"
@@ -260,7 +265,7 @@ function OpenActions({
             {side === "sales" ? "Credit note" : "Debit note"}
           </Button>
         )}
-      {!posts && mayDelete && document.kind !== "goodsReceipt" && (
+      {!posts && mayDelete && !movesGoods(document.kind) && (
         <Button
           variant="outline"
           disabled={close.isPending}
@@ -275,7 +280,7 @@ function OpenActions({
           label={`Cancel ${name}`}
           title={`Cancel ${document.number}?`}
           description={
-            posts
+            posts || movesGoods(document.kind)
               ? "The books and the stock go back to how they were. The number stays used, and this cannot be undone."
               : "The number stays used, and this cannot be undone."
           }
@@ -291,6 +296,7 @@ function OpenActions({
 const MAKE: Partial<Record<DocumentKind, string>> = {
   invoice: "Make the invoice",
   salesOrder: "Make a sales order",
+  deliveryChallan: "Send the goods first",
   goodsReceipt: "Receive the goods",
   bill: "Enter the bill",
 }

@@ -78,6 +78,8 @@ export const mayReadContacts = (side: Side): Permission[] =>
         "quote.edit",
         "salesOrder.add",
         "salesOrder.edit",
+        "deliveryChallan.add",
+        "deliveryChallan.edit",
         "receipt.add",
       ]
     : [
@@ -241,7 +243,7 @@ export async function findOpenContact(
 }
 
 /**
- * Refuses an invoice that takes its customer over the credit limit. What they owe in branches that
+ * Refuses an invoice, or goods sent before one, over the credit limit of a customer. What they owe in branches that
  * this person cannot see counts too, so the database adds it up.
  */
 export async function checkCreditLimit(
@@ -264,7 +266,7 @@ export async function checkCreditLimit(
   if (owes + amount <= contact.limit) return
   throw new AppError(
     "CONFLICT",
-    `${contact.name} may owe ${formatMoney(contact.limit)} at most. They owe ${formatMoney(Math.max(owes, 0))} now, and this invoice adds ${formatMoney(amount)}. Record a payment first, or raise the limit on the customer's page.`
+    `${contact.name} may owe ${formatMoney(contact.limit)} at most. They owe ${formatMoney(Math.max(owes, 0))} now, and this adds ${formatMoney(amount)}. Record a payment first, or raise the limit on the customer's page.`
   )
 }
 

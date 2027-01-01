@@ -65,6 +65,18 @@ export const PAGES = {
       history: "See who did what with a sales order",
     },
   },
+  deliveryChallan: {
+    menu: "Sales",
+    label: "Delivery challans",
+    path: "/sales/challans",
+    actions: {
+      view: "See delivery challans",
+      add: "Write and issue delivery challans, which sends goods out",
+      edit: "Change drafts",
+      delete: "Discard drafts, and take the goods back in",
+      history: "See who did what with a delivery challan",
+    },
+  },
   creditNote: {
     menu: "Sales",
     label: "Credit notes",
@@ -632,7 +644,13 @@ const on = (pages: PageKey[], actions: readonly Action[] = ACTIONS): Permission[
   pages.flatMap((page) => actions.flatMap((action) => rightFor(page, action) ?? []))
 
 const WRITE = ["view", "add", "edit", "delete"] as const
-const SALES: PageKey[] = ["invoice", "quote", "salesOrder", "creditNote"]
+const SALES: PageKey[] = [
+  "invoice",
+  "quote",
+  "salesOrder",
+  "deliveryChallan",
+  "creditNote",
+]
 const PURCHASES: PageKey[] = ["bill", "purchaseOrder", "goodsReceipt", "debitNote"]
 const CONTACTS: PageKey[] = ["customer", "vendor"]
 

@@ -15,8 +15,18 @@ export const DOCUMENT_KINDS = {
     side: "sales",
     path: "/sales/orders",
     posts: false,
-    becomes: ["invoice"],
+    becomes: ["invoice", "deliveryChallan"],
     series: "S",
+  },
+  /** Goods that leave before their invoice. They go out of stock, and nothing is owed yet. */
+  deliveryChallan: {
+    label: "Delivery challan",
+    plural: "Delivery challans",
+    side: "sales",
+    path: "/sales/challans",
+    posts: false,
+    becomes: ["invoice"],
+    series: "DC",
   },
   invoice: {
     label: "Invoice",
@@ -78,6 +88,10 @@ export const DOCUMENT_KINDS = {
 export type DocumentKind = keyof typeof DOCUMENT_KINDS
 export type Side = "sales" | "purchases"
 export const ALL_DOCUMENT_KINDS = Object.keys(DOCUMENT_KINDS) as DocumentKind[]
+
+/** These change the stock and the books, and nobody owes anything for them yet. */
+export const movesGoods = (kind: DocumentKind) =>
+  kind === "goodsReceipt" || kind === "deliveryChallan"
 
 /** Notes reduce an invoice or a bill that is already posted. */
 export const isNote = (kind: DocumentKind) =>

@@ -234,6 +234,7 @@ export type DocumentKind =
   | 'bill'
   | 'creditNote'
   | 'debitNote'
+  | 'deliveryChallan'
   | 'goodsReceipt'
   | 'invoice'
   | 'purchaseOrder'

@@ -3,7 +3,12 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm"
 import { addDays, formatDate, todayInIndia } from "@/shared/dates"
 import { addAmounts, formatRate, lastDayToReduceGst } from "@/shared/gst"
 import { formatMoney, formatQuantity, shareOf } from "@/shared/money"
-import { DOCUMENT_KINDS, isNote, type DocumentKind } from "@/shared/trade/document-kinds"
+import {
+  DOCUMENT_KINDS,
+  isNote,
+  movesGoods,
+  type DocumentKind,
+} from "@/shared/trade/document-kinds"
 import type { DocumentValues, NoteValues } from "@/shared/trade/document.schema"
 import { documentLines, documents, type DocumentStatus } from "../../db/schema"
 import { AppError } from "../../errors"
@@ -34,7 +39,7 @@ import { findShipTo } from "../organisation/profile.service"
 import {
   issueDocument,
   loadLines,
-  receiptOf,
+  movedBefore,
   stockLines,
   unpostDocument,
 } from "./posting"
@@ -50,8 +55,8 @@ import {
 /** Nothing is owed or ordered from anybody else by these. */
 const needsNoApproval = (
   kind: DocumentKind
-): kind is "quote" | "salesOrder" | "goodsReceipt" =>
-  kind === "quote" || kind === "salesOrder" || kind === "goodsReceipt"
+): kind is "quote" | "salesOrder" | "deliveryChallan" | "goodsReceipt" =>
+  kind === "quote" || kind === "salesOrder" || movesGoods(kind)
 
 // ---------- Drafts ----------
 
@@ -178,10 +183,10 @@ async function submit(workspace: Workspace, document: Document): Promise<Documen
 /** Checked when it is sent and again when it is issued, because days may lie between. */
 async function checkReady(workspace: Workspace, document: Document) {
   const kind = document.kind as DocumentKind
-  if (DOCUMENT_KINDS[kind].posts || kind === "goodsReceipt")
+  if (DOCUMENT_KINDS[kind].posts || movesGoods(kind))
     checkBooksOpen(workspace, document.date)
   await checkGoods(workspace, document)
-  if (kind === "invoice")
+  if (kind === "invoice" || kind === "deliveryChallan")
     await checkCreditLimit(workspace, document.contactId, document.total)
   if (kind === "bill" && document.reference === "")
     throw new AppError("INVALID", "Enter the vendor's own bill number.", "reference")
@@ -197,17 +202,18 @@ async function checkReady(workspace: Workspace, document: Document) {
   )
 }
 
-/** A receipt holds counted goods only, and its bill holds exactly those. */
+/** Goods receipts and challans hold counted goods only, and what follows holds exactly those. */
 async function checkGoods(workspace: Workspace, document: Document) {
-  const received = await receiptOf(workspace, document)
-  if (document.kind !== "goodsReceipt" && !received) return
+  const received = await movedBefore(workspace, document)
+  const kind = document.kind as DocumentKind
+  if (!movesGoods(kind) && !received) return
   const lines = await loadLines(workspace, document.id)
   const counted = await stockLines(workspace, lines)
   if (!received) {
     if (counted.length === lines.length) return
     throw new AppError(
       "INVALID",
-      "A goods receipt holds only goods that are counted in stock."
+      `A ${DOCUMENT_KINDS[kind].label.toLowerCase()} holds only goods that are counted in stock.`
     )
   }
   const quantities = (list: typeof lines) => {
@@ -218,7 +224,9 @@ async function checkGoods(workspace: Workspace, document: Document) {
   }
   if (quantities(counted) !== quantities(received))
     throw conflict(
-      "The bill of a goods receipt has the same goods and quantities. Receive more goods on another receipt."
+      kind === "bill"
+        ? "The bill of a goods receipt has the same goods and quantities. Receive more goods on another receipt."
+        : "The invoice of a delivery challan has the same goods and quantities. Send more goods on another challan."
     )
 }
 
@@ -270,7 +278,7 @@ export async function withdrawDocument(
 export async function closeDocument(workspace: Workspace, id: string) {
   const document = await lockFor(workspace, "delete", id)
   const { posts } = DOCUMENT_KINDS[document.kind as DocumentKind]
-  if (posts || document.kind === "goodsReceipt" || document.status !== "open")
+  if (posts || movesGoods(document.kind as DocumentKind) || document.status !== "open")
     throw conflict("Only an open quote or order can be closed.")
   await setStatus(workspace, id, "closed")
   await record(workspace, document, "closed")
@@ -303,8 +311,8 @@ export async function cancelDocument(workspace: Workspace, id: string) {
   }
   await unpostDocument(workspace, document, todayInIndia())
   await whileMonthOpen(() => setStatus(workspace, id, "cancelled"))
-  // Without its bill, the receipt waits for one again.
-  if (await receiptOf(workspace, document))
+  // Without its bill or invoice, the receipt or challan waits for one again.
+  if (await movedBefore(workspace, document))
     await setStatus(workspace, document.sourceId!, "open")
   await record(workspace, document, "cancelled")
 }

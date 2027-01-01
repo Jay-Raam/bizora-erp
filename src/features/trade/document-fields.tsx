@@ -131,7 +131,15 @@ export function DocumentFields({
         />
       </Locked>
       <TextField
-        label={posts ? "To be paid by" : isSale ? "Good until" : "Wanted by"}
+        label={
+          posts
+            ? "To be paid by"
+            : kind === "deliveryChallan"
+              ? "Invoice by"
+              : isSale
+                ? "Good until"
+                : "Wanted by"
+        }
         type="date"
         registration={register("dueDate")}
         error={errors.dueDate}

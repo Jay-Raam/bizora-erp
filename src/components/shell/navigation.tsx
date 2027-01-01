@@ -41,6 +41,11 @@ export const NAVIGATION: NavigationItem[] = [
       { title: "Quotes", path: "/sales/quotes", rights: ["quote.view"] },
       { title: "Sales orders", path: "/sales/orders", rights: ["salesOrder.view"] },
       {
+        title: "Delivery challans",
+        path: "/sales/challans",
+        rights: ["deliveryChallan.view"],
+      },
+      {
         title: "Repeating invoices",
         path: "/sales/repeating",
         rights: ["invoice.view"],
