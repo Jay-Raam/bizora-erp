@@ -1,4 +1,5 @@
 import type { MessageContent } from "@/shared/chat/chat.schema"
+import { formatMoment } from "@/shared/moments"
 import { DOCUMENT_KINDS } from "@/shared/trade/document-kinds"
 import type { Message, Opened } from "./chat-device"
 
@@ -29,10 +30,14 @@ export function describeContent({ text, file, record, call }: MessageContent): s
   return text ? `${name}: ${text}` : name
 }
 
-/** What happened to a group, as a sentence. */
+const whenOf = (at: string | null) =>
+  at ? formatMoment(new Date(at).toISOString()) : "another time"
+
+/** What happened to a group or a meeting, as a sentence. */
 export function describeNote(
   { note, senderId }: Message,
-  nameOf: (id: string) => string
+  nameOf: (id: string) => string,
+  what: "group" | "meeting" = "group"
 ): string {
   if (!note) return ""
   const [who, whom] = [nameOf(senderId), note.person ? nameOf(note.person) : ""]
@@ -42,18 +47,26 @@ export function describeNote(
     case "opened":
       return `"${note.name}" was opened`
     case "renamed":
-      return `${who} renamed the group to "${note.name}"`
+      return `${who} renamed the ${what} to "${note.name}"`
     case "added":
       return `${who} added ${whom}`
     case "removed":
-      return `${who} took ${whom} out of the group`
+      return `${who} took ${whom} out of the ${what}`
     case "left":
-      return `${who} left the group`
+      return `${who} left the ${what}`
     case "madeAdmin":
       return `${who} made ${whom} an admin`
     case "noAdmin":
       return `${whom} is no admin any more`
+    case "planned":
+      return `${who} planned "${note.name}" for ${whenOf(note.at)}`
+    case "moved":
+      return `${who} moved the meeting to ${whenOf(note.at)}`
+    case "cancelled":
+      return `${who} cancelled the meeting`
+    case "joined":
+      return `${who} came in with the link`
     default:
-      return "The group was changed"
+      return `The ${what} was changed`
   }
 }

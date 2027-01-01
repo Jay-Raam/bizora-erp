@@ -123,6 +123,10 @@ export const groupPeopleSchema = z
 export const NOTE_KINDS = [
   "created",
   "opened",
+  "planned",
+  "moved",
+  "cancelled",
+  "joined",
   "renamed",
   "added",
   "removed",
@@ -135,6 +139,8 @@ export type ChatNote = {
   kind: (typeof NOTE_KINDS)[number]
   person?: string
   name?: string
+  /** When a meeting takes place now. */
+  at?: string
 }
 
 // ---------- Profile, reactions and changes ----------
@@ -216,3 +222,32 @@ type Unsigned<Signal> = Signal extends unknown ? Omit<Signal, "by"> : never
 export type NewCallSignal = Unsigned<CallSignal>
 /** After this nobody rings any more. */
 export const RING_SECONDS = 45
+
+// ---------- Meetings ----------
+
+export const MEETING_MINUTES = [15, 30, 45, 60, 90, 120] as const
+/** People hear of it this long before. */
+export const REMIND_MINUTES = 10
+export const meetingSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, "Say what the meeting is about.")
+    .max(60, "Use 60 letters at most."),
+  startsAt: z
+    .date()
+    .refine(
+      (at) => at.getTime() > Date.now() - 5 * 60_000,
+      "Choose a time that is still to come."
+    )
+    .refine(
+      (at) => at.getTime() < Date.now() + 366 * 86_400_000,
+      "Choose a day within a year."
+    ),
+  minutes: z.union(MEETING_MINUTES.map((minutes) => z.literal(minutes))),
+  isOpen: z.boolean(),
+})
+/** Nobody has to be chosen for a meeting that people join with its link. */
+export const meetingPeople = (isOpen: boolean) =>
+  isOpen ? groupPeopleSchema.or(z.tuple([])) : groupPeopleSchema
+export type MeetingValues = z.infer<typeof meetingSchema>

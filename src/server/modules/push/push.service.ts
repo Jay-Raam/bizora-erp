@@ -1,7 +1,7 @@
 import "server-only"
 import { eq, sql } from "drizzle-orm"
 import { sendNotification, WebPushError } from "web-push"
-import { RING_SECONDS } from "@/shared/chat/chat.schema"
+import { REMIND_MINUTES, RING_SECONDS } from "@/shared/chat/chat.schema"
 import type { PushDevice } from "@/shared/push/push.schema"
 import { getConfig } from "../../config"
 import { appDatabase } from "../../db/client"
@@ -77,7 +77,11 @@ export async function sendWaitingNotices(): Promise<number> {
           {
             vapidDetails,
             // A call that is over must not ring later.
-            TTL: notice.tag.startsWith("call") ? RING_SECONDS : KEPT_SECONDS,
+            TTL: notice.tag.startsWith("call")
+              ? RING_SECONDS
+              : notice.tag.startsWith("meeting")
+                ? REMIND_MINUTES * 60
+                : KEPT_SECONDS,
             urgency: "high",
             // The newest of one chat replaces the older ones while a phone is switched off.
             topic: notice.tag.replaceAll("-", "").slice(0, 32),

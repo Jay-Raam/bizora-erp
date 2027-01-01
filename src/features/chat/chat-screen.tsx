@@ -35,6 +35,8 @@ import { DirectThread, GroupThread } from "./chat-thread"
 import { CommunityList } from "./community-list"
 import { readDeviceKeys } from "./device-store"
 import { NewGroupDialog } from "./group-dialogs"
+import { JoinByLink } from "./meetings/join-by-link"
+import { MeetingsList } from "./meetings/meetings-list"
 import { MyProfileDialog } from "./my-profile"
 import { NotificationsBanner, NotificationsDialog } from "./notifications"
 import { StatusList } from "./status-list"
@@ -105,20 +107,27 @@ function Chats({
 }) {
   const { basePath } = useWorkspace()
   const search = useSearchParams()
-  const [personId, groupId] = [search.get("with"), search.get("group")]
+  const personId = search.get("with")
+  // The link of a meeting. Whoever is in it already goes straight there.
+  const linkId = search.get("meeting")
+  const isInvited = home.chats.some((chat) => chat.id === linkId)
+  const groupId = search.get("group") ?? (isInvited ? linkId : null)
   const statusId = search.get("status")
-  const chosen = groupId ?? personId ?? statusId
+  const chosen = groupId ?? personId ?? statusId ?? linkId
   const own = home.chats.filter(({ kind }) => kind === "direct" || kind === "group")
   const community = home.chats.filter(
     ({ kind }) => kind === "place" || kind === "channel"
   )
+  const meetings = home.chats.filter(({ kind }) => kind === "meeting")
   const asked = search.get("tab")
   const [tab, setTab] = useState(() =>
     statusId || asked === "status"
       ? "status"
       : asked === "community" || community.some((chat) => chat.id === groupId)
         ? "community"
-        : "chats"
+        : asked === "meetings" || linkId || meetings.some((chat) => chat.id === groupId)
+          ? "meetings"
+          : "chats"
   )
   const newIn = (chats: Entry[]) =>
     chats.reduce((sum, chat) => sum + (chat.muted ? 0 : chat.unread), 0)
@@ -126,7 +135,7 @@ function Chats({
   const [dialog, setDialog] = useState<"pin" | "group" | "profile" | "bell" | null>(null)
   const close = () => setDialog(null)
   return (
-    <div className="grid h-[calc(100svh-5.5rem)] min-h-96 overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-8rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
+    <div className="grid h-[calc(100svh-5.5rem)] min-h-96 overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-8rem)] md:grid-cols-[21rem_minmax(0,1fr)]">
       <div
         className={cn("flex min-h-0 flex-col md:border-r", chosen && "hidden md:flex")}
       >
@@ -182,6 +191,9 @@ function Chats({
             <Tab value="community" count={newIn(community)}>
               Community
             </Tab>
+            <Tab value="meetings" count={newIn(meetings)}>
+              Meetings
+            </Tab>
           </TabsList>
           <TabsContent value="chats" className="flex min-h-0 flex-col">
             <ChatList home={home} me={me} chats={own} chosen={chosen} />
@@ -191,6 +203,9 @@ function Chats({
           </TabsContent>
           <TabsContent value="community" className="flex min-h-0 flex-col">
             <CommunityList home={home} me={me} chats={community} chosen={chosen} />
+          </TabsContent>
+          <TabsContent value="meetings" className="flex min-h-0 flex-col">
+            <MeetingsList home={home} chosen={chosen} />
           </TabsContent>
         </Tabs>
       </div>
@@ -219,6 +234,8 @@ function Chats({
             me={me}
             adminKey={adminKey}
           />
+        ) : linkId ? (
+          <JoinByLink key={linkId} chatId={linkId} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
             <LockIcon className="size-5" />
@@ -247,7 +264,7 @@ function Tab({
   children: React.ReactNode
 }) {
   return (
-    <TabsTrigger value={value} className="px-2">
+    <TabsTrigger value={value} className="px-1.5 text-xs">
       {children}
       {count > 0 && (
         <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] font-medium text-primary-foreground">

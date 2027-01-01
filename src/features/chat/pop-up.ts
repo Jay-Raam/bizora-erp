@@ -12,6 +12,7 @@ function isOpenNow(chatId: string, personId: string | null) {
   return (
     location.pathname.endsWith("/chat") &&
     (asked.get("group") === chatId ||
+      asked.get("meeting") === chatId ||
       (personId !== null && asked.get("with") === personId))
   )
 }
@@ -50,7 +51,9 @@ export async function popUp(
     // A newer one of the same chat takes its place.
     id: `chat ${chatId}`,
     description:
-      entry.kind === "group" && writer ? `${writer}: ${text}` : text.slice(0, 140),
+      (entry.kind === "group" || entry.kind === "meeting") && writer
+        ? `${writer}: ${text}`
+        : text.slice(0, 140),
     action: {
       label: "Open",
       onClick: () => open(personId ? `with=${personId}` : `group=${chatId}`),

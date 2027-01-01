@@ -36,6 +36,7 @@ describe("a ticket for the relay", () => {
       APP_URL: "https://app.example.com",
       TICKET_KEY: key,
       ROOMS: null as never,
+      CLOCKS: null as never,
       VAULTS: null as never,
     }
     const ask = async (headers: Record<string, string>) =>

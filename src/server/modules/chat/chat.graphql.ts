@@ -10,6 +10,8 @@ import {
   newMessageSchema,
   groupNameSchema,
   groupPeopleSchema,
+  meetingPeople,
+  meetingSchema,
   openingReasonSchema,
   sealedAgainSchema,
   type ChatNote,
@@ -22,6 +24,7 @@ import * as service from "./chat.service"
 import * as community from "./community.service"
 import * as files from "./files.service"
 import * as groups from "./groups.service"
+import * as meetings from "./meetings.service"
 import * as profiles from "./profiles.service"
 import * as rooms from "./rooms.service"
 import * as superAdmin from "./super-admin.service"
@@ -83,6 +86,7 @@ const NoteType = builder.objectRef<ChatNote>("ChatNote").implement({
     kind: t.exposeString("kind"),
     person: t.id({ nullable: true, resolve: ({ person }) => person ?? null }),
     name: t.string({ nullable: true, resolve: ({ name }) => name ?? null }),
+    at: t.string({ nullable: true, resolve: ({ at }) => at ?? null }),
   }),
 })
 const MessageType = builder.objectRef<Chat["messages"][number]>("ChatMessage").implement({
@@ -135,6 +139,17 @@ const StatusType = builder.objectRef<Home["statuses"][number]>("ChatStatus").imp
     lastAt: t.expose("lastAt", { type: "DateTime" }),
   }),
 })
+const MeetingType = builder.objectRef<Home["meetings"][number]>("ChatMeeting").implement({
+  fields: (t) => ({
+    chatId: t.exposeID("chatId"),
+    startsAt: t.expose("startsAt", { type: "DateTime" }),
+    minutes: t.exposeInt("minutes"),
+    isOpen: t.exposeBoolean("isOpen", {
+      description: "Anybody in the company who has the link may come in.",
+    }),
+    isCancelled: t.exposeBoolean("isCancelled"),
+  }),
+})
 const HomeType = builder.objectRef<Home>("ChatHome").implement({
   fields: (t) => ({
     isOwner: t.exposeBoolean("isOwner"),
@@ -148,6 +163,7 @@ const HomeType = builder.objectRef<Home>("ChatHome").implement({
     chats: t.expose("chats", { type: [EntryType] }),
     statuses: t.expose("statuses", { type: [StatusType] }),
     hasCommunity: t.exposeBoolean("hasCommunity"),
+    meetings: t.expose("meetings", { type: [MeetingType] }),
   }),
 })
 const ReceiverType = builder
@@ -263,6 +279,24 @@ const RoomType = builder.objectRef<{ id: string; people: number }>("ChatRoom").i
   fields: (t) => ({ id: t.exposeID("id"), people: t.exposeInt("people") }),
 })
 
+type Invitation = Awaited<ReturnType<typeof meetings.readInvitation>>
+const InvitationType = builder.objectRef<Invitation>("MeetingInvitation").implement({
+  fields: (t) => ({
+    title: t.exposeString("title"),
+    startsAt: t.expose("startsAt", { type: "DateTime" }),
+    minutes: t.exposeInt("minutes"),
+    host: t.exposeString("host"),
+  }),
+})
+const MeetingInput = builder.inputType("MeetingInput", {
+  fields: (t) => ({
+    title: t.string({ required: true }),
+    startsAt: t.field({ type: "DateTime", required: true }),
+    minutes: t.int({ required: true }),
+    isOpen: t.boolean({ required: true }),
+  }),
+})
+
 const LockedKeysInput = builder.inputType("LockedChatKeysInput", {
   fields: (t) => ({
     salt: t.string({ required: true }),
@@ -351,6 +385,18 @@ builder.queryFields((t) => ({
     },
     resolve: (_, args, context) =>
       rooms.findRoom(inside(context), check(id, args.chatId)),
+  }),
+  meetingInvitation: t.field({
+    type: InvitationType,
+    description:
+      "What a link shows to somebody of the company who was not invited by name.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: (_, args, context) =>
+      meetings.readInvitation(inside(context), check(id, args.id)),
   }),
   chatFile: t.field({
     type: FileTicketType,
@@ -476,6 +522,58 @@ builder.mutationFields((t) => ({
         check(id, args.id),
         check(newChatKeySchema, args.values)
       )
+      return true
+    },
+  }),
+  planMeeting: t.id({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      values: t.arg({ type: MeetingInput, required: true }),
+      people: t.arg.idList({ required: true }),
+    },
+    resolve: (_, args, context) => {
+      const values = check(meetingSchema, args.values)
+      const people = check(meetingPeople(values.isOpen), args.people)
+      return meetings.planMeeting(inside(context), values, people)
+    },
+  }),
+  changeMeeting: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+      values: t.arg({ type: MeetingInput, required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await meetings.changeMeeting(
+        inside(context),
+        check(id, args.id),
+        check(meetingSchema, args.values)
+      )
+      return true
+    },
+  }),
+  cancelMeeting: t.boolean({
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await meetings.cancelMeeting(inside(context), check(id, args.id))
+      return true
+    },
+  }),
+  joinMeeting: t.boolean({
+    description: "Comes in with the link of an open meeting.",
+    extensions: allow("member"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await meetings.joinByLink(inside(context), check(id, args.id))
       return true
     },
   }),

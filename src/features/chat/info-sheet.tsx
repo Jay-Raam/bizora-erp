@@ -148,7 +148,9 @@ export function GroupSheet({
   const [adding, setAdding] = useState(false)
   const members = chat?.members ?? []
   /** Made by people. The others are of the community. */
-  const isOwnGroup = entry.kind === "group"
+  const isMeeting = entry.kind === "meeting"
+  const isOwnGroup = entry.kind === "group" || isMeeting
+  const what = isMeeting ? "meeting" : "group"
   const ids = members.map((member) => member.userId)
   const change = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<unknown>; done: string }) => run(),
@@ -186,11 +188,11 @@ export function GroupSheet({
           <SheetTitle className="mt-3 text-xl break-words">{entry.name}</SheetTitle>
           <SheetDescription>
             {members.length} {members.length === 1 ? "person" : "people"}
-            {entry.kind !== "group" && ". Who is here follows your team by itself."}
+            {!isOwnGroup && ". Who is here follows your team by itself."}
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-4 pb-6 text-sm">
-          {chat?.iAmAdmin && (
+          {chat?.iAmAdmin && !isMeeting && (
             <RenameForm
               key={entry.name}
               name={entry.name}
@@ -265,7 +267,7 @@ export function GroupSheet({
                                   variant="destructive"
                                   onSelect={() => take(userId, `${name} was taken out`)}
                                 >
-                                  Take out of the group
+                                  Take out of the {what}
                                 </DropdownMenuItem>
                               )}
                             </>
@@ -282,13 +284,13 @@ export function GroupSheet({
             <ConfirmButton
               variant="outline"
               className="self-start"
-              label="Leave group"
+              label={`Leave ${what}`}
               title={`Leave ${entry.name}?`}
-              description="The group goes out of your list, also its old messages. An admin can add you again."
-              confirmLabel="Leave group"
+              description={`The ${what} goes out of your list, also its old messages. An admin can add you again.`}
+              confirmLabel={`Leave ${what}`}
               disabled={change.isPending}
               onConfirm={() =>
-                take(myId, "You left the group", () => router.push(`${basePath}/chat`))
+                take(myId, `You left the ${what}`, () => router.push(`${basePath}/chat`))
               }
             />
           )}

@@ -37,6 +37,10 @@ const FILE_LASTS = 5 * 60_000
 export const makeFileTicket = (action: FileAction, file: string, bytes = 0) =>
   signed({ action, file, bytes, until: Date.now() + FILE_LASTS })
 
+/** Asks the relay to call the app at this moment. */
+export const makeWakeTicket = (at: number) =>
+  signed({ wake: at, until: Date.now() + LASTS })
+
 /** Lets one person into the room of one organisation, within the next minute. */
 export function makeRelayTicket(room: string, user: string): string {
   return signed({ room, user, until: Date.now() + LASTS })

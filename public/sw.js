@@ -20,7 +20,8 @@ async function show({ title, body, path, tag, badge }) {
   const isLooking = pages.some(
     (page) => page.visibilityState === "visible" && page.focused
   )
-  if (isLooking && !isApple) return
+  // Of a meeting that begins soon nobody would hear otherwise.
+  if (isLooking && !isApple && !tag.startsWith("meeting")) return
   await self.registration.showNotification(title, {
     body,
     tag,

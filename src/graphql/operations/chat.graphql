@@ -1,6 +1,13 @@
 query ChatHome($at: PlaceInput!) {
   chatHome(at: $at) {
     hasCommunity
+    meetings {
+      chatId
+      startsAt
+      minutes
+      isOpen
+      isCancelled
+    }
     statuses {
       chatId
       personId
@@ -65,6 +72,7 @@ query ChatHome($at: PlaceInput!) {
           kind
           person
           name
+          at
         }
         version
         senderId
@@ -96,6 +104,7 @@ query Chat($at: PlaceInput!, $id: ID!, $before: ID) {
         kind
         person
         name
+        at
       }
       version
       senderId
@@ -167,6 +176,7 @@ query OpenedChat($at: PlaceInput!, $id: ID!, $before: ID) {
         kind
         person
         name
+        at
       }
       version
       senderId
@@ -341,4 +351,29 @@ mutation JoinChatRoom($at: PlaceInput!, $id: ID!) {
     url
     ticket
   }
+}
+
+query MeetingInvitation($at: PlaceInput!, $id: ID!) {
+  meetingInvitation(at: $at, id: $id) {
+    title
+    startsAt
+    minutes
+    host
+  }
+}
+
+mutation PlanMeeting($at: PlaceInput!, $values: MeetingInput!, $people: [ID!]!) {
+  planMeeting(at: $at, values: $values, people: $people)
+}
+
+mutation ChangeMeeting($at: PlaceInput!, $id: ID!, $values: MeetingInput!) {
+  changeMeeting(at: $at, id: $id, values: $values)
+}
+
+mutation CancelMeeting($at: PlaceInput!, $id: ID!) {
+  cancelMeeting(at: $at, id: $id)
+}
+
+mutation JoinMeeting($at: PlaceInput!, $id: ID!) {
+  joinMeeting(at: $at, id: $id)
 }

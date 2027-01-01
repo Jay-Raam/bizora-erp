@@ -28,6 +28,22 @@ const useRoomOf = (inChat: InChat) =>
     { refetchInterval: 15_000 }
   ).data?.chatRoom ?? null
 
+/** Starting a call in this chat. One at a time: the bar invites to the one that goes on. */
+export function useStartRoom(inChat: InChat, name: string, to: string[]) {
+  const queries = useQueryClient()
+  const isBusy = useIsBusy()
+  const room = useRoomOf(inChat)
+  const start = (video: boolean) =>
+    say(
+      startRoom(inChat, name, video, () => {
+        useChatLine.getState().tell({ type: "news", chat: inChat.chatId, to })
+        void queries.invalidateQueries({ queryKey: ["Chat"] })
+        void queries.invalidateQueries({ queryKey: ["ChatHome"] })
+      })
+    )
+  return { room, isBusy, start }
+}
+
 export function RoomButtons({
   inChat,
   name,
@@ -37,19 +53,8 @@ export function RoomButtons({
   name: string
   to: string[]
 }) {
-  const queries = useQueryClient()
-  const isBusy = useIsBusy()
-  const room = useRoomOf(inChat)
-  // One call at a time. The bar below invites to the one that goes on.
+  const { room, isBusy, start } = useStartRoom(inChat, name, to)
   if (room) return null
-  const start = (video: boolean) =>
-    say(
-      startRoom(inChat, name, video, () => {
-        useChatLine.getState().tell({ type: "news", chat: inChat.chatId, to })
-        void queries.invalidateQueries({ queryKey: ["Chat"] })
-        void queries.invalidateQueries({ queryKey: ["ChatHome"] })
-      })
-    )
   return (
     <>
       <Button

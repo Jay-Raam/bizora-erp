@@ -1,4 +1,10 @@
-import { Building2Icon, MegaphoneIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import {
+  Building2Icon,
+  CalendarIcon,
+  MegaphoneIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { cn } from "cn"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useWorkspace } from "@/features/workspace/workspace-context"
@@ -47,6 +53,7 @@ export function PersonAvatar({
 
 const GROUP_ICONS: Record<string, LucideIcon> = {
   channel: MegaphoneIcon,
+  meeting: CalendarIcon,
   place: Building2Icon,
 }
 

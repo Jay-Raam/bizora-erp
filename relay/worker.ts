@@ -7,6 +7,9 @@
  * To start a call, two devices tell each other how to connect. That passes too, encrypted and
  * signed on the devices. The call itself then goes from one to the other, not through here.
  *
+ * It is the alarm clock of the app too: on Vercel nothing runs while nobody uses the app, so the
+ * relay calls it when the reminder of a meeting is due. The call says nothing.
+ *
  * It also keeps the files of the chat, each encrypted on the device that sent it. Their names, types
  * and keys are not here.
  *
@@ -29,6 +32,7 @@ type State = {
     }
     transactionSync(work: () => void): void
     deleteAll(): Promise<void>
+    setAlarm(at: number): Promise<void>
   }
 }
 type Rooms = {
@@ -41,6 +45,7 @@ type Env = {
   TICKET_KEY: string
   ROOMS: Rooms
   VAULTS: Rooms
+  CLOCKS: Rooms
 }
 declare const WebSocketPair: new () => { 0: WebSocket; 1: Line }
 declare const WebSocketRequestResponsePair: new (ask: string, answer: string) => unknown
@@ -49,6 +54,7 @@ declare const WebSocketRequestResponsePair: new (ask: string, answer: string) =>
 const SEALED = /^\d{1,6}\.[0-9a-f-]{36}\.[0-9a-f-]{36}\.[A-Za-z0-9+/=]{100,22000}$/
 const USER = "x-relay-user"
 const SIZE = "x-relay-size"
+const WAKE = "x-relay-wake"
 const PIECE = 1_800_000
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** After this the app brings a new ticket, so nobody stays long after leaving the team. */
@@ -58,8 +64,9 @@ const MOST_PEOPLE = 500
 
 const relay = {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname.startsWith("/file/"))
-      return handleFile(request, env)
+    const { pathname } = new URL(request.url)
+    if (pathname.startsWith("/file/")) return handleFile(request, env)
+    if (pathname === "/wake") return handleWake(request, env)
     if (request.headers.get("Upgrade") !== "websocket")
       return new Response("The relay of Bizora", { status: 426 })
     if (request.headers.get("Origin") !== env.APP_URL)
@@ -148,6 +155,48 @@ async function handleFile(request: Request, env: Env): Promise<Response> {
   const all = new Headers(reply.headers)
   for (const [name, value] of Object.entries(allow)) all.set(name, value)
   return new Response(reply.body, { status: reply.status, headers: all })
+}
+
+const LATEST_WAKE = 400 * 86_400_000
+
+/** When to call the app. Only its own server can ask for that. */
+export async function readWakeTicket(ticket: string, publicKey: string) {
+  const at = Number((await readSigned(ticket, publicKey))?.wake)
+  return at > Date.now() - 60_000 && at < Date.now() + LATEST_WAKE ? at : null
+}
+
+async function handleWake(request: Request, env: Env): Promise<Response> {
+  const at = await readWakeTicket(
+    request.headers.get("Authorization") ?? "",
+    env.TICKET_KEY
+  )
+  if (at === null || request.method !== "PUT") return new Response(null, { status: 401 })
+  // One for each minute, however many meetings begin then.
+  const clock = env.CLOCKS.get(env.CLOCKS.idFromName(String(Math.floor(at / 60_000))), {
+    locationHint: "apac",
+  })
+  const headers = { [WAKE]: String(at) }
+  return clock.fetch(new Request(request.url, { method: "PUT", headers }))
+}
+
+/** Rings once, calls the app, and is gone. */
+export class Clock {
+  constructor(
+    private readonly state: State,
+    private readonly env: Env
+  ) {}
+
+  async fetch(request: Request): Promise<Response> {
+    await this.state.storage.setAlarm(Number(request.headers.get(WAKE)))
+    return new Response(null, { status: 204 })
+  }
+
+  async alarm() {
+    const reply = await fetch(`${this.env.APP_URL}/api/tick`, { method: "POST" })
+    // Thrown, so that Cloudflare tries again a moment later.
+    if (!reply.ok) throw new Error(`The app answered ${reply.status}`)
+    await this.state.storage.deleteAll()
+  }
 }
 
 /** One encrypted file, in pieces, because a row can hold two million bytes at most. */

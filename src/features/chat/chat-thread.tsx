@@ -64,6 +64,7 @@ import {
 import { Composer } from "./composer"
 import { EncryptionNote } from "./encryption-note"
 import { GroupSheet, PersonSheet } from "./info-sheet"
+import { MeetingBar } from "./meetings/meeting-bar"
 import { MessageBubble, WaitingBubble, type Tick } from "./message-bubble"
 import { describeContent, describeNote, describeOpened } from "./message-text"
 import { useIsOnline, useNewsEvery, useOpened, useReactions, useTyping } from "./use-chat"
@@ -231,6 +232,7 @@ function Thread({
   const [search, setSearch] = useState<string | null>(null)
   const [showsInfo, setShowsInfo] = useState(false)
   const isGroup = entry !== undefined && entry.kind !== "direct"
+  const isMeeting = entry?.kind === "meeting"
   const myId = home.me?.id ?? ""
 
   const query = useInfiniteQuery({
@@ -426,13 +428,22 @@ function Thread({
         {person?.ready && !home.isDemo && (
           <CallButtons person={person} inChat={inChat} hasRooms={home.hasRooms} />
         )}
-        {isGroup && home.hasRooms && closed === null && (
+        {isGroup && !isMeeting && home.hasRooms && closed === null && (
           <RoomButtons inChat={inChat} name={entry.name} to={to} />
         )}
         {entry && (
           <ThreadMenu entry={entry} onSearch={() => setSearch((old) => old ?? "")} />
         )}
       </Header>
+      {entry && isMeeting && (
+        <MeetingBar
+          entry={entry}
+          home={home}
+          inChat={inChat}
+          to={to}
+          mayChange={first?.iAmAdmin ?? false}
+        />
+      )}
       {entry && home.hasRooms && (
         <RoomBar
           inChat={inChat}
@@ -510,7 +521,7 @@ function Thread({
                   )}
                   {message.note ? (
                     <p className="my-1 text-center text-xs text-balance text-muted-foreground">
-                      {describeNote(message, nameOf)}
+                      {describeNote(message, nameOf, isMeeting ? "meeting" : "group")}
                     </p>
                   ) : (
                     <MessageBubble

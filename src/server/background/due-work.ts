@@ -2,6 +2,7 @@ import "server-only"
 import { logger } from "../logger"
 import { attendToApprovals } from "../modules/approvals/time-limits"
 import { eraseOldStatuses } from "../modules/chat/community.service"
+import { attendToMeetings } from "../modules/chat/meetings.service"
 import { eraseLeftoverFiles } from "../modules/chat/files.service"
 import { doDailyWork } from "../modules/employees/daily-work"
 import { removeOldEmails, sendWaitingEmails } from "../modules/mail/send-waiting"
@@ -29,6 +30,7 @@ export async function doWaitingWork(): Promise<void> {
     await trying("old statuses", eraseOldStatuses)
     await trying("chat files", eraseLeftoverFiles)
   }
+  await trying("meetings", attendToMeetings)
   await trying("notifications", sendWaitingNotices)
   await trying("email", sendEmails)
 }

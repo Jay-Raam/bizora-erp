@@ -45,6 +45,7 @@ import { refuseDemo } from "../access/demo"
 import type { Workspace } from "../access/workspace"
 import { listStatuses, syncCommunity } from "./community.service"
 import { keepWithMessage } from "./files.service"
+import { listMeetings } from "./meetings.service"
 import { listPeople } from "./profiles.service"
 import { hasRooms } from "./rooms.service"
 import { queueChatNotices } from "../push/push.service"
@@ -185,6 +186,7 @@ export async function loadHome(workspace: Workspace) {
       people: [],
       chats: [],
       statuses: [],
+      meetings: [],
       hasCommunity: false,
     }
 
@@ -228,6 +230,7 @@ export async function loadHome(workspace: Workspace) {
     ...about,
     hasCommunity,
     statuses: await listStatuses(workspace),
+    meetings: await listMeetings(workspace),
     me: people.find((person) => person.id === meOf(workspace)) ?? null,
     people: people.filter((person) => person.id !== meOf(workspace)),
     chats: list.map((chat) => ({
@@ -457,7 +460,8 @@ export async function loadChat(
       messages.map((message) => message.id)
     ),
     iAmAdmin:
-      (kind === "group" || kind === "channel") && (await isGroupAdmin(workspace, chatId)),
+      (kind === "group" || kind === "channel" || kind === "meeting") &&
+      (await isGroupAdmin(workspace, chatId)),
     mayWrite: await mayWrite(workspace, chatId),
     members: await workspace.tx
       .select({

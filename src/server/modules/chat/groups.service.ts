@@ -7,23 +7,25 @@ import type { Workspace } from "../access/workspace"
  * The rules for groups are functions in drizzle/0069_chat_groups_security.sql: who may change what,
  * and the note about it, happen there together. Here their refusals become words for people.
  */
-async function ask<Row extends Record<string, unknown>>({ tx }: Workspace, query: SQL) {
+export async function ask<Row extends Record<string, unknown>>(
+  { tx }: Workspace,
+  query: SQL
+) {
   try {
     return (await tx.execute<Row>(query)).rows
   } catch (error) {
     const { code } = ((error as Error).cause ?? error) as { code?: string }
-    if (code === "42501")
-      throw new AppError("NOT_ALLOWED", "Only an admin of the group can do this.")
+    if (code === "42501") throw new AppError("NOT_ALLOWED", "Only an admin can do this.")
     if (code === "23514")
       throw new AppError(
         "CONFLICT",
-        "Everybody in a group has to be in the team and to have a chat PIN. 200 people at most."
+        "Everybody here has to be in the team and to have a chat PIN. 200 people at most."
       )
     throw error
   }
 }
 
-const list = (people: string[]) => sql`${sql.param(people)}::uuid[]`
+export const list = (people: string[]) => sql`${sql.param(people)}::uuid[]`
 
 export async function createGroup(workspace: Workspace, name: string, people: string[]) {
   const [{ id }] = await ask<{ id: string }>(

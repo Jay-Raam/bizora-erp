@@ -542,6 +542,7 @@ type ChatHome {
   isOwner: Boolean!
   maySendFiles: Boolean!
   me: ChatPerson
+  meetings: [ChatMeeting!]!
   mine: MyChatKeys
   people: [ChatPerson!]!
   statuses: [ChatStatus!]!
@@ -572,6 +573,16 @@ type ChatLine {
   url: String!
 }
 
+type ChatMeeting {
+  chatId: ID!
+  isCancelled: Boolean!
+
+  """Anybody in the company who has the link may come in."""
+  isOpen: Boolean!
+  minutes: Int!
+  startsAt: DateTime!
+}
+
 """A person in the chat, and how far the messages got with them."""
 type ChatMember {
   deliveredTo: ID
@@ -597,6 +608,7 @@ type ChatMessage {
 
 """What happened to a group."""
 type ChatNote {
+  at: String
   kind: String!
   name: String
   person: ID
@@ -1742,6 +1754,20 @@ type Me {
   recoveryCodesLeft: Int!
 }
 
+input MeetingInput {
+  isOpen: Boolean!
+  minutes: Int!
+  startsAt: DateTime!
+  title: String!
+}
+
+type MeetingInvitation {
+  host: String!
+  minutes: Int!
+  startsAt: DateTime!
+  title: String!
+}
+
 enum MfaPolicy {
   everyone
   optional
@@ -1809,11 +1835,13 @@ type Mutation {
 
   """One's own leave before it starts. Later only for HR."""
   cancelLeave(at: PlaceInput!, id: ID!): Boolean!
+  cancelMeeting(at: PlaceInput!, id: ID!): Boolean!
   cancelPayment(at: PlaceInput!, id: ID!): Boolean!
   cancelRefund(at: PlaceInput!, id: ID!): Boolean!
   cancelStandIn(at: PlaceInput!, id: ID!): Boolean!
   cancelTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
   changeChatPin(at: PlaceInput!, proof: String!, values: LockedChatKeysInput!): Boolean!
+  changeMeeting(at: PlaceInput!, id: ID!, values: MeetingInput!): Boolean!
   changePassword(next: String!): Boolean!
   changePerson(at: PlaceInput!, id: ID!, values: PersonInput!): Boolean!
 
@@ -1912,6 +1940,9 @@ type Mutation {
   ): Boolean!
   joinChatRoom(at: PlaceInput!, id: ID!): ChatRoomTicket!
 
+  """Comes in with the link of an open meeting."""
+  joinMeeting(at: PlaceInput!, id: ID!): Boolean!
+
   """Adds one part of a bank's file, oldest line first. Skips known lines."""
   loadBankLines(
     accountId: ID!
@@ -1943,6 +1974,7 @@ type Mutation {
   openChatAsAdmin(at: PlaceInput!, id: ID!, reason: String!): Boolean!
   openChatBackup(at: PlaceInput!, proof: String!): String!
   payExpense(at: PlaceInput!, date: Day!, id: ID!, paidFromId: ID!): Boolean!
+  planMeeting(at: PlaceInput!, people: [ID!]!, values: MeetingInput!): ID!
 
   """Takes the authenticator code, or the password when no app is set up."""
   proveIdentity(answer: String!): Boolean!
@@ -3008,6 +3040,11 @@ type Query {
   leave(after: String, at: PlaceInput!, first: Int, search: String, sort: LeaveSort, view: LeaveView): LeavePage!
   leaveBalances(at: PlaceInput!, employeeId: ID!): [LeaveBalance!]!
   me: Me!
+
+  """
+  What a link shows to somebody of the company who was not invited by name.
+  """
+  meetingInvitation(at: PlaceInput!, id: ID!): MeetingInvitation!
   moneyAhead(at: PlaceInput!): MoneyAhead!
   myAttendance(at: PlaceInput!, month: String!): AttendanceMonth!
   myCorrections(at: PlaceInput!): [WaitingCorrection!]!

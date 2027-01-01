@@ -54,6 +54,7 @@ const ask = (method: string, ticket: string, body?: Uint8Array<ArrayBuffer>, id 
       APP_URL: APP,
       TICKET_KEY: key,
       ROOMS: null as never,
+      CLOCKS: null as never,
       VAULTS: {
         idFromName: (name) => name,
         get: (name) => {

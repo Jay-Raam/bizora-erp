@@ -6,6 +6,7 @@ import { doDailyWork } from "@/server/modules/employees/daily-work"
 import { attendToApprovals } from "@/server/modules/approvals/time-limits"
 import { createTransport } from "@/server/modules/mail/transport"
 import { eraseOldStatuses } from "@/server/modules/chat/community.service"
+import { attendToMeetings } from "@/server/modules/chat/meetings.service"
 import { eraseLeftoverFiles } from "@/server/modules/chat/files.service"
 import { sendWaitingNotices } from "@/server/modules/push/push.service"
 import { sendDueReminders } from "@/server/modules/reminders/reminders.service"
@@ -15,6 +16,7 @@ import { makeDueInvoices } from "@/server/modules/recurring/run"
 
 const PAUSE_BETWEEN_EMAILS = 1_000
 const PAUSE_BETWEEN_NOTICES = 1_500
+const PAUSE_BETWEEN_MEETINGS = 20_000
 const PAUSE_BETWEEN_DEADLINES = 30_000
 /** More often than daily, so that a restart or a new day is never missed for long. */
 const PAUSE_BETWEEN_DAILY_WORK = 30 * 60_000
@@ -51,6 +53,10 @@ async function main() {
   await Promise.all([
     repeat("email", PAUSE_BETWEEN_EMAILS, () => sendWaitingEmails(send)),
     repeat("notifications", PAUSE_BETWEEN_NOTICES, sendWaitingNotices),
+    repeat("meetings", PAUSE_BETWEEN_MEETINGS, async () => {
+      await attendToMeetings()
+      return 0
+    }),
     repeat("people", PAUSE_BETWEEN_DAILY_WORK, async () => {
       await doDailyWork()
       await makeDueInvoices()

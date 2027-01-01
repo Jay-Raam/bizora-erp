@@ -2838,7 +2838,7 @@ export const chats = pgTable(
      * and "status" what one person shows to everybody for a day.
      */
     kind: text("kind", {
-      enum: ["direct", "group", "place", "channel", "status"],
+      enum: ["direct", "group", "place", "channel", "status", "meeting"],
     }).notNull(),
     /** The branch, department, organisation or person that such a chat belongs to. */
     source: uuid("source"),
@@ -3029,6 +3029,32 @@ export const chatFiles = pgTable(
     index("chat_files_kept")
       .on(table.orgId)
       .where(sql`${table.erasedAt} is null`),
+    foreignKey({
+      columns: [table.orgId, table.chatId],
+      foreignColumns: [chats.orgId, chats.id],
+    }),
+  ]
+)
+
+/** When a chat of the kind "meeting" takes place. Who is invited, are its members. */
+export const chatMeetings = pgTable(
+  "chat_meetings",
+  {
+    chatId: uuid("chat_id").primaryKey(),
+    orgId: uuid("org_id").notNull(),
+    startsAt: moment("starts_at").notNull(),
+    minutes: integer("minutes").notNull(),
+    /** Anybody in the company who has the link may come in. */
+    isOpen: boolean("is_open").notNull(),
+    cancelledAt: moment("cancelled_at"),
+    remindedAt: moment("reminded_at"),
+    /** The start for which the relay was asked to wake the app. */
+    wokenFor: moment("woken_for"),
+  },
+  (table) => [
+    index("chat_meetings_next")
+      .on(table.startsAt)
+      .where(sql`${table.remindedAt} is null and ${table.cancelledAt} is null`),
     foreignKey({
       columns: [table.orgId, table.chatId],
       foreignColumns: [chats.orgId, chats.id],
