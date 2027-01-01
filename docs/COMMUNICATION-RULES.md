@@ -29,6 +29,8 @@ No written exemption for office apps was found. That people are not known by a p
 
 - `tests/unit/communication.test.ts` fails when sign-in learns about phone numbers, when a new input asks for one, or
   when a service for SMS or phone calls is added.
+- `tests/server/chat-company.test.ts` lets somebody of another company try every chat, call, file and meeting action with
+  the real IDs. It also fails when a new action is missing in it.
 
 ## Sources
 
