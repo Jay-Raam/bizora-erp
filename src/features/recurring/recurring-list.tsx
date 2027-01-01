@@ -20,36 +20,44 @@ import { useApi } from "@/lib/use-api"
 import { useGoTo } from "@/lib/use-go-to"
 import { formatDate } from "@/shared/dates"
 import { formatMoney } from "@/shared/money"
-import { EVERY_LABELS } from "@/shared/trade/recurring"
+import { DOCUMENT_KINDS, PARTY } from "@/shared/trade/document-kinds"
+import { EVERY_LABELS, type Repeating } from "@/shared/trade/recurring"
 
 type Row = RecurringInvoicesQuery["recurringInvoices"]["rows"][number]
 
-export function RecurringList() {
+const WORDS = {
+  invoice: { title: "Repeating invoices", one: "an issued invoice" },
+  bill: { title: "Repeating bills", one: "an issued bill" },
+}
+
+export function RecurringList({ kind }: { kind: Repeating }) {
+  const { title, one } = WORDS[kind]
+  const { side, path, plural } = DOCUMENT_KINDS[kind]
   const { at, basePath, branch, can } = useWorkspace()
   const { goTo } = useGoTo()
   const list = useRemoteList<"nextOn" | "contact">({ id: "nextOn", desc: false })
-  const allowed = can("invoice.view")
+  const allowed = can(`${kind}.view`)
   const query = useApi(
     RecurringInvoicesDocument,
-    { at, ...list.variables },
+    { at, kind, ...list.variables },
     { enabled: allowed, keepPrevious: true }
   )
-  if (!allowed) return <NoAccess what="invoices" />
+  if (!allowed) return <NoAccess what={plural.toLowerCase()} />
   const page = query.data?.recurringInvoices
-  const hrefOf = (row: Row) => `${basePath}/sales/invoices/${row.sourceId}`
+  const hrefOf = (row: Row) => `${basePath}${path}/${row.sourceId}`
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Repeating invoices"
-        description="Each one writes a draft on its day. Set one up from an issued invoice."
+        title={title}
+        description={`Each one writes a draft on its day. Set one up from ${one}.`}
       />
       {query.isError ? (
         <LoadError error={query.error} onRetry={() => query.refetch()} />
       ) : (
         <DataTable
           rows={page?.rows ?? []}
-          columns={columns(hrefOf, !branch)}
+          columns={columns(hrefOf, !branch, PARTY[side].one)}
           onOpen={(row) => goTo(hrefOf(row))}
           remote={{
             list,
@@ -57,11 +65,12 @@ export function RecurringList() {
             nextCursor: page?.nextCursor ?? null,
             loading: query.isPending,
             file: {
-              name: "Repeating invoices",
+              name: title,
               load: async (next) =>
                 (
                   await callApi(RecurringInvoicesDocument, {
                     at,
+                    kind,
                     ...list.variables,
                     ...next,
                   })
@@ -72,14 +81,14 @@ export function RecurringList() {
             <ListToolbar
               search={list.search}
               onSearch={list.setSearch}
-              searchLabel="Search repeating invoices"
+              searchLabel={`Search ${title.toLowerCase()}`}
               placeholder="Name or number"
             />
           }
           empty={
             <ListEmpty
               title="Nothing repeats yet"
-              hint="Open an issued invoice and choose Repeat."
+              hint={`Open ${one} and choose Repeat.`}
             />
           }
           renderCompact={(row) => (
@@ -113,7 +122,11 @@ function State({ row }: { row: Row }) {
   )
 }
 
-function columns(hrefOf: (row: Row) => string, showBranch: boolean): ListColumn<Row>[] {
+function columns(
+  hrefOf: (row: Row) => string,
+  showBranch: boolean,
+  party: string
+): ListColumn<Row>[] {
   const branch: ListColumn<Row> = {
     id: "branch",
     label: "Branch",
@@ -124,8 +137,8 @@ function columns(hrefOf: (row: Row) => string, showBranch: boolean): ListColumn<
   return [
     {
       id: "contact",
-      label: "Customer",
-      header: "Customer",
+      label: party,
+      header: party,
       accessorFn: (row) => row.contact,
       enableHiding: false,
       cell: ({ row }) => (

@@ -11,6 +11,10 @@ export const EVERY_LABELS: Record<Every, string> = {
   year: "Every year",
 }
 
+/** What can repeat: what we send each month, and what we get each month, such as the rent. */
+export const REPEATING = ["invoice", "bill"] as const
+export type Repeating = (typeof REPEATING)[number]
+
 /**
  * The day of the draft after `made` of them. Counted from the first day each time, so that the
  * 31st stays the last day of a short month and does not wander to the 28th for good.

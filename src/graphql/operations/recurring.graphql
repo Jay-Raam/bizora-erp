@@ -1,5 +1,6 @@
 query RecurringInvoices(
   $at: PlaceInput!
+  $kind: Repeating!
   $sourceId: ID
   $first: Int
   $after: String
@@ -8,6 +9,7 @@ query RecurringInvoices(
 ) {
   recurringInvoices(
     at: $at
+    kind: $kind
     sourceId: $sourceId
     first: $first
     after: $after

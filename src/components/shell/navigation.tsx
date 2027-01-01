@@ -70,6 +70,7 @@ export const NAVIGATION: NavigationItem[] = [
         path: "/purchases/orders",
         rights: ["purchaseOrder.view"],
       },
+      { title: "Repeating bills", path: "/purchases/repeating", rights: ["bill.view"] },
       { title: "Expenses", path: "/purchases/expenses", rights: ["expense.view"] },
       {
         title: "Goods receipts",

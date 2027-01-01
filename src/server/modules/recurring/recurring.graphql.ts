@@ -1,6 +1,6 @@
 import "server-only"
 import { z } from "zod"
-import { EVERY, recurringSchema } from "@/shared/trade/recurring"
+import { EVERY, recurringSchema, REPEATING } from "@/shared/trade/recurring"
 import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
@@ -30,15 +30,20 @@ const RecurringRow = builder.objectRef<Row>("RecurringInvoice").implement({
 const RecurringPage = definePage("RecurringPage", RecurringRow)
 const RecurringSort = defineSort("Recurring", ["nextOn", "contact"])
 
+const RepeatingEnum = builder.enumType("Repeating", { values: REPEATING })
+
 const id = z.uuid()
-const mayWrite = allow(["invoice.add"])
+// The service then checks the right for exactly this kind.
+const mayWrite = allow(["invoice.add", "bill.add"])
 
 builder.queryFields((t) => ({
   recurringInvoices: t.field({
     type: RecurringPage,
-    extensions: allow("invoice.view"),
+    description: "Invoices and bills that write a draft of themselves again and again.",
+    extensions: allow(["invoice.view", "bill.view"]),
     args: {
       at: t.arg({ type: PlaceInput, required: true }),
+      kind: t.arg({ type: RepeatingEnum, required: true }),
       sourceId: t.arg.id(),
       first: t.arg.int(),
       after: t.arg.string(),
@@ -55,7 +60,7 @@ builder.queryFields((t) => ({
 
 builder.mutationFields((t) => ({
   setRecurring: t.id({
-    description: "Writes a draft like this invoice on the days chosen.",
+    description: "Writes a draft like this invoice or bill on the days chosen.",
     extensions: mayWrite,
     args: {
       at: t.arg({ type: PlaceInput, required: true }),

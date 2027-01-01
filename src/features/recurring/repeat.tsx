@@ -25,21 +25,24 @@ import {
 import { useApi } from "@/lib/use-api"
 import { useChange } from "@/lib/use-change"
 import { addMonths, formatDate, todayInIndia } from "@/shared/dates"
-import { EVERY, EVERY_LABELS, type Every } from "@/shared/trade/recurring"
+import { EVERY, EVERY_LABELS, type Every, type Repeating } from "@/shared/trade/recurring"
 
-/** On an issued invoice: says whether it repeats, and sets that up. */
+/** On an issued invoice or bill: says whether it repeats, and sets that up. */
 export function Repeat({
-  invoiceId,
+  kind,
+  documentId,
   mayWrite,
 }: {
-  invoiceId: string
+  kind: Repeating
+  documentId: string
   mayWrite: boolean
 }) {
   const { settings } = useWorkspace()
   const [open, setOpen] = useState(false)
   const query = useApi(RecurringInvoicesDocument, {
     at: settings.at,
-    sourceId: invoiceId,
+    kind,
+    sourceId: documentId,
   })
   const stop = useChange(StopRecurringDocument, "It no longer repeats")
   const schedule = query.data?.recurringInvoices.rows.find((row) => row.active)
@@ -72,16 +75,24 @@ export function Repeat({
           </Button>
         )
       )}
-      {open && <RepeatDialog invoiceId={invoiceId} onClose={() => setOpen(false)} />}
+      {open && (
+        <RepeatDialog
+          kind={kind}
+          documentId={documentId}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   )
 }
 
 function RepeatDialog({
-  invoiceId,
+  kind,
+  documentId,
   onClose,
 }: {
-  invoiceId: string
+  kind: Repeating
+  documentId: string
   onClose: () => void
 }) {
   const { settings } = useWorkspace()
@@ -94,9 +105,10 @@ function RepeatDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Repeat this invoice</DialogTitle>
+          <DialogTitle>Repeat this {kind}</DialogTitle>
           <DialogDescription>
             A draft is written on each day. You check it and issue it.
+            {kind === "bill" && " Type the vendor's bill number once it is there."}
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
@@ -145,7 +157,7 @@ function RepeatDialog({
               save.mutate(
                 {
                   at: settings.at,
-                  sourceId: invoiceId,
+                  sourceId: documentId,
                   every,
                   startsOn,
                   endsOn: endsOn || null,

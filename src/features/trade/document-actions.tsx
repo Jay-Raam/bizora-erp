@@ -116,9 +116,9 @@ export function DocumentActions({ document }: { document: TradeDocument }) {
         document.status === "open" &&
         document.settled < document.total &&
         may("add") && <RemindButton document={document} />}
-      {document.kind === "invoice" &&
+      {(document.kind === "invoice" || document.kind === "bill") &&
         (document.status === "open" || document.status === "closed") && (
-          <Repeat invoiceId={document.id} mayWrite={may("add")} />
+          <Repeat kind={document.kind} documentId={document.id} mayWrite={may("add")} />
         )}
       {(document.kind === "invoice" || document.kind === "creditNote") &&
         document.number &&

@@ -7,7 +7,7 @@ import { eraseLeftoverFiles } from "../modules/chat/files.service"
 import { doDailyWork } from "../modules/employees/daily-work"
 import { removeOldEmails, sendWaitingEmails } from "../modules/mail/send-waiting"
 import { sendWaitingNotices } from "../modules/push/push.service"
-import { makeDueInvoices } from "../modules/recurring/run"
+import { makeDueCopies } from "../modules/recurring/run"
 import { sendDueReminders } from "../modules/reminders/reminders.service"
 import { createTransport } from "../modules/mail/transport"
 
@@ -37,7 +37,7 @@ export async function doWaitingWork(): Promise<void> {
 
 export async function doEverythingDue(): Promise<void> {
   await trying("people", doDailyWork)
-  await trying("repeating invoices", makeDueInvoices)
+  await trying("repeating invoices and bills", makeDueCopies)
   await trying("payment reminders", sendDueReminders)
   await trying("old statuses", eraseOldStatuses)
   await trying("chat files", eraseLeftoverFiles)

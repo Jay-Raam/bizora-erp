@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import { makeDueInvoices } from "@/server/modules/recurring/run"
+import { makeDueCopies } from "@/server/modules/recurring/run"
 import { addDays, addMonths, todayInIndia } from "@/shared/dates"
 import { dueOn } from "@/shared/trade/recurring"
-import { join } from "./browser"
-import { openShop, type Shop } from "./trade"
+import { join, superuser } from "./browser"
+import { lineOf, openShop, SUBMIT, type Shop } from "./trade"
 
 const SET = `mutation($at: PlaceInput!, $sourceId: ID!, $every: Every!, $startsOn: Day!, $endsOn: Day) {
   setRecurring(at: $at, sourceId: $sourceId, every: $every, startsOn: $startsOn, endsOn: $endsOn) }`
 const STOP = `mutation($at: PlaceInput!, $id: ID!) { stopRecurring(at: $at, id: $id) }`
-const LIST = `query($at: PlaceInput!, $sourceId: ID) { recurringInvoices(at: $at, sourceId: $sourceId) {
+const LIST = `query($at: PlaceInput!, $sourceId: ID) { recurringInvoices(at: $at, kind: invoice, sourceId: $sourceId) {
   rows { id nextOn active lastId problem total } total } }`
 
 type Schedules = {
@@ -69,15 +69,15 @@ describe("a repeating invoice", () => {
     // The invoice that is copied stays as it was.
     expect((await shop.document(invoice)).status).toBe("open")
 
-    await makeDueInvoices(today)
+    await makeDueCopies(today)
     expect(await drafts()).toBe(1)
-    await makeDueInvoices(addMonths(today, 2))
+    await makeDueCopies(addMonths(today, 2))
     expect(await drafts()).toBe(3)
     ;[schedule] = (await schedules()).rows
     expect(schedule).toMatchObject({ nextOn: addMonths(today, 3), problem: "" })
 
     await shop.owner.browser.do(STOP, { at: shop.at, id: schedule.id })
-    await makeDueInvoices(addMonths(today, 6))
+    await makeDueCopies(addMonths(today, 6))
     expect(await drafts()).toBe(3)
     expect((await schedules()).rows[0].active).toBe(false)
   })
@@ -91,7 +91,7 @@ describe("a repeating invoice", () => {
       startsOn: today,
       endsOn: addDays(today, 10),
     })
-    await makeDueInvoices(addDays(today, 60))
+    await makeDueCopies(addDays(today, 60))
     expect(await drafts()).toBe(before + 2)
     expect((await schedules()).rows[0].active).toBe(false)
   })
@@ -114,5 +114,79 @@ describe("a repeating invoice", () => {
     ).rows
     const early = await shop.owner.browser.send(SET, { ...values, sourceId: draft.id })
     expect(early.error?.code).toBe("CONFLICT")
+  })
+})
+
+describe("a repeating bill", () => {
+  const BILLS = `query($at: PlaceInput!, $sourceId: ID) { recurringInvoices(at: $at, kind: bill, sourceId: $sourceId) {
+    rows { id nextOn active lastId problem total } total } }`
+  const bills = (sourceId: string | null = null, person = shop.owner) =>
+    person.browser.do<Schedules>(BILLS, { at: shop.at, sourceId })
+  const TDS = `query($at: PlaceInput!, $id: ID!) { document(at: $at, id: $id) { tdsKind tds } }`
+  const rent = (more: object = {}) =>
+    shop.issue(
+      "bill",
+      shop.values(
+        shop.known.vendor,
+        [lineOf(null, 1, 6_000_000, { description: "Shop rent" })],
+        { tdsKind: "rentBuilding", ...more }
+      )
+    )
+  const repeat = (sourceId: string, startsOn = today, person = shop.owner) =>
+    person.browser.send(SET, { at: shop.at, sourceId, every: "month", startsOn })
+
+  it("writes a draft for each month, with its tax, and without the vendor's number", async () => {
+    const { id } = await rent()
+    expect((await repeat(id)).error).toBeUndefined()
+    await makeDueCopies(addMonths(today, 1))
+    const [schedule] = (await bills(id)).rows
+    expect(schedule).toMatchObject({
+      nextOn: addMonths(today, 2),
+      active: true,
+      problem: "",
+    })
+    const draft = await shop.document(schedule.lastId!)
+    expect(draft).toMatchObject({ kind: "bill", status: "draft", reference: "" })
+    expect(draft.total).toBe((await shop.document(id)).total)
+    // The tax of a month is that of its own rent.
+    expect(
+      await shop.owner.browser.do(TDS, { at: shop.at, id: schedule.lastId })
+    ).toEqual({ tdsKind: "rentBuilding", tds: 600_000 })
+    // It goes into the books only when somebody has the vendor's bill.
+    const early = await shop.owner.browser.send(SUBMIT, {
+      at: shop.at,
+      id: schedule.lastId,
+    })
+    expect(early.error?.field).toBe("reference")
+  })
+
+  it("stands in its own list, apart from the invoices", async () => {
+    const invoices = await shop.owner.browser.do<Schedules>(LIST, { at: shop.at })
+    const ids = new Set(invoices.rows.map((row) => row.id))
+    const own = (await bills()).rows
+    expect(own.length).toBeGreaterThan(0)
+    expect(own.some((row) => ids.has(row.id))).toBe(false)
+  })
+
+  it("keeps to the rights for bills, also on the day of the draft", async () => {
+    const { id } = await rent()
+    const seller = await join(shop.place, "Sales", "chennai", "Selva")
+    expect((await repeat(id, today, seller)).error?.code).toMatch(/NOT_FOUND|NOT_ALLOWED/)
+    const clerk = await join(shop.place, "Accountant", "chennai", "Kavin")
+    expect((await repeat(id, addDays(today, 5), clerk)).error).toBeUndefined()
+    const [schedule] = (await bills(id)).rows
+    const stop = await seller.browser.send(STOP, { at: shop.at, id: schedule.id })
+    expect(stop.error?.code).toMatch(/NOT_FOUND|NOT_ALLOWED/)
+    // Whoever set it up loses the right before the day comes.
+    await superuser((client) =>
+      client.query(
+        "update role_assignments set role_id = (select id from roles where org_id = role_assignments.org_id and name = 'Viewer') where user_id = $1",
+        [clerk.id]
+      )
+    )
+    await makeDueCopies(addDays(today, 5))
+    const [failed] = (await bills(id)).rows
+    expect(failed.lastId).toBeNull()
+    expect(failed.problem).toContain("may no longer write bills here")
   })
 })

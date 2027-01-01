@@ -2263,7 +2263,7 @@ type Mutation {
   setOrganisationLock(id: ID!, locked: Boolean!): Boolean!
   setPlaceClosed(at: PlaceInput!, closed: Boolean!, id: ID!): Boolean!
 
-  """Writes a draft like this invoice on the days chosen."""
+  """Writes a draft like this invoice or bill on the days chosen."""
   setRecurring(at: PlaceInput!, endsOn: Day, every: Every!, sourceId: ID!, startsOn: Day!): ID!
 
   """A role that is off gives nobody anything, until it is on again."""
@@ -3309,7 +3309,9 @@ type Query {
 
   """Every round of one record that the person may see, the newest first."""
   recordApprovals(at: PlaceInput!, id: ID!, kind: String!): [ApprovalRound!]!
-  recurringInvoices(after: String, at: PlaceInput!, first: Int, search: String, sort: RecurringSort, sourceId: ID): RecurringPage!
+
+  """Invoices and bills that write a draft of themselves again and again."""
+  recurringInvoices(after: String, at: PlaceInput!, first: Int, kind: Repeating!, search: String, sort: RecurringSort, sourceId: ID): RecurringPage!
   reminderSettings(at: PlaceInput!): ReminderSettings!
   report(at: PlaceInput!, request: ReportInput!): Report!
   rolePage(after: String, at: PlaceInput!, first: Int, search: String, sort: RoleSort): RolePage!
@@ -3376,6 +3378,11 @@ type ReminderSettings {
   active: Boolean!
   days: [Int!]!
   message: String!
+}
+
+enum Repeating {
+  bill
+  invoice
 }
 
 type Report {

@@ -299,6 +299,7 @@ test("every trade screen opens and fits", async ({ page }) => {
     "/sales/orders",
     "/sales/orders/new",
     "/sales/repeating",
+    "/purchases/repeating",
     "/sales/credit-notes",
     "/settings/import",
     "/settings/access-keys",

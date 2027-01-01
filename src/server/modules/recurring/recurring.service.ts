@@ -1,7 +1,14 @@
 import "server-only"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { addDays, formatDate, todayInIndia, type IsoDate } from "@/shared/dates"
-import { dueOn, EVERY_LABELS, type RecurringValues } from "@/shared/trade/recurring"
+import { DOCUMENT_KINDS } from "@/shared/trade/document-kinds"
+import {
+  dueOn,
+  EVERY_LABELS,
+  REPEATING,
+  type RecurringValues,
+  type Repeating,
+} from "@/shared/trade/recurring"
 import { branches, contacts, documents, recurringInvoices } from "../../db/schema"
 import { AppError, notAllowed, notFound } from "../../errors"
 import {
@@ -22,7 +29,7 @@ type Schedule = typeof recurringInvoices.$inferSelect
 /** So that a job that was off for a long time does not fill the list in one go. */
 const MOST_AT_ONCE = 12
 
-/** Copies the invoice from now on, on the days chosen. A day that has come is done at once. */
+/** Copies the invoice or bill from now on, on the days chosen. A day that has come is done at once. */
 export async function setRecurring(
   workspace: Workspace,
   sourceId: string,
@@ -30,9 +37,9 @@ export async function setRecurring(
 ): Promise<string> {
   const { tx, access } = workspace
   const source = await findSource(workspace, sourceId)
-  if (!access.can("invoice.add", source.branchId)) throw notAllowed()
+  if (!access.can(`${source.kind}.add`, source.branchId)) throw notAllowed()
   if (source.status !== "open" && source.status !== "closed")
-    throw new AppError("CONFLICT", "Only an issued invoice can be repeated.")
+    throw new AppError("CONFLICT", `Only an issued ${source.kind} can be repeated.`)
   if (values.startsOn < addDays(todayInIndia(), -31)) {
     throw new AppError(
       "INVALID",
@@ -71,13 +78,13 @@ export async function setRecurring(
 
 export async function stopRecurring(workspace: Workspace, id: string) {
   const schedule = await lockSchedule(workspace, id)
-  if (!schedule || !workspace.access.can("invoice.add", schedule.branchId))
-    throw notFound("The repeating invoice")
+  if (!schedule) throw notFound("The schedule")
+  const source = await findSource(workspace, schedule.sourceId)
+  if (!workspace.access.can(`${source.kind}.add`, schedule.branchId)) throw notAllowed()
   await workspace.tx
     .update(recurringInvoices)
     .set({ active: false })
     .where(eq(recurringInvoices.id, id))
-  const source = await findSource(workspace, schedule.sourceId)
   await record(workspace, source, "stoppedRepeating")
 }
 
@@ -88,8 +95,13 @@ export async function writeDue(workspace: Workspace, id: string, today: IsoDate)
   let { made, nextOn, lastId } = schedule
   let active: boolean = schedule.active
   for (let count = 0; active && nextOn <= today && count < MOST_AT_ONCE; count++) {
-    const source = await findSource(workspace, schedule.sourceId)
-    // A cancelled invoice was a mistake, so it is not copied any more.
+    const source = await loadSource(workspace, schedule.sourceId)
+    if (!workspace.access.can(`${source.kind}.add`, schedule.branchId))
+      throw new AppError(
+        "NOT_ALLOWED",
+        `Whoever set this up may no longer write ${source.kind}s here. Set it up again.`
+      )
+    // A cancelled one was a mistake, so it is not copied any more.
     if (source.status === "cancelled") {
       active = false
       break
@@ -105,20 +117,19 @@ export async function writeDue(workspace: Workspace, id: string, today: IsoDate)
     .where(eq(recurringInvoices.id, id))
 }
 
-/** A draft like the first invoice, dated on its day. Rates of GST are those of that day. */
-async function copy(
-  workspace: Workspace,
-  source: typeof documents.$inferSelect,
-  date: IsoDate
-) {
+/**
+ * A draft like the first one, dated on its day. Rates of GST are those of that day, and the TDS of
+ * a bill is worked out anew. The number of the vendor is typed in when their bill is there.
+ */
+async function copy(workspace: Workspace, source: Source, date: IsoDate) {
   const contact = await findOpenContact(
     workspace,
     source.contactId,
-    "sales",
+    DOCUMENT_KINDS[source.kind].side,
     source.branchId
   )
   const lines = await loadLines(workspace, source.id)
-  return saveDocument(workspace, "invoice", null, {
+  return saveDocument(workspace, source.kind, null, {
     ...source,
     date,
     dueDate: addDays(date, contact.termsDays),
@@ -127,7 +138,10 @@ async function copy(
   })
 }
 
-async function findSource({ tx, access }: Workspace, id: string) {
+type Source = Omit<typeof documents.$inferSelect, "kind"> & { kind: Repeating }
+
+/** Without asking for rights, so that the daily job can say which one is missing. */
+async function loadSource({ tx, access }: Workspace, id: string): Promise<Source> {
   const [source] = await tx
     .select()
     .from(documents)
@@ -135,11 +149,17 @@ async function findSource({ tx, access }: Workspace, id: string) {
       and(
         eq(documents.orgId, access.organisation.id),
         eq(documents.id, id),
-        eq(documents.kind, "invoice")
+        inArray(documents.kind, [...REPEATING])
       )
     )
-  if (!source || !access.can("invoice.view", source.branchId))
-    throw notFound("The invoice")
+  if (!source) throw notFound("The document")
+  return { ...source, kind: source.kind as Repeating }
+}
+
+async function findSource(workspace: Workspace, id: string): Promise<Source> {
+  const source = await loadSource(workspace, id)
+  if (!workspace.access.can(`${source.kind}.view`, source.branchId))
+    throw notFound("The document")
   return source
 }
 
@@ -162,13 +182,13 @@ async function lockSchedule(
 
 async function record(
   workspace: Workspace,
-  source: typeof documents.$inferSelect,
+  source: Source,
   action: string,
   changes: { field: string; before: null; after: string }[] = []
 ) {
   await recordHistory(workspace, {
-    action: `invoice.${action}`,
-    entityType: "invoice",
+    action: `${source.kind}.${action}`,
+    entityType: source.kind,
     entityId: source.id,
     label: source.number!,
     branchId: source.branchId,
@@ -202,7 +222,7 @@ const listFields = {
 
 export async function listRecurring(
   workspace: Workspace,
-  request: PageRequest<RecurringSort> & { sourceId?: string | null }
+  request: PageRequest<RecurringSort> & { kind: Repeating; sourceId?: string | null }
 ) {
   const { tx, access } = workspace
   const page = pageAfter(request, SORT, recurringInvoices.id, {
@@ -212,7 +232,8 @@ export async function listRecurring(
   const search = request.search?.trim()
   const matches = and(
     eq(recurringInvoices.orgId, access.organisation.id),
-    whereAllowed(workspace, "invoice.view", recurringInvoices.branchId),
+    whereAllowed(workspace, `${request.kind}.view`, recurringInvoices.branchId),
+    sql`${recurringInvoices.sourceId} in (select d.id from documents d where d.kind = ${request.kind})`,
     request.sourceId ? eq(recurringInvoices.sourceId, request.sourceId) : undefined,
     search
       ? sql`${recurringInvoices.sourceId} in (
