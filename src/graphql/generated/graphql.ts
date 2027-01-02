@@ -929,6 +929,7 @@ export type ReportId =
   | 'joinersAndLeavers'
   | 'leaveBalances'
   | 'openOrders'
+  | 'openSalesOrders'
   | 'payablesAgeing'
   | 'payrollCost'
   | 'payrollRegister'

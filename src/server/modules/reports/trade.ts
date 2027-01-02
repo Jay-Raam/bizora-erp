@@ -1,14 +1,17 @@
 import "server-only"
-import { sql, type SQL } from "drizzle-orm"
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm"
 import { formatDate, todayInIndia, type IsoDate } from "@/shared/dates"
+import { shareOf, type Paise } from "@/shared/money"
 import {
   DOCUMENT_KINDS,
   PARTY,
   type DocumentKind,
   type Side,
 } from "@/shared/trade/document-kinds"
+import { documentLines } from "../../db/schema"
 import { AppError, notFound } from "../../errors"
 import { showsCost, type Workspace } from "../access/workspace"
+import { leftOnOrders } from "../documents/parts"
 import { column, listReport, money, row, select, total, type RunReport } from "./figures"
 
 /**
@@ -438,50 +441,96 @@ export const customerTds: RunReport = async (workspace, { period }) => {
   )
 }
 
-export const openOrders: RunReport = async (workspace) => {
-  const today = todayInIndia()
-  const rows = await select<{
-    id: string
-    number: string
-    vendor: string
-    branch: string
-    date: IsoDate
-    due: IsoDate
-    total: number
-  }>(
-    workspace,
-    sql`select d.id, d.number, c.name as vendor, b.name as branch, d.date::text as date,
+/** What was ordered and did not come, or go out, yet. */
+const openOrdersOf =
+  (kind: "purchaseOrder" | "salesOrder"): RunReport =>
+  async (workspace) => {
+    const today = todayInIndia()
+    const isSale = kind === "salesOrder"
+    const rows = await select<{
+      id: string
+      number: string
+      party: string
+      branch: string
+      date: IsoDate
+      due: IsoDate
+      total: number
+    }>(
+      workspace,
+      sql`select d.id, d.number, c.name as party, b.name as branch, d.date::text as date,
           d.due_date::text as due, d.total::text as total
         from documents d join contacts c on c.id = d.contact_id join branches b on b.id = d.branch_id
-        where d.org_id = ${orgOf(workspace)} and d.kind = 'purchaseOrder' and d.status = 'open'
+        where d.org_id = ${orgOf(workspace)} and d.kind = ${kind} and d.status = 'open'
         order by d.due_date, d.id`,
-    ["total"]
-  )
-  return listReport(
-    "Open purchase orders",
-    [
-      column("Number"),
-      column("Vendor"),
-      column("Branch"),
-      column("Ordered", "date"),
-      column("Wanted by", "date"),
-      column("Late"),
-      money("Total"),
-    ],
-    rows.map((order) =>
-      row(
-        [
-          order.number,
-          order.vendor,
-          order.branch,
-          order.date,
-          order.due,
-          order.due < today ? "Late" : null,
-          order.total,
-        ],
-        `${DOCUMENT_KINDS.purchaseOrder.path}/${order.id}`
+      ["total"]
+    )
+    const open = await openValues(
+      workspace,
+      rows.map((order) => order.id)
+    )
+    return listReport(
+      isSale ? "Open sales orders" : "Open purchase orders",
+      [
+        column("Number"),
+        column(isSale ? "Customer" : "Vendor"),
+        column("Branch"),
+        column("Ordered", "date"),
+        column("Wanted by", "date"),
+        column("Late"),
+        money("Total"),
+        money(isSale ? "Still to send" : "Still to come"),
+      ],
+      rows.map((order) =>
+        row(
+          [
+            order.number,
+            order.party,
+            order.branch,
+            order.date,
+            order.due,
+            order.due < today ? "Late" : null,
+            order.total,
+            open.get(order.id) ?? 0,
+          ],
+          `${DOCUMENT_KINDS[kind].path}/${order.id}`
+        )
+      ),
+      [6, 7]
+    )
+  }
+
+export const openOrders = openOrdersOf("purchaseOrder")
+export const openSalesOrders = openOrdersOf("salesOrder")
+
+/** What the goods that are still open are worth, with their tax. */
+async function openValues(
+  workspace: Workspace,
+  ids: string[]
+): Promise<Map<string, Paise>> {
+  const values = new Map<string, Paise>()
+  if (ids.length === 0) return values
+  const left = await leftOnOrders(workspace, ids, true)
+  const lines = await workspace.tx
+    .select({
+      id: documentLines.id,
+      orderId: documentLines.documentId,
+      quantity: documentLines.quantity,
+      amount:
+        sql<number>`(${documentLines.taxable} + ${documentLines.cgst} + ${documentLines.sgst} + ${documentLines.igst})::bigint`.mapWith(
+          Number
+        ),
+    })
+    .from(documentLines)
+    .where(
+      and(
+        eq(documentLines.orgId, orgOf(workspace)),
+        inArray(documentLines.documentId, ids)
       )
-    ),
-    [6]
-  )
+    )
+  for (const { id, orderId, quantity, amount } of lines)
+    values.set(
+      orderId,
+      (values.get(orderId) ?? 0) + shareOf(amount, left.get(id) ?? 0, quantity)
+    )
+  return values
 }

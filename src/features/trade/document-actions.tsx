@@ -35,6 +35,7 @@ import {
 import { RemindButton } from "./document-extras"
 import type { TradeDocument } from "./document-page"
 import { PAYMENTS } from "./kinds"
+import { hasParts } from "@/shared/trade/order-parts"
 import { NoteDialog } from "./note-dialog"
 import { WithoutMoney } from "./without-money"
 
@@ -324,7 +325,11 @@ function Convert({
     },
     onError: (error) => toast.error(messageOf(error)),
   })
-  if (document.madeFrom.length > 0) return null
+  const mayGoOn =
+    hasParts(document.kind) && document.status === "open"
+      ? document.lines.some((line) => line.left > 0)
+      : document.madeFrom.length === 0
+  if (!mayGoOn) return null
   return goesTo.map((next, index) => (
     <SubmitButton
       key={next}

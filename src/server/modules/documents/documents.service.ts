@@ -1,5 +1,6 @@
 import "server-only"
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import { addDays, formatDate, todayInIndia } from "@/shared/dates"
 import { addAmounts, formatRate, lastDayToReduceGst } from "@/shared/gst"
 import { formatMoney, formatQuantity, shareOf } from "@/shared/money"
@@ -10,6 +11,7 @@ import {
   type DocumentKind,
 } from "@/shared/trade/document-kinds"
 import type { DocumentValues, NoteValues } from "@/shared/trade/document.schema"
+import { hasParts } from "@/shared/trade/order-parts"
 import { documentLines, documents, type DocumentStatus } from "../../db/schema"
 import { AppError } from "../../errors"
 import type { Workspace } from "../access/workspace"
@@ -27,6 +29,7 @@ import {
   savingReference,
   titleOf,
 } from "./handling"
+import { isOrderDone, leftOnOrders } from "./parts"
 import { approveChange } from "./revising"
 import { requestApproval, withdrawRequest } from "../approvals/approvals.service"
 import { registerApprovalSubject } from "../approvals/subjects"
@@ -242,7 +245,11 @@ async function issue(workspace: Workspace, draft: Document) {
   if (!issued.sourceId) return
   const source = (await lockDocuments(workspace, [issued.sourceId])).get(issued.sourceId)!
   if (!isNote(issued.kind as DocumentKind)) {
-    if (source.status === "open") await setStatus(workspace, source.id, "closed")
+    // An order waits until all of its goods went on.
+    const isDone =
+      !hasParts(source.kind as DocumentKind) || (await isOrderDone(workspace, source.id))
+    if (source.status === "open" && isDone)
+      await setStatus(workspace, source.id, "closed")
     return
   }
   // A note first reduces its own invoice. The rest stays free for others.
@@ -287,11 +294,18 @@ export async function closeDocument(workspace: Workspace, id: string) {
 /** Cancels an issued document. Its number stays used, as the law wants. */
 export async function cancelDocument(workspace: Workspace, id: string) {
   const usedFor = await settledBy(workspace, { noteId: id })
+  const order = await findOrderOf(workspace, id)
   const locked = await lockDocuments(workspace, [
     id,
+    ...(order ? [order] : []),
     ...usedFor.map((settlement) => settlement.documentId),
   ])
   const document = locked.get(id)!
+  // One that was closed by hand, with goods still open, stays closed.
+  const wasDone =
+    order !== null &&
+    locked.get(order)!.status === "closed" &&
+    (await isOrderDone(workspace, order))
   checkMay(workspace, "delete", document.kind, document.branchId)
   if (document.status !== "open")
     throw conflict("Only an issued document can be cancelled.")
@@ -314,7 +328,22 @@ export async function cancelDocument(workspace: Workspace, id: string) {
   // Without its bill or invoice, the receipt or challan waits for one again.
   if (await movedBefore(workspace, document))
     await setStatus(workspace, document.sourceId!, "open")
+  if (order && wasDone && !(await isOrderDone(workspace, order)))
+    await setStatus(workspace, order, "open")
   await record(workspace, document, "cancelled")
+}
+
+/** The order that this was made from, if any. */
+async function findOrderOf({ tx }: Workspace, id: string): Promise<string | null> {
+  const source = alias(documents, "source")
+  const [found] = await tx
+    .select({ id: source.id })
+    .from(documents)
+    .innerJoin(source, eq(source.id, documents.sourceId))
+    .where(
+      and(eq(documents.id, id), inArray(source.kind, ["salesOrder", "purchaseOrder"]))
+    )
+  return found?.id ?? null
 }
 
 /** Makes the draft of what comes next, such as the invoice of a quote or the bill of an order. */
@@ -330,7 +359,8 @@ export async function convertDocument(
   const kind = (to ?? next[0]) as WritableKind | undefined
   if (!kind || !next.includes(kind) || !["open", "closed"].includes(source.status))
     throw conflict("Only an issued quote or order can go further.")
-  if (await findDerived(workspace, id))
+  const inParts = hasParts(source.kind as DocumentKind) && source.status === "open"
+  if (!inParts && (await findDerived(workspace, id)))
     throw conflict("Another document was already made from this.")
   const contact = await findOpenContact(
     workspace,
@@ -339,7 +369,7 @@ export async function convertDocument(
     source.branchId
   )
   const today = todayInIndia()
-  const lines = await loadLines(workspace, id)
+  const lines = await linesToGoOn(workspace, source, kind, inParts)
   const draftId = await saveDocument(workspace, kind, null, {
     ...source,
     date: today,
@@ -353,6 +383,30 @@ export async function convertDocument(
     .set({ sourceId: id })
     .where(and(eq(documents.id, draftId), eq(documents.orgId, access.organisation.id)))
   return draftId
+}
+
+/** What is left of an order. Only counted goods can go on a challan or a receipt. */
+async function linesToGoOn(
+  workspace: Workspace,
+  source: Document,
+  kind: WritableKind,
+  inParts: boolean
+) {
+  const all = await loadLines(workspace, source.id)
+  const left = inParts ? await leftOnOrders(workspace, [source.id]) : null
+  const open = all.flatMap((line) => {
+    const quantity = left?.get(line.id) ?? line.quantity
+    return quantity > 0 ? [{ ...line, quantity }] : []
+  })
+  if (open.length === 0)
+    throw conflict("Everything on this order is on another document already.")
+  if (!movesGoods(kind)) return open
+  const goods = await stockLines(workspace, open)
+  if (goods.length === 0)
+    throw conflict(
+      `What is left here is not counted in stock, so it needs no ${labelOf(kind).toLowerCase()}.`
+    )
+  return goods
 }
 
 // ---------- Credit and debit notes ----------

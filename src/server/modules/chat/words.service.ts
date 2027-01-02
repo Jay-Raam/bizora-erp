@@ -160,8 +160,9 @@ export async function listStops(workspace: Workspace) {
   needOwner(workspace)
   const rows = await rowsOf<{ user_id: string; name: string; until: string }>(
     workspace,
-    sql`select s.user_id, u.name, s.until from chat_stops s join users u on u.id = s.user_id
-      where s.org_id = ${workspace.access.organisation.id} and s.until > now() order by u.name`
+    sql`select s.user_id, coalesce(u.name, 'Someone who left') as name, s.until
+      from chat_stops s left join users u on u.id = s.user_id
+      where s.org_id = ${workspace.access.organisation.id} and s.until > now() order by 2, 1`
   )
   return rows.map((row) => ({
     userId: row.user_id,

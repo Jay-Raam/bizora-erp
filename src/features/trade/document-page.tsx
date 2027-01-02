@@ -37,6 +37,7 @@ import {
   PARTY,
   type DocumentKind,
 } from "@/shared/trade/document-kinds"
+import { hasParts } from "@/shared/trade/order-parts"
 import { CreditsPanel } from "./credits-panel"
 import { RecordApproval } from "@/features/approvals/record-approval"
 import { isApprovalKind } from "@/shared/approvals/approval.schema"
@@ -223,6 +224,15 @@ function Lines({ document }: { document: TradeDocument }) {
               </TableCell>
               <TableCell className="text-right">
                 {formatQuantity(line.quantity)} {line.unit}
+                {hasParts(document.kind) &&
+                  document.status === "open" &&
+                  line.left < line.quantity && (
+                    <span className="block text-xs text-muted-foreground">
+                      {line.left === 0
+                        ? "nothing left"
+                        : `${formatQuantity(line.left)} left`}
+                    </span>
+                  )}
               </TableCell>
               <TableCell className="hidden text-right sm:table-cell">
                 {formatMoney(line.rate)}

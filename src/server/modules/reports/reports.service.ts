@@ -32,6 +32,7 @@ const RUN: Record<ReportId, RunReport> = {
   payablesAgeing: trade.payablesAgeing,
   vendorStatement: trade.vendorStatement,
   openOrders: trade.openOrders,
+  openSalesOrders: trade.openSalesOrders,
   stockSummary: stock.stockSummary,
   reorder: stock.reorder,
   slowMoving: stock.slowMoving,

@@ -3,6 +3,7 @@ import { and, eq, gte, lt, sql, type SQL } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import type { Permission } from "@/shared/permissions"
 import type { DocumentKind } from "@/shared/trade/document-kinds"
+import { hasParts } from "@/shared/trade/order-parts"
 import {
   accounts,
   branches,
@@ -25,6 +26,7 @@ import {
 import { whereAllowed, type Workspace } from "../access/workspace"
 import { quantitiesTakenBack } from "./documents.service"
 import { loadLines } from "./posting"
+import { leftOnOrders } from "./parts"
 import { editLock } from "./revising"
 
 export const DOCUMENT_VIEWS = [
@@ -168,6 +170,7 @@ export async function getDocument(workspace: Workspace, id: string) {
 
   const lines = await loadLines(workspace, id)
   const taken = await quantitiesTakenBack(workspace, id)
+  const open = hasParts(row.kind) ? await leftOnOrders(workspace, [id]) : null
   const costAccounts = lines.some((line) => line.accountId)
     ? await tx
         .select({ id: accounts.id, name: accounts.name })
@@ -181,7 +184,7 @@ export async function getDocument(workspace: Workspace, id: string) {
     lines: lines.map((line) => ({
       ...line,
       account: costAccounts.find((entry) => entry.id === line.accountId)?.name ?? null,
-      left: line.quantity - (taken.get(line.id) ?? 0),
+      left: open?.get(line.id) ?? line.quantity - (taken.get(line.id) ?? 0),
     })),
     settledBy: await settledWith(workspace, id),
     edit: await editLock(workspace, document),

@@ -1256,7 +1256,9 @@ type DocumentLine {
   igst: Paise!
   itemId: ID
 
-  """What no credit or debit note has taken back yet."""
+  """
+  What no credit or debit note has taken back yet. On an order: what is on no other document yet.
+  """
   left: Quantity!
 
   """The batches that really moved, as text."""
@@ -3740,6 +3742,7 @@ enum ReportId {
   joinersAndLeavers
   leaveBalances
   openOrders
+  openSalesOrders
   payablesAgeing
   payrollCost
   payrollRegister

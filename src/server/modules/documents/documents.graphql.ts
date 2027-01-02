@@ -91,7 +91,8 @@ const DocumentLine = builder
       quantity: t.expose("quantity", { type: "Quantity" }),
       left: t.expose("left", {
         type: "Quantity",
-        description: "What no credit or debit note has taken back yet.",
+        description:
+          "What no credit or debit note has taken back yet. On an order: what is on no other document yet.",
       }),
       rate: t.expose("rate", { type: "Paise" }),
       discount: t.exposeInt("discount"),

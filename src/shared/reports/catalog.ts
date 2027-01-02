@@ -112,6 +112,13 @@ export const REPORTS = {
     needs: "period",
     contact: "sales",
   },
+  openSalesOrders: {
+    group: "Sales",
+    label: "Open sales orders",
+    description: "What customers ordered and did not get yet",
+    right: "salesReport.view",
+    needs: "now",
+  },
   customerTds: {
     group: "Sales",
     label: "TDS held back by customers",

@@ -64,11 +64,14 @@ export function DocumentLines({
   kind,
   level,
   hasMoved = false,
+  isPart = false,
 }: {
   kind: DocumentKind
   level?: EditLevel
   /** The goods moved before, with a delivery challan or a goods receipt. */
   hasMoved?: boolean
+  /** Made from an order, which keeps what does not go now. */
+  isPart?: boolean
 }) {
   const { control, getValues, setValue } = useFormContext<DocumentFormInput>()
   const { branches } = useWorkspace()
@@ -108,7 +111,11 @@ export function DocumentLines({
 
   return (
     <section>
-      <h2 className="mb-3 text-lg font-semibold tracking-tight">Items</h2>
+      <h2 className="text-lg font-semibold tracking-tight">Items</h2>
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+        {isPart &&
+          "This is all that is left on the order. Lower a quantity if only a part goes now. The rest stays on the order."}
+      </p>
       {!fixed && (
         <ScanBox
           branchSlug={branches.find((branch) => branch.id === branchId)?.slug ?? null}

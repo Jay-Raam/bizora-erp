@@ -40,6 +40,7 @@ import {
 import { DocumentFields } from "./document-fields"
 import type { EditLevel } from "./locked"
 import { DocumentLines, EMPTY_ITEM, BATCH_ON } from "./document-lines"
+import { hasParts } from "@/shared/trade/order-parts"
 import { DocumentTotals } from "./document-totals"
 
 type Draft = DocumentQuery["document"]
@@ -242,6 +243,11 @@ function DocumentForm({
               level={level}
               // Its goods have left already, so what is there now does not matter.
               hasMoved={hasMoved}
+              isPart={
+                level === undefined &&
+                draft?.source != null &&
+                hasParts(draft.source.kind)
+              }
             />
             <TextField
               label={side === "sales" ? "Note for the customer" : "Note"}
