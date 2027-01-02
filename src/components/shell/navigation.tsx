@@ -37,6 +37,7 @@ export const NAVIGATION: NavigationItem[] = [
     icon: ReceiptTextIcon,
     path: "/sales",
     children: [
+      { title: "Counter", path: "/sales/counter", rights: ["receipt.add"] },
       { title: "Invoices", path: "/sales/invoices", rights: ["invoice.view"] },
       { title: "Quotes", path: "/sales/quotes", rights: ["quote.view"] },
       { title: "Sales orders", path: "/sales/orders", rights: ["salesOrder.view"] },

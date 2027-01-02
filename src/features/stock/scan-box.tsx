@@ -20,9 +20,11 @@ import type { ItemRow } from "./item-select"
 export function ScanBox({
   branchSlug,
   onFound,
+  autoFocus = false,
 }: {
   branchSlug: string | null
   onFound: (item: ItemRow) => string
+  autoFocus?: boolean
 }) {
   const { settings } = useWorkspace()
   const [typed, setTyped] = useState("")
@@ -64,6 +66,7 @@ export function ScanBox({
             </InputGroupAddon>
             <InputGroupInput
               id="scan"
+              autoFocus={autoFocus}
               autoComplete="off"
               placeholder="Scan, or type it and press Enter"
               value={typed}

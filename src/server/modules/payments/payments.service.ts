@@ -46,6 +46,7 @@ import {
 } from "../ledger/ledger.service"
 import { findBranch } from "../organisation/organisation.service"
 import { cancelDeductionsOf, deduct, deductionsOf } from "./deductions.service"
+import { undoRounding } from "./rounding"
 
 type Payment = typeof payments.$inferSelect
 export type PaymentKind = Payment["kind"]
@@ -404,6 +405,7 @@ export async function cancelPayment(workspace: Workspace, id: string) {
   checkBooksOpen(workspace, date)
   await undoSettlements(workspace, undone)
   await cancelDeductionsOf(workspace, id, locked)
+  await undoRounding(workspace, id, date)
   await reverseEntry(workspace, payment.entryId!, {
     date,
     memo: `Cancelled: ${payment.number}`,

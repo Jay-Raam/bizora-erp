@@ -24,6 +24,7 @@ import { LEAVING } from "../../shared/accounting/asset.schema"
 import { METHODS } from "../../shared/accounting/depreciation"
 import { ALL_TDS_KINDS } from "../../shared/tds"
 import type { BatchPart } from "../../shared/trade/batch"
+import { PAY_MODES } from "../../shared/trade/counter"
 import { DEDUCTIONS } from "../../shared/trade/deduction"
 import type { ExtraCostPart } from "../../shared/trade/extra-cost"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
@@ -973,12 +974,17 @@ export const contacts = pgTable(
     tdsKind: text("tds_kind", { enum: ALL_TDS_KINDS }),
     /** Only for customers. Empty for the normal rates. */
     priceListId: uuid("price_list_id"),
+    /** Stands for everybody at the counter who gives no name. */
+    isWalkIn: boolean("is_walk_in").notNull().default(false),
     closedAt: moment("closed_at"),
     /** The branches that see it. Empty (null) for every branch. */
     branchIds: uuid("branch_ids").array(),
     createdAt: createdAt(),
   },
   (table) => [
+    uniqueIndex("contacts_walk_in")
+      .on(table.orgId)
+      .where(sql`${table.isWalkIn}`),
     unique("contacts_org_id").on(table.orgId, table.id),
     // Two branches may each have the same business, so the service keeps them apart.
     index("contacts_gstin")
@@ -3067,6 +3073,54 @@ export const assetRunLines = pgTable(
     foreignKey({
       columns: [table.orgId, table.assetId],
       foreignColumns: [assets.orgId, assets.id],
+    }),
+  ]
+)
+
+/** A sale over the counter: its invoice and the money for it, made together. */
+export const counterSales = pgTable(
+  "counter_sales",
+  {
+    /** Made by the screen, so that the same sale is never written twice. */
+    id: uuid("id").primaryKey(),
+    orgId: orgId(),
+    branchId: uuid("branch_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    paymentId: uuid("payment_id").notNull(),
+    mode: text("mode", { enum: PAY_MODES }).notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    /** What the customer paid. Cash is rounded to the nearest rupee. */
+    payable: paise("payable").notNull(),
+    /** The notes that they handed over. */
+    given: bigint("given", { mode: "number" }),
+    roundingEntryId: uuid("rounding_entry_id"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("counter_sales_day").on(table.orgId, table.date),
+    index("counter_sales_payment").on(table.paymentId),
+    check(
+      "counter_sales_amount",
+      sql`${table.payable} > 0 and (${table.given} is null or ${table.given} >= ${table.payable})`
+    ),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.paymentId],
+      foreignColumns: [payments.orgId, payments.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.roundingEntryId],
+      foreignColumns: [journalEntries.orgId, journalEntries.id],
     }),
   ]
 )

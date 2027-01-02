@@ -272,4 +272,11 @@
   [data-print-sheet="wide"] {
     page: wide;
   }
+  /* A receipt fills the narrow roll of its printer. */
+  @page receipt {
+    margin: 2mm;
+  }
+  [data-print-sheet="receipt"] {
+    page: receipt;
+  }
 }

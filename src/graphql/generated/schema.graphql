@@ -1081,6 +1081,52 @@ enum CostSpread {
   value
 }
 
+input CounterLineInput {
+  itemId: ID!
+  quantity: Quantity!
+  rate: Paise!
+}
+
+type CounterSale {
+  at: DateTime!
+  cancelled: Boolean!
+  customer: String!
+  documentId: ID!
+  given: Paise
+  id: ID!
+  isWalkIn: Boolean!
+  mode: PayMode!
+  number: String!
+  payable: Paise!
+  soldBy: String!
+}
+
+input CounterSaleInput {
+  accountId: ID!
+  branchId: ID!
+  contactId: ID
+  discount: Int!
+  given: Paise
+
+  """Made once for each sale."""
+  id: ID!
+  lines: [CounterLineInput!]!
+  mode: PayMode!
+  payable: Paise!
+}
+
+type CounterSold {
+  change: Paise!
+  documentId: ID!
+  id: ID!
+
+  """Cash is rounded to the nearest rupee."""
+  payable: Paise!
+
+  """Of the invoice."""
+  total: Paise!
+}
+
 type Credit {
   date: Day!
   id: ID!
@@ -2240,6 +2286,9 @@ type Mutation {
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
   bookDepreciation(at: PlaceInput!, branchId: ID!, month: String!): ID!
+
+  """Takes back the invoice, the money and the goods."""
+  cancelCounterSale(at: PlaceInput!, id: ID!): Boolean!
   cancelDeduction(at: PlaceInput!, id: ID!): Boolean!
   cancelDocument(at: PlaceInput!, id: ID!): Boolean!
 
@@ -2542,6 +2591,9 @@ type Mutation {
 
   """Keeps the documents of a GSTR-2B file, some hundred at a time."""
   saveVendorReports(at: PlaceInput!, gstin: String!, isFirst: Boolean!, month: String!, reports: [VendorReportInput!]!): Boolean!
+
+  """The invoice and its money in one step."""
+  sellAtCounter(at: PlaceInput!, values: CounterSaleInput!): CounterSold!
   sendChatMessage(at: PlaceInput!, id: ID!, values: NewChatMessageInput!): Boolean!
 
   """Emails the customer of an invoice that is not paid yet."""
@@ -3007,6 +3059,12 @@ enum PayFileKind {
   bank
   esi
   pf
+}
+
+enum PayMode {
+  card
+  cash
+  upi
 }
 
 """Only the last four characters of the PAN and the account number."""
@@ -3556,6 +3614,9 @@ type Query {
 
   """Freight and the like that is not in the cost of any goods yet."""
   costChoices(at: PlaceInput!, documentId: ID!): [CostChoice!]!
+
+  """What was sold at the counter on one day, the last first."""
+  counterDay(at: PlaceInput!, date: Day!): [CounterSale!]!
 
   """Advances and notes that could reduce this invoice or bill."""
   credits(at: PlaceInput!, documentId: ID!): [Credit!]!

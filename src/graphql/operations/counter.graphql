@@ -1,0 +1,29 @@
+query CounterDay($at: PlaceInput!, $date: Day!) {
+  counterDay(at: $at, date: $date) {
+    id
+    documentId
+    number
+    customer
+    isWalkIn
+    mode
+    payable
+    given
+    at
+    soldBy
+    cancelled
+  }
+}
+
+mutation SellAtCounter($at: PlaceInput!, $values: CounterSaleInput!) {
+  sellAtCounter(at: $at, values: $values) {
+    id
+    documentId
+    total
+    payable
+    change
+  }
+}
+
+mutation CancelCounterSale($at: PlaceInput!, $id: ID!) {
+  cancelCounterSale(at: $at, id: $id)
+}
