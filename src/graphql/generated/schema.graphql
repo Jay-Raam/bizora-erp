@@ -1065,6 +1065,9 @@ enum CreditType {
 
 type CustomerRate {
   itemId: ID!
+  packSize: Quantity
+
+  """For one of its own unit."""
   rate: Paise!
 }
 
@@ -1263,6 +1266,14 @@ type DocumentLine {
 
   """The batches that really moved, as text."""
   moved: String!
+
+  """How many of the item's own unit one of these is."""
+  perUnit: Quantity!
+
+  """
+  The quantity in the item's own unit, as text. Empty when it is the same.
+  """
+  pieces: String!
   quantity: Quantity!
   rate: Paise!
   sgst: Paise!
@@ -1283,6 +1294,9 @@ input DocumentLineInput {
   itemId: ID
   quantity: Quantity!
   rate: Paise!
+
+  """The bigger unit of the item. Left out for its own."""
+  unit: String
 }
 
 type DocumentLink {
@@ -1777,6 +1791,10 @@ type Item {
   id: ID!
   kind: ItemKind!
   name: String!
+  packSize: Quantity
+
+  """Empty for none."""
+  packUnit: String!
   purchaseRate: Paise
   reorderLevel: Quantity!
   saleRate: Paise!
@@ -1806,6 +1824,10 @@ input ItemInput {
   hsn: String!
   kind: ItemKind!
   name: String!
+  packSize: Quantity
+
+  """A bigger unit, such as a box. Left out, it stays."""
+  packUnit: String
   purchaseRate: Paise!
   reorderLevel: Quantity!
   saleRate: Paise!
@@ -1836,6 +1858,10 @@ type ItemRow {
   id: ID!
   kind: ItemKind!
   name: String!
+  packSize: Quantity
+
+  """Empty for none."""
+  packUnit: String!
 
   """Only for people who may see purchases."""
   purchaseRate: Paise

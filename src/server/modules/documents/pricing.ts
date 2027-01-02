@@ -2,14 +2,15 @@ import "server-only"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { IsoDate } from "@/shared/dates"
 import { addAmounts, gstRatesOn, lineAmounts, taxTreatment } from "@/shared/gst"
-import { MAX_AMOUNT } from "@/shared/money"
+import { MAX_AMOUNT, type Thousandths } from "@/shared/money"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import type { DocumentValues } from "@/shared/trade/document.schema"
+import { ONE } from "@/shared/trade/units"
 import { accounts } from "../../db/schema"
 import { AppError, notFound } from "../../errors"
 import { listedIn } from "../access/branch-lists"
 import type { Workspace } from "../access/workspace"
-import { findOpenItems, gstRatesOnDay } from "../items/items.service"
+import { findOpenItems, gstRatesOnDay, type Item } from "../items/items.service"
 
 type Business = { stateCode: string; gstin: string | null }
 
@@ -21,7 +22,25 @@ export type PricingFacts = {
   date: IsoDate
   placeOfSupply: string
   reverseCharge: boolean
-  lines: DocumentValues["lines"]
+  lines: PricingLine[]
+}
+
+/** `perUnit` comes only from a paper that is there already, and never from the browser. */
+export type PricingLine = DocumentValues["lines"][number] & { perUnit?: Thousandths }
+
+/** A line keeps the size that its paper had, also after the item comes in another one. */
+function unitOf(item: Item | undefined, line: PricingLine, index: number) {
+  const counted = { unit: item?.unit ?? "", perUnit: ONE, baseUnit: item?.unit ?? "" }
+  if (!item || !line.unit || line.unit === item.unit || line.perUnit === ONE)
+    return counted
+  const size = line.perUnit ?? (line.unit === item.packUnit ? item.packSize : null)
+  if (!size)
+    throw new AppError(
+      "INVALID",
+      `${item.name} does not come in this unit.`,
+      `lines.${index}.quantity`
+    )
+  return { unit: line.unit, perUnit: size, baseUnit: item.unit }
 }
 
 export async function priceDocument(workspace: Workspace, facts: PricingFacts) {
@@ -73,7 +92,7 @@ export async function priceDocument(workspace: Workspace, facts: PricingFacts) {
       accountId: item?.tracksStock ? null : line.accountId,
       description: line.description || item!.name,
       hsn: item?.hsn ?? line.hsn,
-      unit: item?.unit ?? "",
+      ...unitOf(item, line, index),
       batch: item?.tracksBatches ? (line.batch ?? "") : "",
       expiresOn: item?.tracksBatches ? (line.expiresOn ?? null) : null,
       gstRate,

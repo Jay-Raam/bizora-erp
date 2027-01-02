@@ -32,6 +32,7 @@ query CustomerRates($at: PlaceInput!, $contactId: ID, $itemIds: [ID!]!) {
   customerRates(at: $at, contactId: $contactId, itemIds: $itemIds) {
     itemId
     rate
+    packSize
   }
 }
 

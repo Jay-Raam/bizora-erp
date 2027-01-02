@@ -3,6 +3,7 @@ import { z } from "zod"
 import { todayInIndia } from "@/shared/dates"
 import { rightFor, type Permission } from "@/shared/permissions"
 import { batchesText } from "@/shared/trade/batch"
+import { piecesText } from "@/shared/trade/units"
 import { ALL_DOCUMENT_KINDS, isNote } from "@/shared/trade/document-kinds"
 import { documentSchema, noteSchema } from "@/shared/trade/document.schema"
 import { DOCUMENT_STATUSES, type PartyCopy } from "../../db/schema"
@@ -80,6 +81,15 @@ const DocumentLine = builder
       description: t.exposeString("description"),
       hsn: t.exposeString("hsn"),
       unit: t.exposeString("unit"),
+      perUnit: t.expose("perUnit", {
+        type: "Quantity",
+        description: "How many of the item's own unit one of these is.",
+      }),
+      pieces: t.string({
+        description:
+          "The quantity in the item's own unit, as text. Empty when it is the same.",
+        resolve: piecesText,
+      }),
       batch: t.exposeString("batch", {
         description: "As typed. Empty for the first to expire.",
       }),
@@ -195,6 +205,7 @@ const DocumentLineInput = builder.inputType("DocumentLineInput", {
     description: t.string({ required: true }),
     hsn: t.string({ required: true }),
     quantity: t.field({ type: "Quantity", required: true }),
+    unit: t.string({ description: "The bigger unit of the item. Left out for its own." }),
     rate: t.field({ type: "Paise", required: true }),
     discount: t.int({ required: true }),
     gstRate: t.int({ required: true }),

@@ -11,6 +11,7 @@ import { formatRate } from "@/shared/gst"
 import { OUTSIDE_INDIA, stateName } from "@/shared/india"
 import { amountInWords, formatMoney, formatQuantity } from "@/shared/money"
 import { batchesText } from "@/shared/trade/batch"
+import { ONE, piecesText } from "@/shared/trade/units"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
 import type { PartyCopy } from "../db/schema"
 import type { getDocument } from "../modules/documents/document-list.service"
@@ -405,6 +406,9 @@ function Lines({ document }: { document: TradePaper["document"] }) {
               <Text style={[s.right, s.gray]}>
                 {formatQuantity(line.quantity)} {line.unit} x {formatMoney(line.rate)}
               </Text>
+              {line.perUnit !== ONE && (
+                <Text style={[s.right, s.gray]}>{piecesText(line)}</Text>
+              )}
               {line.discount > 0 && (
                 <Text style={[s.right, s.gray]}>less {formatRate(line.discount)}</Text>
               )}

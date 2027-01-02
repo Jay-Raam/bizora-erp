@@ -197,6 +197,9 @@ function readItem({ line, values }: ImportRow) {
     unit: UNITS.find((unit) => unit === values.unit.toLowerCase()) ?? values.unit,
     // A spreadsheet drops the first 0 of codes such as 0401.
     hsn: /^(\d{3}|\d{5}|\d{7})$/.test(values.hsn) ? `0${values.hsn}` : values.hsn,
+    packUnit: values.packUnit.toLowerCase(),
+    packSize:
+      values.packSize === "" ? null : (parseQuantity(values.packSize) ?? Number.NaN),
     barcode: values.barcode,
     saleRate: numberOr(values.saleRate, parseRupees),
     purchaseRate: numberOr(values.purchaseRate, parseRupees),

@@ -17,6 +17,9 @@ export const itemSchema = z
       .max(120, "Use 120 characters at most."),
     kind: z.enum(["goods", "service"]),
     unit: z.enum(UNITS, "Choose a unit."),
+    /** Both left out, they stay as they were. An empty unit takes the bigger one away. */
+    packUnit: z.enum([...UNITS, ""]).optional(),
+    packSize: z.number("Enter how many.").int().min(1, "Above 0.").nullish(),
     hsn: z
       .string()
       .trim()
@@ -41,6 +44,11 @@ export const itemSchema = z
         message: "Services have no stock.",
       })
     }
+    const wrong = (path: string, message: string) =>
+      context.addIssue({ code: "custom", path: [path], message })
+    if (item.packUnit && !item.packSize) wrong("packSize", "Enter how many are in it.")
+    if (item.packUnit && item.packUnit === item.unit)
+      wrong("packUnit", "Choose another unit than the one it is counted in.")
     if (item.tracksBatches && !item.tracksStock) {
       context.addIssue({
         code: "custom",
@@ -65,6 +73,10 @@ export const itemFormSchema = z
     name: z.string(),
     kind: z.enum(["goods", "service"]),
     unit: z.enum(UNITS, "Choose a unit."),
+    packUnit: z.enum([...UNITS, ""]).optional(),
+    packSize: optionalQuantityText
+      .transform((size): number | null => size || null)
+      .optional(),
     hsn: z.string(),
     barcode: z.string().optional(),
     saleRate: amountText,

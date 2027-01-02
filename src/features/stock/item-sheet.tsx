@@ -57,6 +57,8 @@ export function ItemSheet({
       name: item?.name ?? "",
       kind: item?.kind ?? "goods",
       unit: (item?.unit ?? "pcs") as ItemFormInput["unit"],
+      packUnit: (item?.packUnit ?? "") as ItemFormInput["packUnit"],
+      packSize: item?.packSize ? formatQuantity(item.packSize) : "",
       hsn: item?.hsn ?? "",
       barcode: item?.barcode ?? "",
       saleRate: toRupeesText(item?.saleRate ?? 0),
@@ -69,9 +71,9 @@ export function ItemSheet({
     },
   })
   const { errors, isSubmitting } = form.formState
-  const [kind, tracksStock, gstFrom] = useWatch({
+  const [kind, tracksStock, gstFrom, unit, packUnit] = useWatch({
     control: form.control,
-    name: ["kind", "tracksStock", "gstFrom"],
+    name: ["kind", "tracksStock", "gstFrom", "unit", "packUnit"],
   })
 
   const submit = form.handleSubmit(async (values) => {
@@ -133,7 +135,11 @@ export function ItemSheet({
               ]}
               onPick={(next) => {
                 form.setValue("tracksStock", next === "goods")
-                if (next !== "goods") form.setValue("tracksBatches", false)
+                if (next !== "goods") {
+                  form.setValue("tracksBatches", false)
+                  form.setValue("packUnit", "")
+                  form.setValue("packSize", "")
+                }
               }}
             />
           )}
@@ -150,6 +156,34 @@ export function ItemSheet({
             registration={form.register("hsn")}
             error={errors.hsn}
           />
+          {kind === "goods" && (
+            <SelectField
+              control={form.control}
+              name="packUnit"
+              label="Also comes in"
+              hint="To buy or sell boxes and count pieces."
+              emptyValue="none"
+              options={[
+                { value: "none", label: "No bigger unit" },
+                ...UNITS.filter((one) => one !== unit).map((one) => ({
+                  value: one,
+                  label: one,
+                })),
+              ]}
+              onPick={(next) => next === "" && form.setValue("packSize", "")}
+            />
+          )}
+          {kind === "goods" && packUnit !== "" && (
+            <TextField
+              label={`How many ${unit} in one ${packUnit}`}
+              hint="Papers you wrote before keep their number."
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="12"
+              registration={form.register("packSize")}
+              error={errors.packSize}
+            />
+          )}
           {kind === "goods" && (
             <TextField
               className="sm:col-span-2"

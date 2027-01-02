@@ -41,6 +41,7 @@ import { DocumentFields } from "./document-fields"
 import type { EditLevel } from "./locked"
 import { DocumentLines, EMPTY_ITEM, BATCH_ON } from "./document-lines"
 import { hasParts } from "@/shared/trade/order-parts"
+import { ONE } from "@/shared/trade/units"
 import { DocumentTotals } from "./document-totals"
 
 type Draft = DocumentQuery["document"]
@@ -290,6 +291,7 @@ function fromDraft(draft: Draft): DocumentFormInput {
       description: line.itemId ? "" : line.description,
       hsn: line.hsn,
       quantity: formatQuantity(line.quantity),
+      unit: line.perUnit === ONE ? "" : line.unit,
       rate: toRupeesText(line.rate),
       discount: line.discount === 0 ? "" : String(line.discount / 100),
       gstRate: String(line.gstRate),

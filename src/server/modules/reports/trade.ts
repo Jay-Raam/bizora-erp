@@ -530,7 +530,7 @@ async function openValues(
   for (const { id, orderId, quantity, amount } of lines)
     values.set(
       orderId,
-      (values.get(orderId) ?? 0) + shareOf(amount, left.get(id) ?? 0, quantity)
+      (values.get(orderId) ?? 0) + shareOf(amount, left.get(id)?.quantity ?? 0, quantity)
     )
   return values
 }

@@ -1002,6 +1002,9 @@ export const items = pgTable(
     name: text("name").notNull(),
     kind: text("kind", { enum: ["goods", "service"] }).notNull(),
     unit: text("unit").notNull(),
+    /** A bigger unit it also comes in, such as a box, and how many of the other are in it. */
+    packUnit: text("pack_unit").notNull().default(""),
+    packSize: thousandths("pack_size"),
     /** HSN for goods, SAC for services. */
     hsn: text("hsn").notNull(),
     /** What a scanner reads. Empty for none. */
@@ -1527,6 +1530,9 @@ export const documentLines = pgTable(
     description: text("description").notNull(),
     hsn: text("hsn").notNull().default(""),
     unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is, and the name of that unit. */
+    perUnit: thousandths("per_unit").notNull().default(1000),
+    baseUnit: text("base_unit").notNull().default(""),
     quantity: thousandths("quantity").notNull(),
     rate: paise("rate").notNull(),
     discount: basisPoints("discount").notNull().default(0),
@@ -1550,7 +1556,7 @@ export const documentLines = pgTable(
     unique("document_lines_order").on(table.documentId, table.lineNumber),
     index("document_lines_item").on(table.orgId, table.itemId),
     index("document_lines_source").on(table.sourceLineId),
-    check("document_lines_quantity", sql`${table.quantity} > 0`),
+    check("document_lines_quantity", sql`${table.quantity} > 0 and ${table.perUnit} > 0`),
     foreignKey({
       columns: [table.orgId, table.documentId],
       foreignColumns: [documents.orgId, documents.id],

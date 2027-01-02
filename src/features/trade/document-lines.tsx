@@ -19,6 +19,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { PickedBatch, TypedBatch } from "@/features/stock/batch-fields"
 import { ItemSelect, type ItemRow } from "@/features/stock/item-select"
 import { ScanBox } from "@/features/stock/scan-box"
@@ -39,6 +40,7 @@ import {
   movesGoods,
 } from "@/shared/trade/document-kinds"
 import type { DocumentFormInput } from "@/shared/trade/document.schema"
+import { ONE, piecesOf, rateOfPack, rateOfPiece } from "@/shared/trade/units"
 import { parsePercent } from "@/shared/typed-numbers"
 import { Locked, type EditLevel } from "./locked"
 import { useCustomerRates } from "./use-customer-rates"
@@ -53,6 +55,7 @@ export const EMPTY_ITEM: Line = {
   description: "",
   hsn: "",
   quantity: "1",
+  unit: "",
   rate: "",
   discount: "",
   gstRate: "1800",
@@ -90,7 +93,8 @@ export function DocumentLines({
       return `${item.name} is not counted in stock, so it cannot go on this paper.`
     const now = getValues("lines")
     const there = now.findIndex(
-      (line) => line.type === "item" && line.item?.id === item.id
+      // A scan is one piece, so a line in boxes stays as it is.
+      (line) => line.type === "item" && line.item?.id === item.id && line.unit === ""
     )
     if (there >= 0) {
       const quantity = formatQuantity((parseQuantity(now[there].quantity) ?? 0) + 1_000)
@@ -176,6 +180,7 @@ function LineFields({
   const { control } = useFormContext<DocumentFormInput>()
   const line = useWatch({ control, name: `lines.${index}` })
   const item = line.item ? items.get(line.item.id) : undefined
+  const pieces = piecesIn(line.quantity, line.unit, item)
   const amount = lineAmounts(
     {
       quantity: parseQuantity(line.quantity) ?? 0,
@@ -205,7 +210,16 @@ function LineFields({
           index={index}
           name="quantity"
           label="Quantity"
-          after={line.type === "item" ? item?.unit : undefined}
+          after={
+            line.type === "item" &&
+            item &&
+            (item.packUnit || line.unit ? (
+              <UnitPicker index={index} item={item} />
+            ) : (
+              item.unit
+            ))
+          }
+          hint={item && line.unit ? `${formatQuantity(pieces)} ${item.unit}` : undefined}
           className="col-span-3 @lg:col-span-1"
         />
       </Locked>
@@ -316,16 +330,16 @@ function ItemField({
   const { branches } = useWorkspace()
   const { suggestRate } = useCustomerRates()
   const error = useLineErrors(index)?.item as FieldErrorType | undefined
-  const [branchId, quantity] = useWatch({
+  const [branchId, quantity, unit] = useWatch({
     control,
-    name: ["branchId", `lines.${index}.quantity`],
+    name: ["branchId", `lines.${index}.quantity`, `lines.${index}.unit`],
   })
   const isSale = DOCUMENT_KINDS[kind].side === "sales"
   const short =
     isSale &&
     !hasMoved &&
     item?.tracksStock &&
-    (parseQuantity(quantity) ?? 0) > item.stock
+    piecesIn(quantity, unit, item) > item.stock
 
   return (
     <Controller
@@ -341,6 +355,7 @@ function ItemField({
             value={field.value}
             onChange={(picked) => {
               field.onChange(picked && { id: picked.id, name: picked.name })
+              setValue(`lines.${index}.unit`, "")
               setValue(`lines.${index}.batch`, "")
               setValue(`lines.${index}.expiresOn`, "")
               const rate = isSale ? picked?.saleRate : picked?.purchaseRate
@@ -436,19 +451,62 @@ function OtherFields({ kind, index }: { kind: DocumentKind; index: number }) {
   )
 }
 
+/** What was typed, in the unit that the stock is counted in. */
+const piecesIn = (quantity: string, unit: string, item: ItemRow | undefined) =>
+  piecesOf({
+    quantity: parseQuantity(quantity) ?? 0,
+    perUnit: unit && item?.packSize ? item.packSize : ONE,
+  })
+
+/** Pieces or boxes. The rate follows, because it is for one of them. */
+function UnitPicker({ index, item }: { index: number; item: ItemRow }) {
+  const { control, getValues, setValue } = useFormContext<DocumentFormInput>()
+  const unit = useWatch({ control, name: `lines.${index}.unit` })
+  const size = item.packSize
+  function change(next: string) {
+    setValue(`lines.${index}.unit`, next, { shouldDirty: true })
+    const rate = parseRupees(getValues(`lines.${index}.rate`))
+    if (rate === null || !size) return
+    setValue(
+      `lines.${index}.rate`,
+      toRupeesText(next ? rateOfPack(rate, size) : rateOfPiece(rate, size)),
+      { shouldDirty: true }
+    )
+  }
+  return (
+    <NativeSelect
+      size="sm"
+      aria-label="Unit"
+      className="-mr-1.5 [&>select]:border-0 [&>select]:bg-transparent [&>select]:pr-7 [&>select]:pl-1 dark:[&>select]:bg-transparent"
+      value={unit}
+      onChange={(event) => change(event.target.value)}
+    >
+      <NativeSelectOption value="">{item.unit}</NativeSelectOption>
+      {/* One that the paper has stays, also when the item no longer comes in it. */}
+      {[...new Set([item.packUnit, unit])].filter(Boolean).map((one) => (
+        <NativeSelectOption key={one} value={one}>
+          {one}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  )
+}
+
 function NumberField({
   index,
   name,
   label,
   before,
   after,
+  hint,
   className,
 }: {
   index: number
   name: "quantity" | "rate" | "discount"
   label: string
   before?: string
-  after?: string
+  after?: React.ReactNode
+  hint?: string
   className: string
 }) {
   const { register } = useFormContext<DocumentFormInput>()
@@ -476,6 +534,7 @@ function NumberField({
           </InputGroupAddon>
         )}
       </InputGroup>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       <FieldError errors={[error]} />
     </Field>
   )

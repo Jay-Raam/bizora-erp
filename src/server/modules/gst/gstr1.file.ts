@@ -22,6 +22,13 @@ const UNIT_CODES: Record<string, string> = {
   g: "GMS",
   l: "LTR",
   box: "BOX",
+  pack: "PAC",
+  carton: "CTN",
+  bag: "BAG",
+  bundle: "BDL",
+  bottle: "BTL",
+  roll: "ROL",
+  dozen: "DOZ",
   pair: "PRS",
   set: "SET",
 }

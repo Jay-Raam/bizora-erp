@@ -12,6 +12,7 @@ import {
 } from "@/shared/trade/document-kinds"
 import type { DocumentValues, NoteValues } from "@/shared/trade/document.schema"
 import { hasParts } from "@/shared/trade/order-parts"
+import { ONE, piecesOf, rateOfPiece } from "@/shared/trade/units"
 import { documentLines, documents, type DocumentStatus } from "../../db/schema"
 import { AppError } from "../../errors"
 import type { Workspace } from "../access/workspace"
@@ -222,7 +223,7 @@ async function checkGoods(workspace: Workspace, document: Document) {
   const quantities = (list: typeof lines) => {
     const byItem = new Map<string, number>()
     for (const line of list)
-      byItem.set(line.itemId!, (byItem.get(line.itemId!) ?? 0) + line.quantity)
+      byItem.set(line.itemId!, (byItem.get(line.itemId!) ?? 0) + piecesOf(line))
     return JSON.stringify([...byItem].sort())
   }
   if (quantities(counted) !== quantities(received))
@@ -395,8 +396,21 @@ async function linesToGoOn(
   const all = await loadLines(workspace, source.id)
   const left = inParts ? await leftOnOrders(workspace, [source.id]) : null
   const open = all.flatMap((line) => {
-    const quantity = left?.get(line.id) ?? line.quantity
-    return quantity > 0 ? [{ ...line, quantity }] : []
+    const pieces = left ? (left.get(line.id)?.pieces ?? 0) : piecesOf(line)
+    if (pieces === 0) return []
+    if (pieces === piecesOf(line)) return [line]
+    // Whole boxes stay boxes. An opened one goes on in pieces.
+    return pieces % line.perUnit === 0
+      ? [{ ...line, quantity: (pieces / line.perUnit) * ONE }]
+      : [
+          {
+            ...line,
+            quantity: pieces,
+            rate: rateOfPiece(line.rate, line.perUnit),
+            unit: line.baseUnit,
+            perUnit: ONE,
+          },
+        ]
   })
   if (open.length === 0)
     throw conflict("Everything on this order is on another document already.")
@@ -500,13 +514,16 @@ async function takeBackLines(
     }
     const part = (amount: number) =>
       shareOf(amount, after, line.quantity) - shareOf(amount, before, line.quantity)
-    const { itemId, accountId, description, hsn, unit, rate, discount, gstRate } = line
+    const { itemId, accountId, description, hsn, rate, discount, gstRate } = line
+    const { unit, perUnit, baseUnit } = line
     return {
       itemId,
       accountId,
       description,
       hsn,
       unit,
+      perUnit,
+      baseUnit,
       rate,
       discount,
       gstRate,

@@ -4,6 +4,7 @@ import type { IsoDate } from "@/shared/dates"
 import { documentNumber } from "@/shared/gst"
 import { sum, type Paise } from "@/shared/money"
 import { nextParts, type BatchPart } from "@/shared/trade/batch"
+import { piecesOf } from "@/shared/trade/units"
 import {
   DOCUMENT_KINDS,
   isNote,
@@ -203,7 +204,7 @@ async function postReceipt(
     },
     lines.map((line, index) => ({
       itemId: line.itemId!,
-      quantity: line.quantity,
+      quantity: piecesOf(line),
       type: "in" as const,
       cost: values[index],
       batch: typedBatch(line),
@@ -243,7 +244,7 @@ async function postDelivery(
     },
     lines.map((line) => ({
       itemId: line.itemId!,
-      quantity: line.quantity,
+      quantity: piecesOf(line),
       type: "out" as const,
       cost: 0,
       batch: typedBatch(line),
@@ -274,12 +275,12 @@ function shareCosts(lines: Line[], delivered: Line[]): Map<string, Paise> {
   const costs = new Map<string, Paise>()
   for (const itemId of new Set(lines.map((line) => line.itemId))) {
     const own = lines.filter((line) => line.itemId === itemId)
-    let quantity = sum(own.map((line) => line.quantity))
+    let quantity = sum(own.map(piecesOf))
     let cost = sum(delivered.filter((line) => line.itemId === itemId).map((l) => l.cost))
     for (const line of own) {
-      const share = quantity === 0 ? 0 : Math.round((cost * line.quantity) / quantity)
+      const share = quantity === 0 ? 0 : Math.round((cost * piecesOf(line)) / quantity)
       costs.set(line.id, share)
-      quantity -= line.quantity
+      quantity -= piecesOf(line)
       cost -= share
     }
   }
@@ -295,7 +296,7 @@ function shareBatches(lines: Line[], moved: Line[]): Map<string, BatchPart[]> {
       .filter((one) => one.itemId === line.itemId)
       .flatMap((one) => one.batches)
     const before = gone.get(line.itemId!) ?? []
-    const parts = nextParts(all, before, line.quantity)
+    const parts = nextParts(all, before, piecesOf(line))
     shared.set(line.id, parts)
     gone.set(line.itemId!, [...before, ...parts])
   }
@@ -337,7 +338,7 @@ async function batchesTakenBack(
         earlier
           .filter((one) => one.sourceId === line.sourceLineId)
           .flatMap((one) => one.batches),
-        line.quantity
+        piecesOf(line)
       ),
     ])
   )
@@ -379,7 +380,7 @@ async function post(
     },
     moving.map((line) => ({
       itemId: line.itemId!,
-      quantity: line.quantity,
+      quantity: piecesOf(line),
       type,
       cost: costOf(line),
       ...(back ? { parts: back.get(line.id) ?? [] } : { batch: typedBatch(line) }),
@@ -509,9 +510,9 @@ export async function unpostDocument(
       source,
       label: `${document.number}, cancelled`,
     },
-    moved.map(({ itemId, quantity, cost, batches }) => ({
+    moved.map(({ itemId, cost, batches, ...line }) => ({
       itemId: itemId!,
-      quantity,
+      quantity: piecesOf(line),
       type: cameIn ? "back" : "in",
       cost,
       parts: batches,
@@ -568,9 +569,9 @@ export async function repostBill(
       source: { type: "bill", id: before.id },
       label: `${before.number}, changed`,
     },
-    moved.map(({ itemId, quantity, cost, batches }) => ({
+    moved.map(({ itemId, cost, batches, ...line }) => ({
       itemId: itemId!,
-      quantity,
+      quantity: piecesOf(line),
       type: "back",
       cost,
       parts: batches,

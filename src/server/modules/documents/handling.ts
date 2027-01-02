@@ -12,7 +12,7 @@ import type { Workspace } from "../access/workspace"
 import { findOpenContact } from "../contacts/contacts.service"
 import { findChanges, recordHistory } from "../history/record"
 import { findBranch } from "../organisation/organisation.service"
-import { priceDocument } from "./pricing"
+import { priceDocument, type PricingLine } from "./pricing"
 import { lockDocuments, type Document } from "./settling"
 
 export type Doing = "view" | "add" | "edit" | "delete"
@@ -83,7 +83,7 @@ export const describe = (document: Document) => ({
 export async function price(
   workspace: Workspace,
   kind: DocumentKind,
-  values: DocumentValues
+  values: Omit<DocumentValues, "lines"> & { lines: PricingLine[] }
 ) {
   const branch = await findBranch(workspace, values.branchId, true)
   const contact = await findOpenContact(

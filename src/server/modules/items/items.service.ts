@@ -32,6 +32,7 @@ const LABELS = {
   code: "Code",
   name: "Name",
   unit: "Unit",
+  pack: "Bigger unit",
   hsn: "HSN or SAC",
   barcode: "Barcode",
   sale: "Selling rate",
@@ -46,6 +47,9 @@ const describe = (item: Item, gst: string) => ({
   sale: formatMoney(item.saleRate),
   purchase: formatMoney(item.purchaseRate),
   reorder: formatQuantity(item.reorderLevel),
+  pack: item.packUnit
+    ? `${item.packUnit} of ${formatQuantity(item.packSize ?? 0)} ${item.unit}`
+    : null,
   batches: item.tracksBatches ? "Yes" : null,
   gst,
 })
@@ -53,9 +57,15 @@ const describe = (item: Item, gst: string) => ({
 export async function saveItem(
   workspace: Workspace,
   id: string | null,
-  { gstRate, gstFrom, ...values }: ItemValues
+  { gstRate, gstFrom, packUnit, packSize, ...typed }: ItemValues
 ): Promise<string> {
   const { tx, access } = workspace
+  // The size goes along with its unit, in both directions.
+  const pack =
+    packUnit === undefined
+      ? {}
+      : { packUnit, packSize: packUnit === "" ? null : (packSize ?? null) }
+  const values = { ...typed, ...pack }
   const orgId = access.organisation.id
   const before = id ? await lockItem(workspace, id) : null
   const branchIds = before ? before.branchIds : newList(workspace)
@@ -97,6 +107,7 @@ export async function saveItem(
       ? await tx
           .update(items)
           .set({
+            ...pack,
             name,
             unit,
             hsn,

@@ -184,7 +184,7 @@ export async function getDocument(workspace: Workspace, id: string) {
     lines: lines.map((line) => ({
       ...line,
       account: costAccounts.find((entry) => entry.id === line.accountId)?.name ?? null,
-      left: open?.get(line.id) ?? line.quantity - (taken.get(line.id) ?? 0),
+      left: open?.get(line.id)?.quantity ?? line.quantity - (taken.get(line.id) ?? 0),
     })),
     settledBy: await settledWith(workspace, id),
     edit: await editLock(workspace, document),

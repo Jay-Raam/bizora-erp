@@ -27,6 +27,8 @@ const lineSchema = z
     description: z.string().trim().max(300, "Use 300 characters at most."),
     hsn: z.string().trim().max(8),
     quantity: z.number("Enter a quantity.").int().min(1, "Must be above 0."),
+    /** The bigger unit of the item. Left out or empty for the one it is counted in. */
+    unit: z.string().trim().max(20).optional(),
     rate: z.number("Enter a rate.").int().min(0, "0 or more.").max(MAX_AMOUNT),
     discount: z
       .number("Enter 0 or more.")
@@ -103,6 +105,7 @@ const lineFormSchema = z
     description: z.string().trim().max(300, "Use 300 characters at most."),
     hsn: z.string().trim().max(8, "Use 8 digits at most."),
     quantity: quantityText.refine((quantity) => quantity > 0, "Must be above 0."),
+    unit: z.string(),
     rate: amountText,
     discount: percentText,
     gstRate: z.string(),

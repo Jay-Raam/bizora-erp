@@ -34,6 +34,7 @@ import { formatDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { formatMoney, formatQuantity, sum } from "@/shared/money"
 import { DOCUMENT_KINDS, type DocumentKind } from "@/shared/trade/document-kinds"
+import { inPacks } from "@/shared/trade/units"
 import { ItemBatches } from "./item-batches"
 import { ItemSheet } from "./item-sheet"
 import { LabelsDialog } from "./labels-dialog"
@@ -65,6 +66,9 @@ export function ItemPage({ id }: { id: string }) {
           <p className="mt-1 text-4xl font-semibold tracking-tight">
             {formatQuantity(stock)} {item.unit}
           </p>
+          {inPacks(stock, item) && (
+            <p className="mt-1 text-sm text-muted-foreground">{inPacks(stock, item)}</p>
+          )}
         </div>
       )}
       <Actions item={item} hasStock={stock > 0} />
@@ -78,6 +82,12 @@ export function ItemPage({ id }: { id: string }) {
           },
           { label: item.kind === "service" ? "SAC" : "HSN", value: item.hsn },
           { label: "Barcode", value: item.barcode },
+          {
+            label: "Also comes in",
+            value:
+              item.packUnit &&
+              `${item.packUnit} of ${formatQuantity(item.packSize ?? 0)} ${item.unit}`,
+          },
           {
             label: "Order again at",
             value:

@@ -217,11 +217,16 @@ export async function ratesFor(
   workspace: Workspace,
   contactId: string | null,
   itemIds: string[]
-): Promise<{ itemId: string; rate: Paise }[]> {
+): Promise<{ itemId: string; rate: Paise; packSize: number | null }[]> {
   const { tx } = workspace
   const list = contactId ? await listOf(workspace, contactId) : null
   const rows = await tx
-    .select({ itemId: items.id, normal: items.saleRate, own: priceListRates.rate })
+    .select({
+      itemId: items.id,
+      normal: items.saleRate,
+      own: priceListRates.rate,
+      packSize: items.packSize,
+    })
     .from(items)
     .leftJoin(
       priceListRates,
@@ -233,8 +238,9 @@ export async function ratesFor(
         : sql`false`
     )
     .where(and(eq(items.orgId, orgOf(workspace)), inArray(items.id, itemIds)))
-  return rows.map(({ itemId, normal, own }) => ({
+  return rows.map(({ itemId, normal, own, packSize }) => ({
     itemId,
+    packSize,
     rate: rateOnList(normal, list?.change ?? 0, own),
   }))
 }

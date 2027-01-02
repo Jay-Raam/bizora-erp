@@ -224,6 +224,11 @@ function Lines({ document }: { document: TradeDocument }) {
               </TableCell>
               <TableCell className="text-right">
                 {formatQuantity(line.quantity)} {line.unit}
+                {line.pieces && (
+                  <span className="block text-xs text-muted-foreground">
+                    {line.pieces}
+                  </span>
+                )}
                 {hasParts(document.kind) &&
                   document.status === "open" &&
                   line.left < line.quantity && (

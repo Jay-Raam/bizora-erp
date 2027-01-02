@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm"
 import { formatDate } from "@/shared/dates"
 import { formatMoney, formatQuantity } from "@/shared/money"
 import type { DocumentValues } from "@/shared/trade/document.schema"
+import { ONE } from "@/shared/trade/units"
 import { documentLines, documents } from "../../db/schema"
 import { AppError } from "../../errors"
 import type { Workspace } from "../access/workspace"
@@ -22,6 +23,7 @@ import {
   titleOf,
 } from "./handling"
 import { loadLines, movedBefore, repostBill } from "./posting"
+import type { PricingLine } from "./pricing"
 import { findTds } from "../tds/work-out"
 import type { Document } from "./settling"
 
@@ -81,6 +83,7 @@ const facts = (line: Line | Priced["lines"][number]) => [
   line.description,
   line.hsn,
   line.quantity,
+  line.perUnit,
   line.batch,
   line.expiresOn,
   line.rate,
@@ -120,13 +123,26 @@ async function prepare(
   if (document.kind === "bill" && header.reference === "")
     throw new AppError("INVALID", "Enter the vendor's own bill number.", "reference")
 
-  let lines = level === "all" ? typed.lines : null
+  // A bill that is corrected keeps the size that its boxes had.
+  let lines: PricingLine[] | null =
+    level === "all"
+      ? typed.lines.map((line) => ({
+          ...line,
+          perUnit: old.find(
+            (one) =>
+              one.itemId === line.itemId && one.unit === line.unit && one.perUnit !== ONE
+          )?.perUnit,
+        }))
+      : null
   if (level === "rates") {
     const same =
       typed.lines.length === old.length &&
       typed.lines.every(
         (line, index) =>
-          line.itemId === old[index].itemId && line.quantity === old[index].quantity
+          line.itemId === old[index].itemId &&
+          line.quantity === old[index].quantity &&
+          // An empty unit means the one it is counted in.
+          (line.unit || old[index].baseUnit || old[index].unit) === old[index].unit
       )
     if (!same)
       throw conflict(
@@ -138,6 +154,8 @@ async function prepare(
       description: line.description,
       hsn: line.hsn,
       quantity: line.quantity,
+      unit: line.unit,
+      perUnit: line.perUnit,
       batch: line.batch,
       expiresOn: line.expiresOn,
       rate: typed.lines[index].rate,

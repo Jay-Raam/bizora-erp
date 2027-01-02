@@ -162,6 +162,8 @@ query Document($at: PlaceInput!, $id: ID!) {
       description
       hsn
       unit
+      perUnit
+      pieces
       batch
       expiresOn
       moved

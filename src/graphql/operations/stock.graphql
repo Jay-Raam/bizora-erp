@@ -30,6 +30,8 @@ query Items(
       name
       kind
       unit
+      packUnit
+      packSize
       hsn
       barcode
       saleRate
@@ -50,6 +52,8 @@ query Item($at: PlaceInput!, $id: ID!) {
     name
     kind
     unit
+    packUnit
+    packSize
     hsn
     barcode
     saleRate

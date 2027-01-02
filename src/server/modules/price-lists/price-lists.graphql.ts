@@ -48,11 +48,12 @@ const ListType = builder.objectRef<List>("PriceList").implement({
   }),
 })
 const CustomerRate = builder
-  .objectRef<{ itemId: string; rate: number }>("CustomerRate")
+  .objectRef<{ itemId: string; rate: number; packSize: number | null }>("CustomerRate")
   .implement({
     fields: (t) => ({
       itemId: t.exposeID("itemId"),
-      rate: t.expose("rate", { type: "Paise" }),
+      rate: t.expose("rate", { type: "Paise", description: "For one of its own unit." }),
+      packSize: t.expose("packSize", { type: "Quantity", nullable: true }),
     }),
   })
 const ListInput = builder.inputType("PriceListInput", {

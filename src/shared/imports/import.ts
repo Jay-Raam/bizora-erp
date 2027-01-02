@@ -101,6 +101,8 @@ export const IMPORTS: Record<
       },
       { key: "tracksStock", heading: "Count stock", example: "yes" },
       { key: "reorderLevel", heading: "Order again below", example: "10" },
+      { key: "packUnit", heading: "Bigger unit", also: ["Pack unit"], example: "box" },
+      { key: "packSize", heading: "How many in it", also: ["Pack size"], example: "12" },
       {
         key: "barcode",
         heading: "Barcode",
