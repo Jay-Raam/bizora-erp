@@ -38,6 +38,7 @@ import { checkCreditLimit, findOpenContact } from "../contacts/contacts.service"
 import { whileMonthOpen } from "../gst/tax-month"
 import { findChanges } from "../history/record"
 import { checkBooksOpen } from "../ledger/ledger.service"
+import { hasExtraCosts } from "../stock/extra-costs.service"
 import { findTds, tdsKindOf, updateTds } from "../tds/work-out"
 import { findShipTo } from "../organisation/profile.service"
 import {
@@ -323,6 +324,10 @@ export async function cancelDocument(workspace: Workspace, id: string) {
       throw conflict(`This ${label} is already paid or reduced. Cancel that first.`)
     if (await findDerived(workspace, id))
       throw conflict(`Another document was made from this ${label}. Cancel that first.`)
+    if (await hasExtraCosts(workspace, id))
+      throw conflict(
+        "Freight of this bill is in the cost of goods. Take that back first."
+      )
   }
   await unpostDocument(workspace, document, todayInIndia())
   await whileMonthOpen(() => setStatus(workspace, id, "cancelled"))

@@ -25,6 +25,7 @@ import { METHODS } from "../../shared/accounting/depreciation"
 import { ALL_TDS_KINDS } from "../../shared/tds"
 import type { BatchPart } from "../../shared/trade/batch"
 import { DEDUCTIONS } from "../../shared/trade/deduction"
+import type { ExtraCostPart } from "../../shared/trade/extra-cost"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
 import { EVERY } from "../../shared/trade/recurring"
 import { EXPENSE_STATUSES } from "../../shared/trade/expense.schema"
@@ -3066,6 +3067,65 @@ export const assetRunLines = pgTable(
     foreignKey({
       columns: [table.orgId, table.assetId],
       foreignColumns: [assets.orgId, assets.id],
+    }),
+  ]
+)
+
+/** Freight and the like, moved from an expense to the cost of the goods on a bill. */
+export const extraCosts = pgTable(
+  "extra_costs",
+  {
+    id: id(),
+    orgId: orgId(),
+    branchId: uuid("branch_id").notNull(),
+    /** The bill of the goods. */
+    documentId: uuid("document_id").notNull(),
+    /** Where it was written down first: a line of a bill, or an expense. */
+    sourceLineId: uuid("source_line_id"),
+    expenseId: uuid("expense_id"),
+    accountId: uuid("account_id").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    amount: paise("amount").notNull(),
+    parts: jsonb("parts").$type<ExtraCostPart[]>().notNull(),
+    entryId: uuid("entry_id").notNull(),
+    cancelledAt: moment("cancelled_at"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("extra_costs_document").on(table.documentId),
+    index("extra_costs_line").on(table.sourceLineId),
+    index("extra_costs_expense").on(table.expenseId),
+    check("extra_costs_amount", sql`${table.amount} > 0`),
+    check(
+      "extra_costs_source",
+      sql`num_nonnulls(${table.sourceLineId}, ${table.expenseId}) = 1`
+    ),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.sourceLineId],
+      foreignColumns: [documentLines.orgId, documentLines.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.expenseId],
+      foreignColumns: [expenses.orgId, expenses.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.accountId],
+      foreignColumns: [accounts.orgId, accounts.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.entryId],
+      foreignColumns: [journalEntries.orgId, journalEntries.id],
     }),
   ]
 )

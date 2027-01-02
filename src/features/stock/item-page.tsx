@@ -257,8 +257,11 @@ function Movements({ item }: { item: StockItem }) {
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">{row.branch}</TableCell>
                 <TableCell className="text-right">
-                  {row.quantity > 0 ? "+" : "−"}
-                  {formatQuantity(Math.abs(row.quantity))}
+                  {row.quantity === 0 ? (
+                    <span className="text-muted-foreground">Cost only</span>
+                  ) : (
+                    `${row.quantity > 0 ? "+" : "−"}${formatQuantity(Math.abs(row.quantity))}`
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   {formatQuantity(row.quantityAfter)}

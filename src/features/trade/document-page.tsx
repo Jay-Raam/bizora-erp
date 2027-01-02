@@ -20,6 +20,7 @@ import { RecordHistory } from "@/features/history/record-history"
 import { useWorkspace } from "@/features/workspace/workspace-context"
 import {
   CancelDeductionDocument,
+  CancelExtraCostDocument,
   DocumentDocument,
   type DocumentQuery,
 } from "@/graphql/generated/graphql"
@@ -78,6 +79,7 @@ export function DocumentPage({ kind, id }: { kind: DocumentKind; id: string }) {
       <Details document={document} />
       <Lines document={document} />
       <CreditsPanel document={document} />
+      <Costs document={document} />
       <Money document={document} />
       <DocumentExtras document={document} />
       <RecordHistory entityType={document.kind} entityId={document.id} />
@@ -286,6 +288,59 @@ function Lines({ document }: { document: TradeDocument }) {
 }
 
 /** Payments and notes used here, and documents made from this one. */
+/** Freight in the cost of these goods, or given to others from here. */
+function Costs({ document }: { document: TradeDocument }) {
+  const { settings, branches, basePath } = useWorkspace()
+  const takeBack = useChange(CancelExtraCostDocument, "Taken back")
+  const slug = branches.find((branch) => branch.id === document.branchId)?.slug
+  const may = slug !== undefined && settings.can("bill.delete", slug)
+  if (document.costs.length === 0) return null
+  return (
+    <section>
+      <h2 className="mb-2 text-lg font-semibold tracking-tight">
+        Freight in the cost of goods
+      </h2>
+      <ul className="flex flex-col divide-y border-y text-sm">
+        {document.costs.map((cost) => {
+          const text = `${cost.isHere ? "" : "To the goods of "}${cost.label}`
+          return (
+            <li key={cost.id} className="flex items-center justify-between gap-4 py-3">
+              <span>
+                {cost.otherId && cost.otherId !== document.id ? (
+                  <Link
+                    href={`${basePath}${DOCUMENT_KINDS.bill.path}/${cost.otherId}`}
+                    className="font-medium underline-offset-4 hover:underline"
+                  >
+                    {text}
+                  </Link>
+                ) : (
+                  text
+                )}
+                <span className="block text-muted-foreground">
+                  {formatDate(cost.date)}
+                </span>
+              </span>
+              <span className="flex items-center gap-2">
+                {formatMoney(cost.amount)}
+                {may && (
+                  <ConfirmButton
+                    label="Take back"
+                    title="Take this out of the cost of goods?"
+                    description="It becomes an expense again. What was sold meanwhile gives its part back too."
+                    confirmLabel="Take it back"
+                    disabled={takeBack.isPending}
+                    onConfirm={() => takeBack.mutate({ at: settings.at, id: cost.id })}
+                  />
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 /** A part that was closed without money, with a way back. */
 function Deduction({
   document,

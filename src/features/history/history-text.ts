@@ -90,6 +90,8 @@ const ACTIONS: Record<string, string> = {
   "item.batch": "Corrected a batch",
   "deduction.added": "Settled without money",
   "deduction.cancelled": "Took back a settlement without money",
+  "bill.costAdded": "Added a cost to the goods of a bill",
+  "bill.costTakenBack": "Took a cost back from the goods of a bill",
   "contact.changed": "Changed a customer or vendor",
   "contact.statementEmailed": "Emailed a statement to a customer",
   "contact.closed": "Closed a customer or vendor",

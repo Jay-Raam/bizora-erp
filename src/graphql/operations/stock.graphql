@@ -257,3 +257,20 @@ query Batches(
 mutation ChangeBatch($at: PlaceInput!, $id: ID!, $number: String!, $expiresOn: Day) {
   changeBatch(at: $at, id: $id, number: $number, expiresOn: $expiresOn)
 }
+query CostChoices($at: PlaceInput!, $documentId: ID!) {
+  costChoices(at: $at, documentId: $documentId) {
+    source
+    id
+    account
+    name
+    number
+    date
+    left
+  }
+}
+mutation AddExtraCost($at: PlaceInput!, $documentId: ID!, $values: ExtraCostInput!) {
+  addExtraCost(at: $at, documentId: $documentId, values: $values)
+}
+mutation CancelExtraCost($at: PlaceInput!, $id: ID!) {
+  cancelExtraCost(at: $at, id: $id)
+}

@@ -31,6 +31,7 @@ import { registerApprovalSubject } from "../approvals/subjects"
 import { requireMe } from "../employees/employees.service"
 import { recordHistory } from "../history/record"
 import { checkBooksOpen, postEntry, reverseEntry } from "../ledger/ledger.service"
+import { isExpenseOnGoods } from "../stock/extra-costs.service"
 
 type Expense = typeof expenses.$inferSelect
 
@@ -157,6 +158,8 @@ export async function cancelExpense(workspace: Workspace, id: string) {
   if (!isOwnWaiting && !access.can("expense.delete", found.branchId)) throw notAllowed()
   if (found.status === "cancelled" || found.status === "stopped")
     throw conflict("This is already finished.")
+  if (await isExpenseOnGoods(workspace, id))
+    throw conflict("This is in the cost of goods. Take it back on their bill first.")
   // The request is locked before the record, as when it is decided.
   if (found.status === "approval") await withdrawRequest(workspace, "expense", id)
   if (found.entryId) {

@@ -185,6 +185,15 @@ query Document($at: PlaceInput!, $id: ID!) {
       date
       amount
     }
+    costs {
+      id
+      date
+      amount
+      isHere
+      label
+      otherId
+    }
+    hasGoods
     source {
       id
       kind

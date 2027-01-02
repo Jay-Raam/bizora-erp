@@ -25,7 +25,8 @@ import {
 } from "../../graphql/pages"
 import { whereAllowed, type Workspace } from "../access/workspace"
 import { quantitiesTakenBack } from "./documents.service"
-import { loadLines } from "./posting"
+import { listBillCosts } from "../stock/extra-costs.service"
+import { loadLines, stockLines } from "./posting"
 import { leftOnOrders } from "./parts"
 import { editLock } from "./revising"
 
@@ -187,6 +188,9 @@ export async function getDocument(workspace: Workspace, id: string) {
       left: open?.get(line.id)?.quantity ?? line.quantity - (taken.get(line.id) ?? 0),
     })),
     settledBy: await settledWith(workspace, id),
+    costs: row.kind === "bill" ? await listBillCosts(workspace, id) : [],
+    /** Freight can only go on goods that are counted. */
+    hasGoods: row.kind === "bill" && (await stockLines(workspace, lines)).length > 0,
     edit: await editLock(workspace, document),
     changeWaiting: document.pendingChange !== null,
     source: document.sourceId ? await findLink(workspace, document.sourceId) : null,

@@ -542,6 +542,17 @@ enum BatchView {
   soon
 }
 
+type BillCost {
+  amount: Paise!
+  date: Day!
+  id: ID!
+
+  """False when this bill gave it to the goods of another."""
+  isHere: Boolean!
+  label: String!
+  otherId: ID
+}
+
 type BonusLine {
   added: Boolean!
   amount: Paise!
@@ -1050,6 +1061,26 @@ enum CorrectionStatus {
   stopped
 }
 
+type CostChoice {
+  account: String!
+  date: Day!
+  id: ID!
+  left: Paise!
+  name: String!
+  number: String!
+  source: CostSource!
+}
+
+enum CostSource {
+  bill
+  expense
+}
+
+enum CostSpread {
+  quantity
+  value
+}
+
 type Credit {
   date: Day!
   id: ID!
@@ -1142,6 +1173,9 @@ type Document {
   contactEmail: String!
   contactId: ID!
   contactPhone: String!
+
+  """Freight in the cost of these goods, or given to others from here."""
+  costs: [BillCost!]!
   createdBy: String!
   date: Day!
   dueDate: Day!
@@ -1151,6 +1185,9 @@ type Document {
   What of an issued order or bill may still change: all, rates, paper or notes.
   """
   editable: String
+
+  """A bill with counted goods."""
+  hasGoods: Boolean!
   id: ID!
   igst: Paise!
   kind: DocumentKind!
@@ -1605,6 +1642,14 @@ enum ExportFormat {
   CSV
   JSON
   PDF
+}
+
+input ExtraCostInput {
+  amount: Paise!
+  by: CostSpread!
+  date: Day!
+  source: CostSource!
+  sourceId: ID!
 }
 
 enum ExtraKind {
@@ -2177,6 +2222,9 @@ type Mutation {
   addBranch(at: PlaceInput!, values: BranchInput!): String!
   addDocumentComment(at: PlaceInput!, id: ID!, text: String!): Boolean!
   addEmployee(at: PlaceInput!, values: NewEmployeeInput!): ID!
+
+  """Moves freight from its expense to the cost of the goods on a bill."""
+  addExtraCost(at: PlaceInput!, documentId: ID!, values: ExtraCostInput!): ID!
   addHoliday(at: PlaceInput!, values: HolidayInput!): Boolean!
   addPayExtra(at: PlaceInput!, values: PayExtraInput!): ID!
   addStandIn(at: PlaceInput!, endsOn: Day!, standInId: ID!, startsOn: Day!): Boolean!
@@ -2197,6 +2245,7 @@ type Mutation {
 
   """One's own waiting claim, or with the right to cancel expenses."""
   cancelExpense(at: PlaceInput!, id: ID!): Boolean!
+  cancelExtraCost(at: PlaceInput!, id: ID!): Boolean!
   cancelInvite(at: PlaceInput!, id: ID!): Boolean!
 
   """One's own leave before it starts. Later only for HR."""
@@ -3504,6 +3553,9 @@ type Query {
   colleagues(at: PlaceInput!): [Colleague!]!
   contact(at: PlaceInput!, id: ID!): Contact!
   contacts(after: String, at: PlaceInput!, closed: Boolean, first: Int, search: String, side: Side!, sort: ContactSort): ContactPage!
+
+  """Freight and the like that is not in the cost of any goods yet."""
+  costChoices(at: PlaceInput!, documentId: ID!): [CostChoice!]!
 
   """Advances and notes that could reduce this invoice or bill."""
   credits(at: PlaceInput!, documentId: ID!): [Credit!]!

@@ -36,6 +36,7 @@ import { RemindButton } from "./document-extras"
 import type { TradeDocument } from "./document-page"
 import { PAYMENTS } from "./kinds"
 import { hasParts } from "@/shared/trade/order-parts"
+import { AddFreight } from "./add-freight"
 import { NoteDialog } from "./note-dialog"
 import { WithoutMoney } from "./without-money"
 
@@ -97,6 +98,7 @@ export function DocumentActions({ document }: { document: TradeDocument }) {
         <OpenActions
           document={document}
           goesTo={goesTo}
+          mayEdit={may("edit")}
           mayDelete={may("delete")}
           mayPay={mayPay}
         />
@@ -227,12 +229,14 @@ function TakeBack({ document }: { document: TradeDocument }) {
 function OpenActions({
   document,
   goesTo,
+  mayEdit,
   mayDelete,
   mayPay,
 }: {
   document: TradeDocument
   /** What this person may make from it: an invoice, order, bill or note. */
   goesTo: DocumentKind[]
+  mayEdit: boolean
   mayDelete: boolean
   mayPay: boolean
 }) {
@@ -244,7 +248,10 @@ function OpenActions({
   const [taking, setTaking] = useState(false)
   const cancel = useChange(CancelDocumentDocument, `${label} cancelled`)
   const close = useChange(CloseDocumentDocument, `${label} closed`)
-  const isUntouched = document.settled <= document.tds && document.madeFrom.length === 0
+  const isUntouched =
+    document.settled <= document.tds &&
+    document.madeFrom.length === 0 &&
+    document.costs.length === 0
   const payment = PAYMENTS[side]
 
   return (
@@ -258,6 +265,7 @@ function OpenActions({
           </Link>
         </Button>
       )}
+      {document.hasGoods && mayEdit && <AddFreight document={document} />}
       {document.kind === "invoice" && mayPay && document.settled < document.total && (
         <WithoutMoney document={document} />
       )}

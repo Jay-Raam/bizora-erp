@@ -141,6 +141,19 @@ const Settlement = builder
     }),
   })
 
+const BillCost = builder.objectRef<DocumentShape["costs"][number]>("BillCost").implement({
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    date: t.expose("date", { type: "Day" }),
+    amount: t.expose("amount", { type: "Paise" }),
+    isHere: t.exposeBoolean("isHere", {
+      description: "False when this bill gave it to the goods of another.",
+    }),
+    label: t.exposeString("label"),
+    otherId: t.exposeID("otherId", { nullable: true }),
+  }),
+})
+
 const DocumentType = builder.objectRef<DocumentShape>("Document").implement({
   fields: (t) => ({
     id: t.exposeID("id"),
@@ -182,6 +195,11 @@ const DocumentType = builder.objectRef<DocumentShape>("Document").implement({
     buyer: t.expose("buyer", { type: Party, nullable: true }),
     lines: t.expose("lines", { type: [DocumentLine] }),
     settledBy: t.expose("settledBy", { type: [Settlement] }),
+    costs: t.expose("costs", {
+      type: [BillCost],
+      description: "Freight in the cost of these goods, or given to others from here.",
+    }),
+    hasGoods: t.exposeBoolean("hasGoods", { description: "A bill with counted goods." }),
     source: t.expose("source", { type: DocumentLink, nullable: true }),
     madeFrom: t.expose("madeFrom", {
       type: [DocumentLink],

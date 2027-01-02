@@ -129,7 +129,7 @@ async function itemName({ tx }: Workspace, id: string) {
 }
 
 /** Locks in the order of the item ids, so two sales can never wait for each other. */
-async function lockLevels(
+export async function lockLevels(
   { tx, access }: Workspace,
   branchId: string,
   itemIds: string[]

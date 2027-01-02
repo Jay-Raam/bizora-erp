@@ -10,7 +10,9 @@ import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
+import { COST_SOURCES, extraCostSchema, SPREADS } from "@/shared/trade/extra-cost"
 import * as adjustments from "./adjustments.service"
+import * as extraCosts from "./extra-costs.service"
 import * as stock from "./stock.service"
 import * as transfers from "./transfers.service"
 
@@ -215,7 +217,41 @@ const TransferInput = builder.inputType("TransferInput", {
 
 // ---------- Operations ----------
 
+const CostSourceEnum = builder.enumType("CostSource", { values: COST_SOURCES })
+const SpreadEnum = builder.enumType("CostSpread", { values: SPREADS })
+const CostChoice = builder.objectRef<extraCosts.CostChoice>("CostChoice").implement({
+  fields: (t) => ({
+    source: t.expose("source", { type: CostSourceEnum }),
+    id: t.exposeID("id"),
+    account: t.exposeString("account"),
+    name: t.exposeString("name"),
+    number: t.exposeString("number"),
+    date: t.expose("date", { type: "Day" }),
+    left: t.expose("left", { type: "Paise" }),
+  }),
+})
+const ExtraCostInput = builder.inputType("ExtraCostInput", {
+  fields: (t) => ({
+    source: t.field({ type: CostSourceEnum, required: true }),
+    sourceId: t.id({ required: true }),
+    amount: t.field({ type: "Paise", required: true }),
+    by: t.field({ type: SpreadEnum, required: true }),
+    date: t.field({ type: "Day", required: true }),
+  }),
+})
+
 builder.queryFields((t) => ({
+  costChoices: t.field({
+    type: [CostChoice],
+    description: "Freight and the like that is not in the cost of any goods yet.",
+    extensions: allow("bill.edit"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      documentId: t.arg.id({ required: true }),
+    },
+    resolve: (_, { documentId }, context) =>
+      extraCosts.listCostChoices(inside(context), check(id, documentId)),
+  }),
   stockMovements: t.field({
     type: StockMovements,
     extensions: allow("item.view"),
@@ -287,6 +323,32 @@ builder.queryFields((t) => ({
 }))
 
 builder.mutationFields((t) => ({
+  addExtraCost: t.id({
+    description: "Moves freight from its expense to the cost of the goods on a bill.",
+    extensions: allow("bill.edit"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      documentId: t.arg.id({ required: true }),
+      values: t.arg({ type: ExtraCostInput, required: true }),
+    },
+    resolve: (_, { documentId, values }, context) =>
+      extraCosts.addExtraCost(
+        inside(context),
+        check(id, documentId),
+        check(extraCostSchema, values)
+      ),
+  }),
+  cancelExtraCost: t.boolean({
+    extensions: allow("bill.delete"),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await extraCosts.cancelExtraCost(inside(context), check(id, args.id))
+      return true
+    },
+  }),
   adjustStock: t.field({
     type: AdjustmentResult,
     extensions: allow("adjustment.add"),

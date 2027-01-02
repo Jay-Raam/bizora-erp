@@ -22,6 +22,7 @@ import {
   savingReference,
   titleOf,
 } from "./handling"
+import { hasExtraCosts } from "../stock/extra-costs.service"
 import { loadLines, movedBefore, repostBill } from "./posting"
 import type { PricingLine } from "./pricing"
 import { findTds } from "../tds/work-out"
@@ -63,6 +64,11 @@ export async function editLock(
     return only(
       "notes",
       `The books are closed for ${formatDate(document.date)}, so only the due date and the note can change.`
+    )
+  if (await hasExtraCosts(workspace, document.id))
+    return only(
+      "paper",
+      "Freight of this bill is in the cost of goods, so its items and amounts stay. Take it back first."
     )
   if (document.settled > document.tds || (await findDerived(workspace, document.id)))
     return only("paper", "This bill is paid or reduced, so its items and amounts stay.")
