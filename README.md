@@ -121,7 +121,7 @@ Open <http://localhost:3000>. The first start takes about a minute, because it c
 
 | What                                  | Count | Command             |
 | ------------------------------------- | ----- | ------------------- |
-| Unit, database and security tests     | 1113  | `pnpm test`         |
+| Unit, database and security tests     | 1114  | `pnpm test`         |
 | Flows in a browser, desktop and phone | 97    | `pnpm test:browser` |
 
 The database and security tests run on a real PostgreSQL and attack roles, branches and companies. GitHub also

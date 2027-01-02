@@ -71,6 +71,10 @@ describe("files", () => {
     expect(formatCell(0, "money")).toBe("₹0.00")
     expect(formatCell(1800, "percent")).toBe("18%")
   })
+  it("writes a date as one, and the word of the last line as it is", () => {
+    expect(formatCell("2027-01-02", "date")).toBe("2 Jan 2027")
+    expect(formatCell("Total", "date")).toBe("Total")
+  })
 })
 
 describe("paying tax with credit", () => {

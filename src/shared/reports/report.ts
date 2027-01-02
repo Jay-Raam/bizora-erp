@@ -48,7 +48,10 @@ export const isNumber = (type: ColumnType) => type !== "text" && type !== "date"
 export function formatCell(cell: Cell, type: ColumnType): string {
   if (cell === null) return ""
   if (typeof cell === "string")
-    return type === "date" ? formatDate(cell as IsoDate) : cell
+    // The last line of a list says "Total", also where its first column is a date.
+    return type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(cell)
+      ? formatDate(cell as IsoDate)
+      : cell
   if (type === "money") return formatMoney(cell)
   if (type === "quantity") return formatQuantity(cell)
   if (type === "percent") return formatRate(cell)
