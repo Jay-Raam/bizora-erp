@@ -160,7 +160,22 @@ export const paymentSchema = z
     accountId: z.uuid("Choose an account."),
     reference: z.string().trim().max(50, "Use 50 characters at most."),
     settles: z
-      .array(z.object({ documentId: z.uuid(), amount: z.number().int().min(1) }))
+      .array(
+        z
+          .object({
+            documentId: z.uuid(),
+            amount: z.number().int().min(0),
+            /** Held back by the customer and paid to the government in our name. */
+            tds: z
+              .number()
+              .int()
+              .min(0)
+              .max(MAX_AMOUNT)
+              .nullish()
+              .transform((tds) => tds ?? 0),
+          })
+          .refine(({ amount, tds }) => amount + tds > 0, "Enter an amount.")
+      )
       .max(200),
   })
   .superRefine((payment, context) => {
@@ -194,12 +209,14 @@ export const paymentFormSchema = z
     accountId: z.uuid("Choose an account."),
     reference: z.string().trim().max(50, "Use 50 characters at most."),
     /** The amount typed for each open invoice or bill. */
-    settles: z.array(z.object({ documentId: z.string(), amount: amountText })),
+    settles: z.array(
+      z.object({ documentId: z.string(), amount: amountText, tds: amountText })
+    ),
   })
   .transform(({ contact, settles, ...payment }): PaymentValues => ({
     ...payment,
     contactId: contact,
-    settles: settles.filter((entry) => entry.amount > 0),
+    settles: settles.filter((entry) => entry.amount + entry.tds > 0),
   }))
 export type PaymentFormInput = z.input<typeof paymentFormSchema>
 

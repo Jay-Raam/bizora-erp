@@ -255,6 +255,12 @@ type StatementLine = {
   amount: number
 }
 
+/** Goes to the customer too, so a debt that was given up is not called so. */
+const WITHOUT_MONEY: Record<string, string> = {
+  tdsDeducted: "TDS held back",
+  badDebtDeducted: "Adjustment",
+}
+
 function statement(side: Side): RunReport {
   return async (workspace, { period, contactId }) => {
     if (!contactId)
@@ -301,6 +307,15 @@ function statement(side: Side): RunReport {
           join payments p on p.org_id = r.org_id and p.id = r.payment_id
           where e.org_id = ${orgId} and p.contact_id = ${contactId} and p.kind = ${payment}
             and e.source_type in ('refund', 'refund.cancelled') and e.date <= ${period.to}
+          union all
+          -- Settled without money: tax that they held back, or a debt that was given up.
+          select e.date::text, x.kind || 'Deducted' || case when e.source_type = 'deduction' then '' else '.cancelled' end,
+            d.id, d.number, d.reference,
+            (case when e.source_type = 'deduction' then -x.amount else x.amount end)::text
+          from journal_entries e join deductions x on x.org_id = e.org_id and x.id = e.source_id
+          join documents d on d.id = x.document_id
+          where ${side === "sales"} and e.org_id = ${orgId} and d.contact_id = ${contactId}
+            and e.source_type in ('deduction', 'deduction.cancelled') and e.date <= ${period.to}
           order by 1, 4`,
       ["amount"]
     )
@@ -313,16 +328,20 @@ function statement(side: Side): RunReport {
       const [kind, cancelled] = line.type.split(".")
       const isRefund = kind === "refund"
       const isPayment = kind === source || isRefund
-      const document = kind === "tds" ? "bill" : (kind as DocumentKind)
+      const settledBy = WITHOUT_MONEY[kind]
+      const document =
+        kind === "tds" ? "bill" : settledBy ? "invoice" : (kind as DocumentKind)
       const label = isRefund
         ? "Advance refunded"
         : kind === "tds"
           ? "TDS held back"
-          : isPayment
-            ? side === "sales"
-              ? "Received"
-              : "Paid"
-            : DOCUMENT_KINDS[document].label
+          : settledBy
+            ? settledBy
+            : isPayment
+              ? side === "sales"
+                ? "Received"
+                : "Paid"
+              : DOCUMENT_KINDS[document].label
       rows.push(
         row(
           [
@@ -364,6 +383,60 @@ function statement(side: Side): RunReport {
 
 export const customerStatement = statement("sales")
 export const vendorStatement = statement("purchases")
+
+/** Tax that customers held back, to compare with what the income tax portal knows of it. */
+export const customerTds: RunReport = async (workspace, { period }) => {
+  const rows = await select<{
+    id: string
+    customer: string
+    gstin: string | null
+    number: string
+    invoiced: IsoDate
+    date: IsoDate
+    taxable: number
+    amount: number
+  }>(
+    workspace,
+    sql`select d.id, c.name as customer, c.gstin, d.number, d.date::text as invoiced, x.date::text as date,
+          d.taxable::text as taxable, x.amount::text as amount
+        from deductions x join documents d on d.id = x.document_id join contacts c on c.id = d.contact_id
+        where x.org_id = ${orgOf(workspace)} and x.kind = 'tds' and x.cancelled_at is null
+          and x.date between ${period.from} and ${period.to}
+        order by c.name, x.date, x.id`,
+    ["taxable", "amount"]
+  )
+  return listReport(
+    "TDS held back by customers",
+    [
+      column("Customer"),
+      column("PAN"),
+      column("Invoice"),
+      column("Invoice date", "date"),
+      column("Held back on", "date"),
+      money("Before tax"),
+      money("TDS"),
+    ],
+    rows.map((one) =>
+      row(
+        [
+          one.customer,
+          // The ten characters after the state are the PAN.
+          one.gstin?.slice(2, 12) ?? null,
+          one.number,
+          one.invoiced,
+          one.date,
+          one.taxable,
+          one.amount,
+        ],
+        `${DOCUMENT_KINDS.invoice.path}/${one.id}`
+      )
+    ),
+    [6],
+    [
+      "Compare this with the tax credit statement on the income tax portal. Ask the customer for the certificate of each quarter.",
+    ]
+  )
+}
 
 export const openOrders: RunReport = async (workspace) => {
   const today = todayInIndia()

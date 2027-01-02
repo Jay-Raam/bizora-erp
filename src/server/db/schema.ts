@@ -24,6 +24,7 @@ import { LEAVING } from "../../shared/accounting/asset.schema"
 import { METHODS } from "../../shared/accounting/depreciation"
 import { ALL_TDS_KINDS } from "../../shared/tds"
 import type { BatchPart } from "../../shared/trade/batch"
+import { DEDUCTIONS } from "../../shared/trade/deduction"
 import { ALL_DOCUMENT_KINDS } from "../../shared/trade/document-kinds"
 import { EVERY } from "../../shared/trade/recurring"
 import { EXPENSE_STATUSES } from "../../shared/trade/expense.schema"
@@ -1569,7 +1570,12 @@ export const documentLines = pgTable(
   ]
 )
 
-export type PlannedSettlement = { documentId: string; amount: number }
+export type PlannedSettlement = {
+  documentId: string
+  amount: number
+  /** Held back by the customer on top of it. */
+  tds?: number
+}
 
 /** Money received from customers and paid to vendors. */
 export const payments = pgTable(
@@ -1628,6 +1634,53 @@ export const payments = pgTable(
 )
 
 /** One amount of a payment or note, used for one invoice or bill. */
+/** What closes an invoice without money: TDS that the customer held back, or a bad debt. */
+export const deductions = pgTable(
+  "deductions",
+  {
+    id: id(),
+    orgId: orgId(),
+    /** The branch of the invoice. */
+    branchId: uuid("branch_id").notNull(),
+    documentId: uuid("document_id").notNull(),
+    /** The receipt it came with, if any. */
+    paymentId: uuid("payment_id"),
+    kind: text("kind", { enum: DEDUCTIONS }).notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    amount: paise("amount").notNull(),
+    note: text("note").notNull().default(""),
+    entryId: uuid("entry_id").notNull(),
+    cancelledAt: moment("cancelled_at"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("deductions_org_id").on(table.orgId, table.id),
+    index("deductions_document").on(table.documentId),
+    index("deductions_payment").on(table.paymentId),
+    index("deductions_date").on(table.orgId, table.kind, table.date),
+    check("deductions_amount", sql`${table.amount} > 0`),
+    foreignKey({
+      columns: [table.orgId, table.branchId],
+      foreignColumns: [branches.orgId, branches.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.documentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.paymentId],
+      foreignColumns: [payments.orgId, payments.id],
+    }),
+    foreignKey({
+      columns: [table.orgId, table.entryId],
+      foreignColumns: [journalEntries.orgId, journalEntries.id],
+    }),
+  ]
+)
+
 export const settlements = pgTable(
   "settlements",
   {
@@ -1636,6 +1689,7 @@ export const settlements = pgTable(
     documentId: uuid("document_id").notNull(),
     paymentId: uuid("payment_id"),
     noteId: uuid("note_id"),
+    deductionId: uuid("deduction_id"),
     amount: paise("amount").notNull(),
     createdAt: createdAt(),
     /** Set when the payment or note was cancelled. */
@@ -1645,10 +1699,15 @@ export const settlements = pgTable(
     index("settlements_document").on(table.documentId),
     index("settlements_payment").on(table.paymentId),
     index("settlements_note").on(table.noteId),
+    index("settlements_deduction").on(table.deductionId),
+    foreignKey({
+      columns: [table.orgId, table.deductionId],
+      foreignColumns: [deductions.orgId, deductions.id],
+    }),
     check("settlements_amount", sql`${table.amount} > 0`),
     check(
       "settlements_from",
-      sql`(${table.paymentId} is null) <> (${table.noteId} is null)`
+      sql`num_nonnulls(${table.paymentId}, ${table.noteId}, ${table.deductionId}) = 1`
     ),
     foreignKey({
       columns: [table.orgId, table.documentId],

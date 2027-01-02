@@ -112,6 +112,13 @@ export const REPORTS = {
     needs: "period",
     contact: "sales",
   },
+  customerTds: {
+    group: "Sales",
+    label: "TDS held back by customers",
+    description: "To claim with the income tax",
+    right: "salesReport.view",
+    needs: "period",
+  },
   purchasesByVendor: {
     group: "Purchases",
     label: "Purchases by vendor",

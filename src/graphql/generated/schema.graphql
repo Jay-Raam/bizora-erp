@@ -1085,6 +1085,18 @@ enum DayKind {
   present
 }
 
+input DeductionInput {
+  amount: Paise!
+  date: Day!
+  kind: DeductionKind!
+  note: String!
+}
+
+enum DeductionKind {
+  badDebt
+  tds
+}
+
 type Department {
   id: ID!
   name: String!
@@ -1140,6 +1152,7 @@ type Document {
   igst: Paise!
   kind: DocumentKind!
   lines: [DocumentLine!]!
+  lost: Boolean!
 
   """Documents that were made from this one."""
   madeFrom: [DocumentLink!]!
@@ -1300,6 +1313,9 @@ type DocumentRow {
   dueDate: Day!
   id: ID!
   kind: DocumentKind!
+
+  """Written off, at least in part."""
+  lost: Boolean!
   number: String
   reference: String!
   settled: Paise!
@@ -2148,6 +2164,7 @@ type Mutation {
   askForLeave(at: PlaceInput!, values: LeaveInput!): LeaveResult!
   assignShift(at: PlaceInput!, employeeId: ID!, shiftId: ID!, startsOn: Day!): Boolean!
   bookDepreciation(at: PlaceInput!, branchId: ID!, month: String!): ID!
+  cancelDeduction(at: PlaceInput!, id: ID!): Boolean!
   cancelDocument(at: PlaceInput!, id: ID!): Boolean!
 
   """One's own waiting claim, or with the right to cancel expenses."""
@@ -2317,6 +2334,9 @@ type Mutation {
   """The rest of a loan was paid back in one go, not from the pay."""
   receiveStaffLoan(accountId: ID!, at: PlaceInput!, date: Day!, id: ID!): Boolean!
   receiveTransfer(at: PlaceInput!, date: Day!, id: ID!): Boolean!
+
+  """Closes an invoice without money: TDS held back, or a bad debt."""
+  recordDeduction(at: PlaceInput!, documentId: ID!, values: DeductionInput!): Boolean!
   recordEinvoice(ackDate: Day!, ackNumber: String!, at: PlaceInput!, documentId: ID!, ewayBill: String!, irn: String!, signedQr: String!): Boolean!
   recordExpense(at: PlaceInput!, values: ExpenseInput!): ExpenseResult!
 
@@ -2728,6 +2748,7 @@ type OpenDocument {
   number: String
   open: Paise!
   reference: String!
+  taxable: Paise!
   total: Paise!
 }
 
@@ -3058,6 +3079,9 @@ type Payment {
   reference: String!
   refunds: [Refund!]!
   status: PaymentStatus!
+
+  """What the customer held back on top of the amount."""
+  tds: Paise!
   used: Paise!
   usedFor: [PaymentUse!]!
 }
@@ -3102,6 +3126,9 @@ type PaymentPage {
 input PaymentPartInput {
   amount: Paise!
   documentId: ID!
+
+  """Only for money received: tax that the customer held back."""
+  tds: Paise
 }
 
 type PaymentReminder {
@@ -3705,6 +3732,7 @@ enum ReportId {
   budget
   cashFlow
   customerStatement
+  customerTds
   dayBook
   esiReport
   generalLedger
@@ -3899,7 +3927,7 @@ type Settlement {
   linkId: ID!
   number: String!
 
-  """"payment", or a kind of document."""
+  """"payment", "tds", "badDebt", or a kind of document."""
   type: String!
 }
 

@@ -35,7 +35,7 @@ type Source = { paymentId: string } | { noteId: string }
 export async function settle(
   { tx, access }: Workspace,
   document: Document,
-  source: Source,
+  source: Source | { deductionId: string },
   amount: Paise
 ) {
   const open = document.total - document.settled

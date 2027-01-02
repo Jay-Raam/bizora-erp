@@ -1,11 +1,13 @@
 import "server-only"
 import { z } from "zod"
 import { MAX_AMOUNT } from "@/shared/money"
+import { DEDUCTIONS, deductionSchema } from "@/shared/trade/deduction"
 import { paymentSchema } from "@/shared/trade/document.schema"
 import { allow } from "../../graphql/access-rules"
 import { builder, check, PlaceInput } from "../../graphql/builder"
 import { inside } from "../../graphql/context"
 import { definePage, defineSort } from "../../graphql/lists"
+import { cancelDeduction, recordDeduction } from "./deductions.service"
 import * as service from "./payments.service"
 
 const id = z.uuid()
@@ -79,6 +81,10 @@ const Payment = builder.objectRef<PaymentShape>("Payment").implement({
     createdBy: t.exposeString("createdBy"),
     usedFor: t.expose("usedFor", { type: [PaymentUse] }),
     refunds: t.expose("refunds", { type: [Refund] }),
+    tds: t.expose("tds", {
+      type: "Paise",
+      description: "What the customer held back on top of the amount.",
+    }),
   }),
 })
 
@@ -95,6 +101,7 @@ const OpenDocument = builder
       dueDate: t.expose("dueDate", { type: "Day" }),
       branch: t.exposeString("branch"),
       total: t.expose("total", { type: "Paise" }),
+      taxable: t.expose("taxable", { type: "Paise" }),
       open: t.expose("open", { type: "Paise" }),
     }),
   })
@@ -115,6 +122,19 @@ const PaymentPartInput = builder.inputType("PaymentPartInput", {
   fields: (t) => ({
     documentId: t.id({ required: true }),
     amount: t.field({ type: "Paise", required: true }),
+    tds: t.field({
+      type: "Paise",
+      description: "Only for money received: tax that the customer held back.",
+    }),
+  }),
+})
+const DeductionEnum = builder.enumType("DeductionKind", { values: DEDUCTIONS })
+const DeductionInput = builder.inputType("DeductionInput", {
+  fields: (t) => ({
+    kind: t.field({ type: DeductionEnum, required: true }),
+    date: t.field({ type: "Day", required: true }),
+    amount: t.field({ type: "Paise", required: true }),
+    note: t.string({ required: true }),
   }),
 })
 const PaymentInput = builder.inputType("PaymentInput", {
@@ -207,6 +227,35 @@ builder.mutationFields((t) => ({
     },
     resolve: (_, { kind, values }, context) =>
       service.recordPayment(inside(context), kind, check(paymentSchema, values)),
+  }),
+  recordDeduction: t.boolean({
+    description: "Closes an invoice without money: TDS held back, or a bad debt.",
+    // The service then checks the exact right for the kind and the branch.
+    extensions: allow(["receipt.add", "payment.approve"]),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      documentId: t.arg.id({ required: true }),
+      values: t.arg({ type: DeductionInput, required: true }),
+    },
+    resolve: async (_, { documentId, values }, context) => {
+      await recordDeduction(
+        inside(context),
+        check(id, documentId),
+        check(deductionSchema, values)
+      )
+      return true
+    },
+  }),
+  cancelDeduction: t.boolean({
+    extensions: allow(["receipt.delete", "payment.approve"]),
+    args: {
+      at: t.arg({ type: PlaceInput, required: true }),
+      id: t.arg.id({ required: true }),
+    },
+    resolve: async (_, args, context) => {
+      await cancelDeduction(inside(context), check(id, args.id))
+      return true
+    },
   }),
   refundAdvance: t.boolean({
     description: "Gives back an unused advance, or records it coming back.",

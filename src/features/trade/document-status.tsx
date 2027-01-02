@@ -11,6 +11,8 @@ type Facts = {
   settled: number
   /** The part of it that was held back as tax, before anything was paid. */
   tds: number
+  /** Written off, at least in part, because the money will never come. */
+  lost: boolean
 }
 
 const STATES = {
@@ -20,6 +22,7 @@ const STATES = {
   partial: { label: "Part paid", className: "bg-accent text-accent-foreground" },
   overdue: { label: "Overdue", className: "bg-due/12 text-due" },
   paid: { label: "Paid", className: "bg-primary/10 text-primary" },
+  lost: { label: "Written off", className: "text-muted-foreground" },
   used: { label: "Used", className: "bg-primary/10 text-primary" },
   closed: { label: "Done", className: "bg-primary/10 text-primary" },
   cancelled: { label: "Cancelled", className: "text-muted-foreground line-through" },
@@ -37,7 +40,7 @@ export const isLate = (document: Facts) =>
 export function documentState(document: Facts): keyof typeof STATES {
   const { kind, status, settled, total, tds } = document
   if (status !== "open" || !DOCUMENT_KINDS[kind].posts) return status
-  if (settled >= total) return isNote(kind) ? "used" : "paid"
+  if (settled >= total) return isNote(kind) ? "used" : document.lost ? "lost" : "paid"
   if (isLate(document)) return "overdue"
   return settled > tds && !isNote(kind) ? "partial" : "open"
 }

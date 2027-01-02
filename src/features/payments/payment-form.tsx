@@ -304,16 +304,30 @@ function OpenList({
       rows.map((row) => ({
         documentId: row.id,
         amount: row === first ? toRupeesText(row.open) : "",
+        tds: "",
       }))
     )
     if (first && getValues("amount") === "") setValue("amount", toRupeesText(first.open))
   }, [rows, documentId, setValue, getValues])
 
+  /** Less money comes when tax was held back, so the amounts follow by themselves. */
+  function holdBack(index: number, text: string) {
+    setValue(`settles.${index}.tds`, text, { shouldDirty: true })
+    const held = parseRupees(text)
+    const before = parseRupees(getValues(`settles.${index}.amount`)) ?? 0
+    const after = Math.min(before, Math.max(rows[index].open - (held ?? 0), 0))
+    if (held === null || after === before) return
+    setValue(`settles.${index}.amount`, toRupeesText(after))
+    // Only while the amount above is exactly what these lines add up to.
+    if (total === used) setValue("amount", toRupeesText(total - before + after))
+  }
+
   /** Pays the oldest first, until the money is used. */
   function spread() {
     let left = total
     rows.forEach((row, index) => {
-      const part = Math.min(left, row.open)
+      const held = parseRupees(getValues(`settles.${index}.tds`) ?? "") ?? 0
+      const part = Math.min(left, Math.max(row.open - held, 0))
       left -= part
       setValue(`settles.${index}.amount`, part > 0 ? toRupeesText(part) : "")
     })
@@ -323,16 +337,30 @@ function OpenList({
     <>
       <div className="flex flex-col divide-y border-y">
         {rows.map((row, index) => (
-          <TextField
-            key={row.id}
-            className="grid grid-cols-[1fr_9rem] items-center gap-x-4 py-3"
-            label={`${row.number}, due ${formatDate(row.dueDate)}, ${formatMoney(row.open)} open`}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0"
-            registration={register(`settles.${index}.amount`)}
-            error={errors.settles?.[index]?.amount}
-          />
+          <div key={row.id} className="flex flex-col gap-3 py-3">
+            <TextField
+              className="grid grid-cols-[1fr_9rem] items-center gap-x-4"
+              label={`${row.number}, due ${formatDate(row.dueDate)}, ${formatMoney(row.open)} open`}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              registration={register(`settles.${index}.amount`)}
+              error={errors.settles?.[index]?.amount}
+            />
+            {side === "sales" && (
+              <TextField
+                className="grid grid-cols-[1fr_9rem] items-center gap-x-4 [&_label]:font-normal [&_label]:text-muted-foreground"
+                label={`TDS they held back, on ${formatMoney(row.taxable)} before GST`}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0"
+                registration={register(`settles.${index}.tds`, {
+                  onChange: (event) => holdBack(index, String(event.target.value)),
+                })}
+                error={errors.settles?.[index]?.tds}
+              />
+            )}
+          </div>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">

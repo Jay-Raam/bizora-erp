@@ -100,6 +100,7 @@ query Documents(
       total
       settled
       tds
+      lost
       status
     }
   }
@@ -135,6 +136,7 @@ query Document($at: PlaceInput!, $id: ID!) {
     tdsBase
     tdsRate
     tds
+    lost
     status
     editable
     editWhy
@@ -276,6 +278,7 @@ query Payment($at: PlaceInput!, $id: ID!) {
     contact
     amount
     used
+    tds
     status
     reference
     account
@@ -306,6 +309,7 @@ query OpenDocuments($at: PlaceInput!, $kind: PaymentKind!, $contactId: ID!) {
     dueDate
     branch
     total
+    taxable
     open
   }
 }
@@ -396,4 +400,10 @@ mutation RefundAdvance(
 
 mutation CancelRefund($at: PlaceInput!, $id: ID!) {
   cancelRefund(at: $at, id: $id)
+}
+mutation RecordDeduction($at: PlaceInput!, $documentId: ID!, $values: DeductionInput!) {
+  recordDeduction(at: $at, documentId: $documentId, values: $values)
+}
+mutation CancelDeduction($at: PlaceInput!, $id: ID!) {
+  cancelDeduction(at: $at, id: $id)
 }

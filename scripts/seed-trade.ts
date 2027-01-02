@@ -204,7 +204,7 @@ export async function addTrade(owner: Session) {
         amount,
         accountId: account("Bank"),
         reference: "NEFT",
-        settles: [{ documentId: id, amount }],
+        settles: [{ documentId: id, amount, tds: 0 }],
       })
     })
   }

@@ -38,6 +38,7 @@ const DocumentRow = builder.objectRef<Page["rows"][number]>("DocumentRow").imple
     total: t.expose("total", { type: "Paise" }),
     settled: t.expose("settled", { type: "Paise" }),
     tds: t.expose("tds", { type: "Paise" }),
+    lost: t.exposeBoolean("lost", { description: "Written off, at least in part." }),
     status: t.expose("status", { type: StatusEnum }),
   }),
 })
@@ -119,7 +120,9 @@ const Settlement = builder
   .implement({
     fields: (t) => ({
       id: t.exposeID("id"),
-      type: t.exposeString("type", { description: '"payment", or a kind of document.' }),
+      type: t.exposeString("type", {
+        description: '"payment", "tds", "badDebt", or a kind of document.',
+      }),
       linkId: t.exposeID("linkId"),
       number: t.exposeString("number"),
       date: t.expose("date", { type: "Day" }),
@@ -161,6 +164,7 @@ const DocumentType = builder.objectRef<DocumentShape>("Document").implement({
     tdsBase: t.expose("tdsBase", { type: "Paise" }),
     tdsRate: t.exposeInt("tdsRate"),
     tds: t.expose("tds", { type: "Paise" }),
+    lost: t.exposeBoolean("lost"),
     status: t.expose("status", { type: StatusEnum }),
     createdBy: t.exposeString("createdBy"),
     seller: t.expose("seller", { type: Party, nullable: true }),

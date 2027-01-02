@@ -88,6 +88,8 @@ const ACTIONS: Record<string, string> = {
   "asset.gone": "Took an asset out of use",
   "asset.returned": "Brought an asset back",
   "item.batch": "Corrected a batch",
+  "deduction.added": "Settled without money",
+  "deduction.cancelled": "Took back a settlement without money",
   "contact.changed": "Changed a customer or vendor",
   "contact.statementEmailed": "Emailed a statement to a customer",
   "contact.closed": "Closed a customer or vendor",

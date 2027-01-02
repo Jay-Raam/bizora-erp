@@ -26,6 +26,7 @@ const RUN: Record<ReportId, RunReport> = {
   salesByPerson: trade.salesByPerson,
   receivablesAgeing: trade.receivablesAgeing,
   customerStatement: trade.customerStatement,
+  customerTds: trade.customerTds,
   purchasesByVendor: trade.purchasesByVendor,
   purchasesByItem: trade.purchasesByItem,
   payablesAgeing: trade.payablesAgeing,

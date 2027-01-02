@@ -45,6 +45,7 @@ import {
   takeNumber,
 } from "../ledger/ledger.service"
 import { findBranch } from "../organisation/organisation.service"
+import { cancelDeductionsOf, deduct, deductionsOf } from "./deductions.service"
 
 type Payment = typeof payments.$inferSelect
 export type PaymentKind = Payment["kind"]
@@ -97,6 +98,8 @@ export async function recordPayment(
 ): Promise<{ id: string; status: Payment["status"] }> {
   const { tx, access } = workspace
   const { settles: plan, ...row } = values
+  if (kind === "paid" && plan.some((entry) => entry.tds))
+    throw new AppError("INVALID", "Tax held back from a vendor belongs on the bill.")
   if (!access.can(`${KINDS[kind].page}.add`, values.branchId)) throw notAllowed()
   await findBranch(workspace, values.branchId, true)
   checkBooksOpen(workspace, values.date)
@@ -166,12 +169,12 @@ async function lockPlanned(
     workspace,
     payment.plan.map((entry) => entry.documentId)
   )
-  for (const { documentId, amount } of payment.plan) {
+  for (const { documentId, amount, tds = 0 } of payment.plan) {
     const document = locked.get(documentId)!
     if (document.kind !== settles || document.contactId !== payment.contactId)
       throw notFound(`The ${settles}`)
     const open = document.total - document.settled
-    if (document.status !== "open" || amount > open) {
+    if (document.status !== "open" || amount + tds > open) {
       throw conflict(
         `Only ${formatMoney(document.status === "open" ? open : 0)} is still open on ${document.number}.`
       )
@@ -217,8 +220,16 @@ async function post(workspace: Workspace, payment: Payment) {
     .update(payments)
     .set({ status: "posted", number, used, entryId: entry.id })
     .where(eq(payments.id, payment.id))
-  for (const { documentId, amount: part } of plan) {
-    await settle(workspace, locked.get(documentId)!, { paymentId: payment.id }, part)
+  for (const { documentId, amount: part, tds = 0 } of plan) {
+    const document = locked.get(documentId)!
+    if (part > 0) await settle(workspace, document, { paymentId: payment.id }, part)
+    if (tds > 0)
+      await deduct(
+        workspace,
+        document,
+        { kind: "tds", date, amount: tds, note: `With ${number}` },
+        payment.id
+      )
   }
   await record(workspace, { ...payment, number }, "recorded", [
     { field: "Amount", before: null, after: formatMoney(amount) },
@@ -383,14 +394,16 @@ export async function cancelPayment(workspace: Workspace, id: string) {
   if ((await workspace.tx.$count(refunds, standingRefunds(id))) > 0)
     throw conflict("Part of this was given back. Cancel the refund first.")
   const undone = await settledBy(workspace, { paymentId: id })
-  await lockDocuments(
+  const held = await deductionsOf(workspace, id)
+  const locked = await lockDocuments(
     workspace,
-    undone.map((settlement) => settlement.documentId)
+    [...undone, ...held].map((one) => one.documentId)
   )
   const today = todayInIndia()
   const date = today < payment.date ? payment.date : today
   checkBooksOpen(workspace, date)
   await undoSettlements(workspace, undone)
+  await cancelDeductionsOf(workspace, id, locked)
   await reverseEntry(workspace, payment.entryId!, {
     date,
     memo: `Cancelled: ${payment.number}`,
@@ -626,7 +639,8 @@ export async function getPayment(workspace: Workspace, id: string) {
     .from(refunds)
     .where(eq(refunds.paymentId, id))
     .orderBy(refunds.id)
-  return { ...payment, usedFor, refunds: given }
+  const tds = sum((await deductionsOf(workspace, id)).map((one) => one.amount))
+  return { ...payment, usedFor, refunds: given, tds }
 }
 
 /** What can be paid now: open invoices or bills of one contact, oldest first. */
@@ -646,6 +660,7 @@ export async function listOpenDocuments(
       branchId: documents.branchId,
       branch: branches.name,
       total: documents.total,
+      taxable: documents.taxable,
       open: sql<number>`(${documents.total} - ${documents.settled})::bigint`.mapWith(
         Number
       ),

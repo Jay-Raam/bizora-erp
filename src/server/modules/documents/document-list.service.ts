@@ -7,11 +7,13 @@ import {
   accounts,
   branches,
   contacts,
+  deductions,
   documents,
   payments,
   settlements,
   users,
 } from "../../db/schema"
+import { outerColumn } from "../../db/outer-column"
 import { notAllowed, notFound } from "../../errors"
 import {
   countRows,
@@ -83,6 +85,9 @@ const listFields = {
   total: documents.total,
   settled: documents.settled,
   tds: documents.tds,
+  /** Closed, at least in part, because the money will never come. */
+  lost: sql<boolean>`exists (select 1 from deductions x where x.document_id = ${outerColumn(documents.id)}
+    and x.kind = 'badDebt' and x.cancelled_at is null)`,
   status: documents.status,
 }
 
@@ -226,6 +231,11 @@ async function settledWith({ tx }: Workspace, id: string) {
       from ${settlements} s join ${documents} d
         on d.id = case when s.document_id = ${id} then s.note_id else s.document_id end
       where (s.document_id = ${id} or s.note_id = ${id}) and s.undone_at is null
+        and s.note_id is not null
+    union all
+    select s.id, x.kind, x.id, '', x.date::text, s.amount::float8
+      from ${settlements} s join ${deductions} x on x.id = s.deduction_id
+      where s.document_id = ${id} and s.undone_at is null
     order by 1`)
   return rows
 }

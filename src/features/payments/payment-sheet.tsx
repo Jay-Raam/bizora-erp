@@ -92,6 +92,10 @@ function Body({ side, payment }: { side: Side; payment: Payment }) {
           { label: "Reference", value: payment.reference },
           { label: "Recorded by", value: payment.createdBy },
           {
+            label: "TDS held back",
+            value: payment.tds > 0 ? formatMoney(payment.tds) : null,
+          },
+          {
             label: "Not used yet",
             value:
               payment.status === "posted" && payment.used < payment.amount

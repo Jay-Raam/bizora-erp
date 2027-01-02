@@ -36,6 +36,7 @@ import { RemindButton } from "./document-extras"
 import type { TradeDocument } from "./document-page"
 import { PAYMENTS } from "./kinds"
 import { NoteDialog } from "./note-dialog"
+import { WithoutMoney } from "./without-money"
 
 /** The note that takes back part of these. */
 const NOTE_OF: Partial<Record<DocumentKind, DocumentKind>> = {
@@ -255,6 +256,9 @@ function OpenActions({
             {side === "sales" ? "Record money received" : "Pay this bill"}
           </Link>
         </Button>
+      )}
+      {document.kind === "invoice" && mayPay && document.settled < document.total && (
+        <WithoutMoney document={document} />
       )}
       {!posts && <Convert document={document} goesTo={goesTo} />}
       {posts &&

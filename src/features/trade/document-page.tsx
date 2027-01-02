@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { BackLink } from "@/components/common/back-link"
+import { ConfirmButton } from "@/components/common/confirm-button"
 import { Facts } from "@/components/common/facts"
 import { LoadError } from "@/components/common/load-error"
 import { NoAccess } from "@/components/common/no-access"
@@ -17,13 +18,19 @@ import {
 } from "@/components/ui/table"
 import { RecordHistory } from "@/features/history/record-history"
 import { useWorkspace } from "@/features/workspace/workspace-context"
-import { DocumentDocument, type DocumentQuery } from "@/graphql/generated/graphql"
+import {
+  CancelDeductionDocument,
+  DocumentDocument,
+  type DocumentQuery,
+} from "@/graphql/generated/graphql"
 import { useApi } from "@/lib/use-api"
+import { useChange } from "@/lib/use-change"
 import { formatDate } from "@/shared/dates"
 import { formatRate } from "@/shared/gst"
 import { stateName } from "@/shared/india"
 import { formatMoney, formatQuantity } from "@/shared/money"
 import { TDS_KINDS } from "@/shared/tds"
+import { DEDUCTION_LABELS, type DeductionKind } from "@/shared/trade/deduction"
 import {
   DOCUMENT_KINDS,
   isNote,
@@ -264,6 +271,48 @@ function Lines({ document }: { document: TradeDocument }) {
 }
 
 /** Payments and notes used here, and documents made from this one. */
+/** A part that was closed without money, with a way back. */
+function Deduction({
+  document,
+  entry,
+  kind,
+}: {
+  document: TradeDocument
+  entry: TradeDocument["settledBy"][number]
+  kind: DeductionKind
+}) {
+  const { settings, branches } = useWorkspace()
+  const cancel = useChange(CancelDeductionDocument, "The invoice is open again")
+  const slug = branches.find((branch) => branch.id === document.branchId)?.slug
+  const may =
+    slug !== undefined &&
+    settings.can(kind === "badDebt" ? "payment.approve" : "receipt.delete", slug)
+  return (
+    <li className="flex items-center justify-between gap-4 py-3">
+      <span>
+        {DEDUCTION_LABELS[kind]}, {formatDate(entry.date)}
+      </span>
+      <span className="flex items-center gap-2">
+        {formatMoney(entry.amount)}
+        {may && (
+          <ConfirmButton
+            label="Cancel"
+            title="Open this part of the invoice again?"
+            description={
+              kind === "badDebt"
+                ? "For a customer who pays after all. An opposite entry goes into the books. Then record the money."
+                : "For TDS that was entered by mistake. An opposite entry goes into the books."
+            }
+            confirmLabel="Open it again"
+            disabled={cancel.isPending}
+            onConfirm={() => cancel.mutate({ at: settings.at, id: entry.linkId })}
+          />
+        )}
+      </span>
+    </li>
+  )
+}
+
 function Money({ document }: { document: TradeDocument }) {
   const { basePath } = useWorkspace()
   const { side } = DOCUMENT_KINDS[document.kind]
@@ -273,6 +322,15 @@ function Money({ document }: { document: TradeDocument }) {
       <h2 className="mb-2 text-lg font-semibold tracking-tight">Connected to this</h2>
       <ul className="flex flex-col divide-y border-y text-sm">
         {document.settledBy.map((entry) => {
+          if (entry.type === "tds" || entry.type === "badDebt")
+            return (
+              <Deduction
+                key={entry.id}
+                document={document}
+                entry={entry}
+                kind={entry.type}
+              />
+            )
           const isPayment = entry.type === "payment"
           const href = isPayment
             ? `${PAYMENTS[side].path}?open=${entry.linkId}`
